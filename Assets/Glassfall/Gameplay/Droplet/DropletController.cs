@@ -1,4 +1,5 @@
 using Glassfall.Input;
+using Glassfall.Gameplay.Wetness;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Serialization;
@@ -16,12 +17,22 @@ namespace Glassfall.Gameplay.Droplet
                 : Vector2.zero;
 
         public float MaxSpeed => _movement != null
-            ? _movement.MaxSpeed
+            ? _movement.GetEffectiveMaxSpeed(WetnessSpeedMultiplier)
             : maxSpeed * CalculateSpeedModifier(mass);
 
         public float CurrentMass => mass;
         public float MassRadius => CalculateMassRadius(mass);
+        public float CurrentRadius => MassRadius;
         public float MassScale => MassRadius / Mathf.Max(baseRadius, 0.0001f);
+        public float CurrentWetness => _wetnessSensor != null
+            ? _wetnessSensor.CurrentWetness
+            : 0f;
+        public float WetnessSpeedMultiplier => _wetnessSensor != null
+            ? _wetnessSensor.SpeedMultiplier
+            : 1f;
+        public float WetnessDragMultiplier => _wetnessSensor != null
+            ? _wetnessSensor.DragMultiplier
+            : 1f;
 
         [Header("Movement")]
         [SerializeField] private float acceleration = 10f;
@@ -52,6 +63,7 @@ namespace Glassfall.Gameplay.Droplet
         private Rigidbody2D _body;
         private CircleCollider2D _circle;
         private UnityInputAdapter _input;
+        private DropletWetnessSensor _wetnessSensor;
         private DropletMovement _movement;
         private PhysicsMaterial2D _runtimeMaterial;
         private Vector2 _spawnPosition;
@@ -64,6 +76,7 @@ namespace Glassfall.Gameplay.Droplet
             _body = GetComponent<Rigidbody2D>();
             _circle = GetComponent<CircleCollider2D>();
             _input = GetComponent<UnityInputAdapter>();
+            _wetnessSensor = GetComponent<DropletWetnessSensor>();
 
             ConfigureBody();
             ConfigureColliderMaterial();
@@ -85,13 +98,17 @@ namespace Glassfall.Gameplay.Droplet
 
             float dt = Time.fixedDeltaTime;
 
+            _wetnessSensor?.Refresh(_body.position);
+
             // Unity'nin bir onceki fizik adiminda temaslara gore cozdugu
             // gercek hizi temel al. Boylece duvara dogru hiz birikmez ve
             // teget bilesen duvar boyunca kaymaya devam eder.
             Vector2 nextVelocity = _movement.Step(
                 _body.linearVelocity,
                 command.MoveDirection,
-                dt);
+                dt,
+                WetnessSpeedMultiplier,
+                WetnessDragMultiplier);
 
             _body.linearVelocity = nextVelocity;
         }
