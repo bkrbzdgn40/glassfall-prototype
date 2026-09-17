@@ -1,0 +1,265 @@
+using Glassfall.Input;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Serialization;
+
+namespace Glassfall.Gameplay.Droplet
+{
+    [RequireComponent(typeof(Rigidbody2D))]
+    [RequireComponent(typeof(CircleCollider2D))]
+    [RequireComponent(typeof(UnityInputAdapter))]
+    public class DropletController : MonoBehaviour
+    {
+        public Vector2 CurrentVelocity =>
+            _body != null
+                ? _body.linearVelocity
+                : Vector2.zero;
+
+        public float MaxSpeed => _movement != null
+            ? _movement.MaxSpeed
+            : maxSpeed * CalculateSpeedModifier(mass);
+
+        public float CurrentMass => mass;
+        public float MassRadius => CalculateMassRadius(mass);
+        public float MassScale => MassRadius / Mathf.Max(baseRadius, 0.0001f);
+
+        [Header("Movement")]
+        [SerializeField] private float acceleration = 10f;
+        [SerializeField] private float maxSpeed = 5f;
+        [SerializeField] private float activeDrag = 0.75f;
+
+        [FormerlySerializedAs("drag")]
+        [SerializeField] private float coastDrag = 3.5f;
+
+        [Header("Mass")]
+        [Min(0.01f)]
+        [SerializeField] private float mass = 10f;
+
+        [Min(0.01f)]
+        [SerializeField] private float baseRadius = 0.45f;
+
+        [Min(0.01f)]
+        [SerializeField] private float referenceMass = 10f;
+
+        [Tooltip("Mass test values cycled by F2/F3 in the Editor or Development Build.")]
+        [SerializeField] private float[] testMasses = { 5f, 10f, 20f, 40f };
+
+        [Header("Mass Response")]
+        [SerializeField] private float accelerationExponent = -0.25f;
+        [SerializeField] private float speedExponent = -0.10f;
+        [SerializeField] private float responseExponent = -0.20f;
+
+        private Rigidbody2D _body;
+        private CircleCollider2D _circle;
+        private UnityInputAdapter _input;
+        private DropletMovement _movement;
+        private PhysicsMaterial2D _runtimeMaterial;
+        private Vector2 _spawnPosition;
+        private float _baseColliderRadius;
+        private float _baseWorldColliderRadius;
+        private int _testMassIndex;
+
+        private void Awake()
+        {
+            _body = GetComponent<Rigidbody2D>();
+            _circle = GetComponent<CircleCollider2D>();
+            _input = GetComponent<UnityInputAdapter>();
+
+            ConfigureBody();
+            ConfigureColliderMaterial();
+            CacheColliderRadius();
+            _testMassIndex = FindClosestTestMassIndex(mass);
+            ApplyMass(mass);
+            _spawnPosition = _body.position;
+        }
+
+        private void FixedUpdate()
+        {
+            PlayerCommand command = _input.ConsumeCommand();
+
+            if (command.ResetPressed)
+            {
+                ResetDroplet();
+                return;
+            }
+
+            float dt = Time.fixedDeltaTime;
+
+            // Unity'nin bir onceki fizik adiminda temaslara gore cozdugu
+            // gercek hizi temel al. Boylece duvara dogru hiz birikmez ve
+            // teget bilesen duvar boyunca kaymaya devam eder.
+            Vector2 nextVelocity = _movement.Step(
+                _body.linearVelocity,
+                command.MoveDirection,
+                dt);
+
+            _body.linearVelocity = nextVelocity;
+        }
+
+        private void Update()
+        {
+            HandleMassHotkeys();
+        }
+
+        public void SetMass(float value)
+        {
+            ApplyMass(value);
+        }
+
+        private void ApplyMass(float value)
+        {
+            mass = Mathf.Max(0.01f, value);
+
+            if (_body == null || _circle == null)
+                return;
+
+            _body.mass = mass;
+            _circle.radius = _baseColliderRadius *
+                (CalculateMassRadius(mass) /
+                 Mathf.Max(_baseWorldColliderRadius, 0.0001f));
+
+            _movement = new DropletMovement(
+                acceleration,
+                maxSpeed,
+                activeDrag,
+                coastDrag,
+                CalculateAccelerationModifier(mass),
+                CalculateSpeedModifier(mass),
+                CalculateResponseModifier(mass));
+        }
+
+        private void CacheColliderRadius()
+        {
+            _baseColliderRadius = _circle.radius;
+            Vector3 scale = transform.lossyScale;
+            float maxScale = Mathf.Max(
+                Mathf.Abs(scale.x),
+                Mathf.Abs(scale.y));
+            _baseWorldColliderRadius = _baseColliderRadius *
+                Mathf.Max(maxScale, 0.0001f);
+        }
+
+        private float CalculateMassRadius(float value)
+        {
+            return Mathf.Max(baseRadius, 0.0001f) *
+                Mathf.Sqrt(
+                    Mathf.Max(value, 0.01f) /
+                    Mathf.Max(referenceMass, 0.01f));
+        }
+
+        private float CalculateAccelerationModifier(float value)
+        {
+            return Mathf.Pow(
+                Mathf.Max(value, 0.01f) / Mathf.Max(referenceMass, 0.01f),
+                accelerationExponent);
+        }
+
+        private float CalculateSpeedModifier(float value)
+        {
+            return Mathf.Pow(
+                Mathf.Max(value, 0.01f) / Mathf.Max(referenceMass, 0.01f),
+                speedExponent);
+        }
+
+        private float CalculateResponseModifier(float value)
+        {
+            return Mathf.Pow(
+                Mathf.Max(value, 0.01f) / Mathf.Max(referenceMass, 0.01f),
+                responseExponent);
+        }
+
+        private void HandleMassHotkeys()
+        {
+            if (!Application.isEditor && !Debug.isDebugBuild)
+                return;
+
+            if (testMasses == null || testMasses.Length == 0)
+                return;
+
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null)
+                return;
+
+            int direction = 0;
+            if (keyboard.f2Key.wasPressedThisFrame)
+                direction = -1;
+            else if (keyboard.f3Key.wasPressedThisFrame)
+                direction = 1;
+
+            if (direction == 0)
+                return;
+
+            _testMassIndex = Mathf.Clamp(
+                _testMassIndex + direction,
+                0,
+                testMasses.Length - 1);
+            ApplyMass(testMasses[_testMassIndex]);
+        }
+
+        private int FindClosestTestMassIndex(float value)
+        {
+            if (testMasses == null || testMasses.Length == 0)
+                return 0;
+
+            int closestIndex = 0;
+            float closestDistance = Mathf.Abs(testMasses[0] - value);
+
+            for (int i = 1; i < testMasses.Length; i++)
+            {
+                float distance = Mathf.Abs(testMasses[i] - value);
+                if (distance < closestDistance)
+                {
+                    closestDistance = distance;
+                    closestIndex = i;
+                }
+            }
+
+            return closestIndex;
+        }
+
+        private void ResetDroplet()
+        {
+            _body.linearVelocity = Vector2.zero;
+            _body.angularVelocity = 0f;
+            _body.position = _spawnPosition;
+            _body.rotation = 0f;
+            _body.WakeUp();
+        }
+
+        private void ConfigureBody()
+        {
+            // Hareket kodu hizi belirler; Unity yalnizca temas/cozunurluk
+            // tarafini yonetir. Bu ayarlar sahnedeki eski Kinematic kurulumu
+            // calisma aninda guvenli bir Dynamic govdeye donusturur.
+            _body.bodyType = RigidbodyType2D.Dynamic;
+            _body.gravityScale = 0f;
+            _body.linearDamping = 0f;
+            _body.angularDamping = 0f;
+            _body.freezeRotation = true;
+            _body.collisionDetectionMode =
+                CollisionDetectionMode2D.Continuous;
+            _body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        }
+
+        private void ConfigureColliderMaterial()
+        {
+            // A shallow diagonal contact must keep its tangent velocity.
+            // If no authored material exists, prevent default friction from
+            // cancelling that component while the player holds a direction.
+            if (_circle.sharedMaterial != null)
+                return;
+
+            _runtimeMaterial = new PhysicsMaterial2D(
+                "Droplet Runtime Frictionless");
+            _runtimeMaterial.friction = 0f;
+            _runtimeMaterial.bounciness = 0f;
+            _circle.sharedMaterial = _runtimeMaterial;
+        }
+
+        private void OnDestroy()
+        {
+            if (_runtimeMaterial != null)
+                Destroy(_runtimeMaterial);
+        }
+    }
+}
