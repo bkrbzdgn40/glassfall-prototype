@@ -14,6 +14,11 @@ namespace Glassfall.Gameplay.Droplet
 
         public float MaxSpeed => _maxSpeed * _speedModifier;
 
+        public float GetEffectiveMaxSpeed(float speedMultiplier)
+        {
+            return MaxSpeed * Mathf.Max(0f, speedMultiplier);
+        }
+
         public DropletMovement(
             float acceleration,
             float maxSpeed,
@@ -35,7 +40,9 @@ namespace Glassfall.Gameplay.Droplet
         public Vector2 Step(
             Vector2 currentVelocity,
             Vector2 inputDirection,
-            float deltaTime)
+            float deltaTime,
+            float speedMultiplier = 1f,
+            float dragMultiplier = 1f)
         {
             if (inputDirection.sqrMagnitude > 1f)
                 inputDirection.Normalize();
@@ -52,20 +59,23 @@ namespace Glassfall.Gameplay.Droplet
                     deltaTime;
             }
 
-            float drag = hasInput
+            float drag = (hasInput
                 ? _activeDrag
-                : _coastDrag;
+                : _coastDrag) * Mathf.Max(0f, dragMultiplier);
 
             float dragFactor =
                 Mathf.Exp(-drag * deltaTime);
 
             currentVelocity *= dragFactor;
 
+            float effectiveMaxSpeed =
+                GetEffectiveMaxSpeed(speedMultiplier);
+
             if (currentVelocity.sqrMagnitude >
-                MaxSpeed * MaxSpeed)
+                effectiveMaxSpeed * effectiveMaxSpeed)
             {
                 currentVelocity =
-                    currentVelocity.normalized * MaxSpeed;
+                    currentVelocity.normalized * effectiveMaxSpeed;
             }
 
             return currentVelocity;
