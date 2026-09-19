@@ -6,5 +6,6 @@ namespace Glassfall.Input
     {
         public Vector2 MoveDirection;
         public bool ResetPressed;
+        public bool SplitPressed;
     }
 }

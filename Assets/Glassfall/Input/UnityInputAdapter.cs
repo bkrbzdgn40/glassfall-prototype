@@ -7,6 +7,7 @@ namespace Glassfall.Input
     {
         private Vector2 _moveDirection;
         private bool _resetQueued;
+        private bool _splitQueued;
 
         private void Update()
         {
@@ -35,6 +36,9 @@ namespace Glassfall.Input
             // Tek-frame input'u FixedUpdate kaçırmasın diye kuyruğa al.
             if (Keyboard.current.rKey.wasPressedThisFrame)
                 _resetQueued = true;
+
+            if (Keyboard.current.spaceKey.wasPressedThisFrame)
+                _splitQueued = true;
         }
 
         public PlayerCommand ConsumeCommand()
@@ -42,12 +46,20 @@ namespace Glassfall.Input
             PlayerCommand command = new PlayerCommand
             {
                 MoveDirection = _moveDirection,
-                ResetPressed = _resetQueued
+                ResetPressed = _resetQueued,
+                SplitPressed = _splitQueued
             };
 
             _resetQueued = false;
+            _splitQueued = false;
 
             return command;
+        }
+
+        public void ClearQueuedCommands()
+        {
+            _resetQueued = false;
+            _splitQueued = false;
         }
     }
 }

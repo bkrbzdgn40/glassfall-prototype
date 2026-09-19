@@ -19,6 +19,28 @@ namespace Glassfall.Gameplay.Droplet
             return MaxSpeed * Mathf.Max(0f, speedMultiplier);
         }
 
+        public float GetEffectiveAcceleration(float accelerationMultiplier)
+        {
+            return _acceleration *
+                _accelerationModifier *
+                Mathf.Max(0f, accelerationMultiplier);
+        }
+
+        public float GetEffectiveResponse(float responseMultiplier)
+        {
+            return _responseModifier * Mathf.Max(0f, responseMultiplier);
+        }
+
+        public float GetEffectiveActiveDrag(float dragMultiplier)
+        {
+            return _activeDrag * Mathf.Max(0f, dragMultiplier);
+        }
+
+        public float GetEffectiveCoastDrag(float dragMultiplier)
+        {
+            return _coastDrag * Mathf.Max(0f, dragMultiplier);
+        }
+
         public DropletMovement(
             float acceleration,
             float maxSpeed,
@@ -42,7 +64,9 @@ namespace Glassfall.Gameplay.Droplet
             Vector2 inputDirection,
             float deltaTime,
             float speedMultiplier = 1f,
-            float dragMultiplier = 1f)
+            float dragMultiplier = 1f,
+            float accelerationMultiplier = 1f,
+            float responseMultiplier = 1f)
         {
             if (inputDirection.sqrMagnitude > 1f)
                 inputDirection.Normalize();
@@ -53,15 +77,14 @@ namespace Glassfall.Gameplay.Droplet
             {
                 currentVelocity +=
                     inputDirection *
-                    (_acceleration *
-                     _accelerationModifier *
-                     _responseModifier) *
+                    GetEffectiveAcceleration(accelerationMultiplier) *
+                    GetEffectiveResponse(responseMultiplier) *
                     deltaTime;
             }
 
-            float drag = (hasInput
-                ? _activeDrag
-                : _coastDrag) * Mathf.Max(0f, dragMultiplier);
+            float drag = hasInput
+                ? GetEffectiveActiveDrag(dragMultiplier)
+                : GetEffectiveCoastDrag(dragMultiplier);
 
             float dragFactor =
                 Mathf.Exp(-drag * deltaTime);
