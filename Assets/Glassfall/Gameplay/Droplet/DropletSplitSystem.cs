@@ -194,7 +194,8 @@ namespace Glassfall.Gameplay.Droplet
                 return false;
             }
 
-            Vector2 inheritedVelocity = _primaryController.CurrentVelocity;
+            Vector2 parentVelocity = _primaryController.CurrentVelocity;
+            Vector2 mirrorVelocity = -parentVelocity;
             Quaternion inheritedRotation = _primaryController.transform.rotation;
             _primaryVisual.ResetToCanonicalState();
             GameObject mirrorObject = Instantiate(
@@ -244,8 +245,8 @@ namespace Glassfall.Gameplay.Droplet
 
             _primaryBody.position = primaryPosition;
             mirrorBody.position = mirrorPosition;
-            _primaryBody.linearVelocity = inheritedVelocity;
-            mirrorBody.linearVelocity = inheritedVelocity;
+            _primaryBody.linearVelocity = parentVelocity;
+            mirrorBody.linearVelocity = mirrorVelocity;
             _primaryVisual.ReinitializeFromCurrentState();
             mirrorVisual.ReinitializeFromCurrentState();
             _primaryBody.WakeUp();
