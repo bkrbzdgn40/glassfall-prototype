@@ -20,11 +20,13 @@ namespace Glassfall.Gameplay.Droplet
         public float MaxSpeed => _movement != null
             ? _movement.GetEffectiveMaxSpeed(
                 SurfaceSpeedMultiplier * WetnessSpeedMultiplier)
-            : maxSpeed * CalculateSpeedModifier(mass);
+            : maxSpeed * CalculateSpeedModifier(mass) *
+              SurfaceSpeedMultiplier * WetnessSpeedMultiplier;
 
         public float BaseMaxSpeed => maxSpeed;
         public float EffectiveMaxSpeed => MaxSpeed;
         public float CurrentSpeed => CurrentVelocity.magnitude;
+        public float MovementInputPolarity => _movementInputPolarity;
         public float CurrentMass => mass;
         public float MassRadius => CalculateMassRadius(mass);
         public float CurrentRadius => MassRadius;
@@ -97,12 +99,16 @@ namespace Glassfall.Gameplay.Droplet
         private UnityInputAdapter _input;
         private DropletWetnessSensor _wetnessSensor;
         private DropletSurfaceSensor _surfaceSensor;
+        private DropletSplitSystem _splitSystem;
         private DropletMovement _movement;
         private PhysicsMaterial2D _runtimeMaterial;
         private Vector2 _spawnPosition;
         private float _baseColliderRadius;
         private float _baseWorldColliderRadius;
         private int _testMassIndex;
+        private float _movementInputPolarity = 1f;
+        private bool _acceptOneShotCommands = true;
+        private bool _massHotkeysEnabled = true;
 
         private void Awake()
         {
@@ -111,6 +117,7 @@ namespace Glassfall.Gameplay.Droplet
             _input = GetComponent<UnityInputAdapter>();
             _wetnessSensor = GetComponent<DropletWetnessSensor>();
             _surfaceSensor = GetComponent<DropletSurfaceSensor>();
+            _splitSystem = GetComponent<DropletSplitSystem>();
 
             ConfigureBody();
             ConfigureColliderMaterial();
@@ -124,9 +131,18 @@ namespace Glassfall.Gameplay.Droplet
         {
             PlayerCommand command = _input.ConsumeCommand();
 
-            if (command.ResetPressed)
+            if (_acceptOneShotCommands &&
+                _splitSystem != null &&
+                _splitSystem.ProcessCommand(command))
             {
-                ResetDroplet();
+                return;
+            }
+
+            if (_acceptOneShotCommands &&
+                _splitSystem == null &&
+                command.ResetPressed)
+            {
+                ResetToSpawn();
                 return;
             }
 
@@ -139,7 +155,7 @@ namespace Glassfall.Gameplay.Droplet
             // teget bilesen duvar boyunca kaymaya devam eder.
             Vector2 nextVelocity = _movement.Step(
                 _body.linearVelocity,
-                command.MoveDirection,
+                command.MoveDirection * _movementInputPolarity,
                 dt,
                 SurfaceSpeedMultiplier * WetnessSpeedMultiplier,
                 SurfaceDragMultiplier * WetnessDragMultiplier,
@@ -157,6 +173,27 @@ namespace Glassfall.Gameplay.Droplet
         public void SetMass(float value)
         {
             ApplyMass(value);
+        }
+
+        public float GetRadiusForMass(float value)
+        {
+            return CalculateMassRadius(value);
+        }
+
+        public void ConfigureSplitRole(
+            float inputPolarity,
+            bool acceptsOneShotCommands,
+            bool massHotkeysEnabled)
+        {
+            _movementInputPolarity = inputPolarity < 0f ? -1f : 1f;
+            _acceptOneShotCommands = acceptsOneShotCommands;
+            _massHotkeysEnabled = massHotkeysEnabled;
+            _input?.ClearQueuedCommands();
+        }
+
+        public void ResetToSpawn()
+        {
+            ResetDroplet();
         }
 
         private void ApplyMass(float value)
@@ -223,6 +260,12 @@ namespace Glassfall.Gameplay.Droplet
 
         private void HandleMassHotkeys()
         {
+            if (!_massHotkeysEnabled)
+                return;
+
+            if (_splitSystem != null && _splitSystem.IsSplit)
+                return;
+
             if (!Application.isEditor && !Debug.isDebugBuild)
                 return;
 

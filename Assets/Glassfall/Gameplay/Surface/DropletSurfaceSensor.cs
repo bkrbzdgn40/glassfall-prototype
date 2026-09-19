@@ -19,6 +19,12 @@ namespace Glassfall.Gameplay.Surface
             ? _activeZone.Modifiers
             : SurfaceModifiers.Normal;
 
+        public void ResetState()
+        {
+            _activeZones.Clear();
+            _activeZone = null;
+        }
+
         private void OnTriggerEnter2D(Collider2D other)
         {
             SurfaceZone zone = other.GetComponentInParent<SurfaceZone>();

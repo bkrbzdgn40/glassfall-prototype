@@ -22,6 +22,12 @@ namespace Glassfall.Gameplay.Wetness
         public int DepositCount { get; private set; }
         public WetnessField Field => wetnessField;
 
+        public void ResetDepositAnchor(Vector2 worldPosition)
+        {
+            _depositAnchor = worldPosition;
+            _hasAnchor = true;
+        }
+
         private void Awake()
         {
             _controller = GetComponent<DropletController>();

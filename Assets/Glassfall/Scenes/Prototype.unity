@@ -1532,6 +1532,7 @@ GameObject:
   - component: {fileID: 1990271367}
   - component: {fileID: 1990271370}
   - component: {fileID: 1990271369}
+  - component: {fileID: 1990271371}
   m_Layer: 0
   m_Name: Droplet
   m_TagString: Untagged
@@ -1775,6 +1776,36 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c47e1a9d5b3f4680a2c7e6d914f83520, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Gameplay.Surface.DropletSurfaceSensor
+--- !u!114 &1990271371
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1990271357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6b1d7c8a4e2490bb3c5d2e8f917406a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Gameplay.Droplet.DropletSplitSystem
+  splitCostRatio: 0.1
+  minimumChildMass: 4
+  splitGap: 0.15
+  remergePadding: 0.05
+  remergeLockSeconds: 0.2
+  blockingLayers:
+    serializedVersion: 2
+    m_Bits: 8
+  debugIsSplit: 0
+  debugPrimaryMass: 0
+  debugMirrorMass: 0
+  debugCombinedMass: 0
+  debugLastSplitCost: 0
+  debugCurrentSeparation: 0
+  debugRemergeThreshold: 0
+  debugRemergeLockRemaining: 0
+  debugPrimaryInputPolarity: 1
+  debugMirrorInputPolarity: 0
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
