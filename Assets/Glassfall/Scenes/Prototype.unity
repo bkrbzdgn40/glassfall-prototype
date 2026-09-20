@@ -936,6 +936,7 @@ GameObject:
   - component: {fileID: 966953342}
   - component: {fileID: 966953341}
   - component: {fileID: 966953340}
+  - component: {fileID: 966953343}
   m_Layer: 0
   m_Name: DirtyPatch
   m_TagString: Untagged
@@ -971,10 +972,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Gameplay.Surface.SurfaceZone
   surfaceType: 1
-  accelerationMultiplier: 0.8
-  speedMultiplier: 0.75
-  dragMultiplier: 1.35
-  responseMultiplier: 0.8
+  accelerationMultiplier: 0.75
+  speedMultiplier: 0.7
+  dragMultiplier: 1.5
+  responseMultiplier: 0.75
 --- !u!61 &966953341
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -1081,6 +1082,28 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
+--- !u!114 &966953343
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 966953338}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6e0c3b8f52c04f2e9c8c7f4d1a6b53e9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.SurfaceZoneVisual
+  surfaceZone: {fileID: 966953340}
+  targetRenderer: {fileID: 966953342}
+  materialTemplate: {fileID: 0}
+  dirtyGlassShader: {fileID: 0}
+  dirtyTint: {r: 0.48, g: 0.39, b: 0.33, a: 1}
+  opacity: 0.28
+  noiseScale: 3.5
+  noiseStrength: 0.15
+  edgeSoftness: 0.08
+  sortingOrder: -3
 --- !u!1 &1259121458
 GameObject:
   m_ObjectHideFlags: 0
@@ -1841,6 +1864,8 @@ GameObject:
   - component: {fileID: 1990271370}
   - component: {fileID: 1990271369}
   - component: {fileID: 1990271371}
+  - component: {fileID: 1990271373}
+  - component: {fileID: 1990271372}
   m_Layer: 0
   m_Name: Droplet
   m_TagString: Untagged
@@ -2097,6 +2122,123 @@ MonoBehaviour:
   debugRemergeLockRemaining: 0
   debugPrimaryInputPolarity: 1
   debugMirrorInputPolarity: 0
+--- !u!114 &1990271372
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1990271357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f5b7e9a3c2448b6a0d2e7c1f9a53684, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.DropletAudioFeedback
+  collectClip: {fileID: 8300000, guid: 9a4c2e7f1b6358d0a6e3f5c9b2187042, type: 3}
+  splitClip: {fileID: 8300000, guid: 5d8f3a1c7e2649b0a2f6c4e9b7138052, type: 3}
+  remergeClip: {fileID: 8300000, guid: 3f6b1d8a4c2759e0b2f7c5a1d9348062, type: 3}
+  collectVolume: 0.36
+  splitVolume: 0.48
+  remergeVolume: 0.54
+  collectPitchMin: 0.92
+  collectPitchMax: 1.08
+--- !u!82 &1990271373
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1990271357}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1001 &5345917199648246907
 PrefabInstance:
   m_ObjectHideFlags: 0
