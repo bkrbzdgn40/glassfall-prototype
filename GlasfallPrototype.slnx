@@ -1,3 +1,5 @@
 ﻿<Solution>
   <Project Path="Assembly-CSharp.csproj" />
+  <Project Path="Glassfall.SpawnLogic.csproj" />
+  <Project Path="Glassfall.EditorTests.csproj" />
 </Solution>

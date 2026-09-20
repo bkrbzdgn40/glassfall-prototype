@@ -24,11 +24,21 @@ namespace Glassfall.Presentation
         private float _lastAngle;
         private Vector3 _baseVisualScale;
         private Quaternion _baseVisualRotation;
+        private DropletPresentationFeedback _presentationFeedback;
+        private float _presentationScaleMultiplier = 1f;
         private bool _hasCanonicalState;
 
         private void Awake()
         {
             CacheCanonicalState();
+            _presentationFeedback =
+                GetComponent<DropletPresentationFeedback>();
+
+            if (_presentationFeedback == null)
+            {
+                _presentationFeedback =
+                    gameObject.AddComponent<DropletPresentationFeedback>();
+            }
         }
 
         /// <summary>
@@ -41,6 +51,8 @@ namespace Glassfall.Presentation
             if (!CacheCanonicalState())
                 return;
 
+            _presentationFeedback?.ResetForClone();
+            _presentationScaleMultiplier = 1f;
             _lastAngle = 0f;
             visualRoot.localScale = _baseVisualScale;
             visualRoot.localRotation = _baseVisualRotation;
@@ -66,6 +78,18 @@ namespace Glassfall.Presentation
 
             visualRoot.localScale = CalculateTargetScale(normalizedSpeed);
             visualRoot.localRotation = CalculateTargetRotation();
+        }
+
+        /// <summary>
+        /// Applies a presentation-only scale multiplier on top of the canonical
+        /// mass and movement deformation calculated by this component.
+        /// </summary>
+        public void SetPresentationScaleMultiplier(float multiplier)
+        {
+            _presentationScaleMultiplier = Mathf.Clamp(
+                multiplier,
+                0.01f,
+                3f);
         }
 
         private void Update()
@@ -137,8 +161,10 @@ namespace Glassfall.Presentation
             return Vector3.Scale(
                 _baseVisualScale,
                 new Vector3(
-                    controller.MassScale * stretch,
-                    controller.MassScale * squash,
+                    controller.MassScale * stretch *
+                    _presentationScaleMultiplier,
+                    controller.MassScale * squash *
+                    _presentationScaleMultiplier,
                     1f));
         }
 
