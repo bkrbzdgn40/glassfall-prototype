@@ -1,3 +1,4 @@
+using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Combat;
 using UnityEngine;
 
@@ -8,6 +9,10 @@ namespace Glassfall.Presentation
     [RequireComponent(typeof(ArcHunter))]
     public sealed class ArcHunterVisual : MonoBehaviour
     {
+        [Header("References")]
+        [SerializeField] private MicroBuildChoiceController buildController;
+        [SerializeField] private SplitLinkCombat combat;
+
         [Range(12, 64)]
         [SerializeField] private int segments = 28;
 
@@ -26,6 +31,9 @@ namespace Glassfall.Presentation
         [SerializeField] private Color conductiveHitColor =
             new Color(0.92f, 1f, 1f, 1f);
 
+        [SerializeField] private Color capacitorHitColor =
+            new Color(1f, 0.84f, 0.30f, 1f);
+
         [SerializeField] private Color defeatedColor =
             new Color(0.5f, 0.75f, 0.85f, 0.22f);
 
@@ -33,10 +41,24 @@ namespace Glassfall.Presentation
         private LineRenderer _line;
         private Material _runtimeMaterial;
 
+        public void ConfigureReadability(
+            MicroBuildChoiceController controller,
+            SplitLinkCombat combatSource)
+        {
+            buildController = controller;
+            combat = combatSource;
+        }
+
         private void Awake()
         {
             _hunter = GetComponent<ArcHunter>();
             _line = GetComponent<LineRenderer>();
+
+            if (buildController == null)
+                buildController = FindFirstObjectByType<MicroBuildChoiceController>();
+            if (combat == null)
+                combat = FindFirstObjectByType<SplitLinkCombat>();
+
             ConfigureRenderer();
             RebuildCircle();
         }
@@ -50,30 +72,77 @@ namespace Glassfall.Presentation
             {
                 _line.startColor = defeatedColor;
                 _line.endColor = defeatedColor;
+                _line.startWidth = ringWidth;
+                _line.endWidth = ringWidth;
                 transform.localScale = Vector3.one * 0.75f;
                 return;
             }
 
             float conductivity = _hunter.Conductivity01;
+            MicroBuildChoice selectedBuild =
+                buildController != null
+                    ? buildController.SelectedBuild
+                    : MicroBuildChoice.None;
+
             Color idleStateColor = Color.Lerp(
                 idleColor,
                 conductiveColor,
                 conductivity);
+
             Color hitStateColor = Color.Lerp(
                 hitColor,
                 conductiveHitColor,
                 conductivity);
 
+            float readabilityWidthMultiplier = 1f;
+
+            if (selectedBuild == MicroBuildChoice.ConductiveFocus)
+            {
+                float emphasis = Mathf.Clamp01(conductivity);
+                idleStateColor = Color.Lerp(
+                    idleStateColor,
+                    conductiveHitColor,
+                    emphasis * 0.35f);
+                hitStateColor = Color.Lerp(
+                    hitStateColor,
+                    Color.white,
+                    emphasis * 0.25f);
+                readabilityWidthMultiplier += emphasis * 0.30f;
+            }
+            else if (selectedBuild == MicroBuildChoice.Capacitor &&
+                     _hunter.IsTakingLinkDamage)
+            {
+                float charge =
+                    combat != null ? combat.CapacitorCharge01 : 0f;
+                hitStateColor = Color.Lerp(
+                    hitStateColor,
+                    capacitorHitColor,
+                    charge);
+                readabilityWidthMultiplier += charge * 0.20f;
+            }
+
             Color color = _hunter.IsTakingLinkDamage
                 ? hitStateColor
                 : idleStateColor;
+
             _line.startColor = color;
             _line.endColor = color;
+            _line.startWidth = ringWidth * readabilityWidthMultiplier;
+            _line.endWidth = ringWidth * readabilityWidthMultiplier;
 
             float conductivePulse = 1f +
                 Mathf.Sin(Time.time * 10f) *
                 0.025f *
                 conductivity;
+
+            if (selectedBuild == MicroBuildChoice.ConductiveFocus)
+            {
+                conductivePulse +=
+                    Mathf.Sin(Time.time * 15f) *
+                    0.018f *
+                    conductivity;
+            }
+
             float hitPulse = _hunter.IsTakingLinkDamage
                 ? 1f + Mathf.Sin(Time.time * 24f) * 0.06f
                 : 1f;

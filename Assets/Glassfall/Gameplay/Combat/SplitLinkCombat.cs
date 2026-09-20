@@ -1,3 +1,4 @@
+using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Link;
 using Glassfall.Gameplay.Wetness;
 using UnityEngine;
@@ -35,13 +36,40 @@ namespace Glassfall.Gameplay.Combat
         [Header("Runtime Mirrors")]
         [SerializeField] private float debugTargetWetness;
         [SerializeField] private float debugConductivity01;
-        [SerializeField] private float debugDamageMultiplier = 1f;
+        [SerializeField] private float debugWetnessDamageMultiplier = 1f;
+        [SerializeField] private float debugCapacitorCharge01;
+        [SerializeField] private float debugCapacitorDamageMultiplier = 1f;
+        [SerializeField] private float debugFinalDamageMultiplier = 1f;
         [SerializeField] private bool debugLinkHit;
+
+        private float _runtimeHitPadding;
+        private float _runtimeDamagePerSecond;
+        private float _runtimeConductivityActivationThreshold;
+        private float _runtimeFullEffectWetness;
+        private float _runtimeFullConductivityDamageMultiplier;
+        private bool _runtimeTuningInitialized;
+
+        private bool _capacitorEnabled;
+        private float _capacitorChargeDelay = 1.5f;
+        private float _capacitorChargeDuration = 2.5f;
+        private float _capacitorMaxMultiplier = 1.6f;
+        private float _splitDuration;
 
         public WetnessField WetnessField => wetnessField;
         public float TargetWetness => debugTargetWetness;
         public float Conductivity01 => debugConductivity01;
-        public float CurrentDamageMultiplier => debugDamageMultiplier;
+        public float CurrentDamageMultiplier => debugFinalDamageMultiplier;
+        public float EndpointInset => endpointInset;
+        public float HitPadding => GetRuntimeHitPadding();
+        public float DamagePerSecond => GetRuntimeDamagePerSecond();
+        public float ConductivityActivationThreshold =>
+            GetRuntimeConductivityActivationThreshold();
+        public float FullEffectWetness => GetRuntimeFullEffectWetness();
+        public float FullConductivityDamageMultiplier =>
+            GetRuntimeFullConductivityDamageMultiplier();
+        public float CapacitorCharge01 => debugCapacitorCharge01;
+        public float CapacitorDamageMultiplier => debugCapacitorDamageMultiplier;
+        public bool CapacitorEnabled => _capacitorEnabled;
 
         public void Configure(
             SplitLinkSystem source,
@@ -64,15 +92,23 @@ namespace Glassfall.Gameplay.Combat
                 linkSystem = FindFirstObjectByType<SplitLinkSystem>();
             if (target == null)
                 target = FindFirstObjectByType<ArcHunter>();
+
+            ResetRuntimeBuildTuning();
         }
 
         private void OnDisable()
         {
             ClearTargetRuntimeState();
+            _splitDuration = 0f;
+            UpdateCapacitorDiagnostics(0f, 1f);
         }
 
         private void FixedUpdate()
         {
+            bool hasValidSplitPair = linkSystem != null &&
+                linkSystem.TryGetFullSegment(out _, out _);
+            UpdateCapacitorState(hasValidSplitPair, Time.fixedDeltaTime);
+
             if (target == null || target.IsDefeated || linkSystem == null)
             {
                 ClearTargetRuntimeState();
@@ -87,13 +123,15 @@ namespace Glassfall.Gameplay.Combat
             float conductivity01 =
                 WetLinkConductivity.CalculateConductivity01(
                     targetWetness,
-                    conductivityActivationThreshold,
-                    fullEffectWetness);
+                    GetRuntimeConductivityActivationThreshold(),
+                    GetRuntimeFullEffectWetness());
 
-            float damageMultiplier =
+            float wetnessDamageMultiplier =
                 WetLinkConductivity.CalculateDamageMultiplier(
                     conductivity01,
-                    fullConductivityDamageMultiplier);
+                    GetRuntimeFullConductivityDamageMultiplier());
+            float finalDamageMultiplier =
+                wetnessDamageMultiplier * debugCapacitorDamageMultiplier;
 
             target.SetConductivity(conductivity01);
 
@@ -106,14 +144,14 @@ namespace Glassfall.Gameplay.Combat
                 UpdateDiagnostics(
                     targetWetness,
                     conductivity01,
-                    damageMultiplier,
+                    finalDamageMultiplier,
                     false);
                 return;
             }
 
             bool hit = SplitLinkGeometry.IsCircleTouchingSegment(
                 target.transform.position,
-                target.InteractionRadius + hitPadding,
+                target.InteractionRadius + GetRuntimeHitPadding(),
                 start,
                 end);
 
@@ -121,16 +159,75 @@ namespace Glassfall.Gameplay.Combat
             if (hit)
             {
                 target.ApplyLinkDamage(
-                    damagePerSecond *
-                    damageMultiplier *
+                    GetRuntimeDamagePerSecond() *
+                    finalDamageMultiplier *
                     Time.fixedDeltaTime);
             }
 
             UpdateDiagnostics(
                 targetWetness,
                 conductivity01,
-                damageMultiplier,
+                finalDamageMultiplier,
                 hit);
+        }
+
+        public void ResetRuntimeBuildTuning()
+        {
+            _runtimeHitPadding = hitPadding;
+            _runtimeDamagePerSecond = damagePerSecond;
+            _runtimeConductivityActivationThreshold =
+                conductivityActivationThreshold;
+            _runtimeFullEffectWetness = fullEffectWetness;
+            _runtimeFullConductivityDamageMultiplier =
+                fullConductivityDamageMultiplier;
+            _runtimeTuningInitialized = true;
+
+            _capacitorEnabled = false;
+            _splitDuration = 0f;
+            UpdateCapacitorDiagnostics(0f, 1f);
+        }
+
+        public void ApplyConductiveFocusTuning(
+            float activationThreshold = 0.05f,
+            float conductiveFullEffectWetness = 0.35f,
+            float maximumConductivityMultiplier = 2.4f)
+        {
+            ResetRuntimeBuildTuning();
+            _runtimeConductivityActivationThreshold =
+                Mathf.Clamp01(activationThreshold);
+            _runtimeFullEffectWetness =
+                Mathf.Clamp01(conductiveFullEffectWetness);
+            _runtimeFullConductivityDamageMultiplier =
+                Mathf.Max(1f, maximumConductivityMultiplier);
+            EnsureRuntimeWetnessRange();
+        }
+
+        public void ApplyBroadArcTuning(
+            float broadHitPadding = 0.17f,
+            float damageScale = 0.825f)
+        {
+            ResetRuntimeBuildTuning();
+            _runtimeHitPadding = Mathf.Max(hitPadding, broadHitPadding);
+            _runtimeDamagePerSecond = damagePerSecond *
+                Mathf.Clamp01(damageScale);
+        }
+
+        public void ConfigureCapacitor(
+            float chargeDelay = 1.5f,
+            float chargeDuration = 2.5f,
+            float maximumMultiplier = 1.6f)
+        {
+            ResetRuntimeBuildTuning();
+            _capacitorEnabled = true;
+            _capacitorChargeDelay = Mathf.Max(0f, chargeDelay);
+            _capacitorChargeDuration = Mathf.Max(0f, chargeDuration);
+            _capacitorMaxMultiplier = Mathf.Max(1f, maximumMultiplier);
+        }
+
+        // Explicit hook used by focused EditMode tests. Runtime uses FixedUpdate.
+        public void AdvanceCapacitor(bool validSplitPair, float deltaTime)
+        {
+            UpdateCapacitorState(validSplitPair, deltaTime);
         }
 
         private void ClearTargetRuntimeState()
@@ -145,13 +242,92 @@ namespace Glassfall.Gameplay.Combat
         private void UpdateDiagnostics(
             float wetness,
             float conductivity01,
-            float damageMultiplier,
+            float finalDamageMultiplier,
             bool linkHit)
         {
             debugTargetWetness = wetness;
             debugConductivity01 = conductivity01;
-            debugDamageMultiplier = damageMultiplier;
+            debugWetnessDamageMultiplier =
+                WetLinkConductivity.CalculateDamageMultiplier(
+                    conductivity01,
+                    GetRuntimeFullConductivityDamageMultiplier());
+            debugFinalDamageMultiplier = finalDamageMultiplier;
             debugLinkHit = linkHit;
+        }
+
+        private void UpdateCapacitorState(bool validSplitPair, float deltaTime)
+        {
+            if (!_capacitorEnabled || !validSplitPair)
+            {
+                _splitDuration = 0f;
+                UpdateCapacitorDiagnostics(0f, 1f);
+                return;
+            }
+
+            _splitDuration += Mathf.Max(0f, deltaTime);
+            float charge01 = MicroBuildCapacitor.CalculateCharge01(
+                _splitDuration,
+                _capacitorChargeDelay,
+                _capacitorChargeDuration);
+            float multiplier = MicroBuildCapacitor.CalculateMultiplier(
+                charge01,
+                _capacitorMaxMultiplier);
+            UpdateCapacitorDiagnostics(charge01, multiplier);
+        }
+
+        private void UpdateCapacitorDiagnostics(
+            float charge01,
+            float multiplier)
+        {
+            debugCapacitorCharge01 = Mathf.Clamp01(charge01);
+            debugCapacitorDamageMultiplier = Mathf.Max(1f, multiplier);
+        }
+
+        private void EnsureRuntimeInitialized()
+        {
+            if (!_runtimeTuningInitialized)
+                ResetRuntimeBuildTuning();
+        }
+
+        private float GetRuntimeHitPadding()
+        {
+            EnsureRuntimeInitialized();
+            return _runtimeHitPadding;
+        }
+
+        private float GetRuntimeDamagePerSecond()
+        {
+            EnsureRuntimeInitialized();
+            return _runtimeDamagePerSecond;
+        }
+
+        private float GetRuntimeConductivityActivationThreshold()
+        {
+            EnsureRuntimeInitialized();
+            return _runtimeConductivityActivationThreshold;
+        }
+
+        private float GetRuntimeFullEffectWetness()
+        {
+            EnsureRuntimeInitialized();
+            return _runtimeFullEffectWetness;
+        }
+
+        private float GetRuntimeFullConductivityDamageMultiplier()
+        {
+            EnsureRuntimeInitialized();
+            return _runtimeFullConductivityDamageMultiplier;
+        }
+
+        private void EnsureRuntimeWetnessRange()
+        {
+            if (_runtimeFullEffectWetness <=
+                _runtimeConductivityActivationThreshold)
+            {
+                _runtimeFullEffectWetness = Mathf.Min(
+                    1f,
+                    _runtimeConductivityActivationThreshold + 0.0001f);
+            }
         }
 
         private void OnValidate()

@@ -6,6 +6,10 @@
 [Ll]ogs/
 UserSettings/
 
+# Glassfall runtime gameplay code intentionally uses this folder name.
+!Assets/Glassfall/Gameplay/Builds/
+!Assets/Glassfall/Gameplay/Builds/**
+
 .vs/
 .idea/
 

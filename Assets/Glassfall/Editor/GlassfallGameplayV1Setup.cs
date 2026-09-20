@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Combat;
 using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Encounter;
@@ -18,6 +19,8 @@ namespace Glassfall.EditorTools
         private const string LinkName = "SplitLinkSystem";
         private const string ResonanceName = "ResonanceNode";
         private const string HunterName = "ArcHunter";
+        private const string BuildChoiceName = "MicroBuildChoiceV1";
+        private const string BroadArcHaloName = "BroadArcDamageHalo";
 
         [MenuItem("Tools/Glassfall/Gameplay V1/1 - Setup Resonance Node V1")]
         public static void SetupResonanceNode()
@@ -40,9 +43,8 @@ namespace Glassfall.EditorTools
                 "Kurulum tamamlandı.\n\n" +
                 "Hierarchy: Arena > GameplayV1 altında SplitLinkSystem ve " +
                 "ResonanceNode oluşturuldu.\n\n" +
-                "Şimdi Ctrl+S ile sahneyi kaydet, Play'e bas, SPACE ile " +
-                "split ol ve iki damla arasındaki çizgiyi node'un üzerinden " +
-                "yaklaşık 0.8 saniye geçir.",
+                "Ctrl+S ile sahneyi kaydet. Play'e bas, SPACE ile split ol " +
+                "ve çizgiyi node'un üzerinden yaklaşık 0.8 saniye geçir.",
                 "Tamam");
         }
 
@@ -71,7 +73,7 @@ namespace Glassfall.EditorTools
                 "bağlandı.\n\n" +
                 "Ctrl+S ile kaydet. Play'e bas. Merged halde düşman hasar " +
                 "almamalı. SPACE ile split olduktan sonra düşmanı link'in " +
-                "ORTA kısmıyla keserek yaklaşık 1-2 saniyede öldürmeye çalış.",
+                "ORTA kısmıyla kes.",
                 "Tamam");
         }
 
@@ -88,7 +90,6 @@ namespace Glassfall.EditorTools
 
             WetnessField wetnessField =
                 Object.FindFirstObjectByType<WetnessField>();
-
             if (wetnessField == null)
             {
                 EditorUtility.DisplayDialog(
@@ -103,12 +104,9 @@ namespace Glassfall.EditorTools
             SplitLinkSystem linkSystem = EnsureLinkSystem(root, splitSystem);
             EnsureResonanceNode(root, linkSystem);
             ArcHunter hunter = EnsureArcHunter(root, linkSystem);
-            SplitLinkCombat combat =
-                EnsureCombat(root, linkSystem, hunter);
+            SplitLinkCombat combat = EnsureCombat(root, linkSystem, hunter);
 
-            Undo.RecordObject(
-                combat,
-                "Enable Wetness x Link Combat V1");
+            Undo.RecordObject(combat, "Enable Wetness x Link Combat V1");
             combat.ConfigureWetness(wetnessField);
             EditorUtility.SetDirty(combat);
 
@@ -118,11 +116,181 @@ namespace Glassfall.EditorTools
                 "Glassfall - Wetness x Link Combat V1",
                 "Kurulum tamamlandı.\n\n" +
                 "SplitLinkCombat artık CPU WetnessField'i kullanıyor.\n\n" +
-                "ArcHunter dry zeminde eski link hasarını almaya devam eder. " +
-                "Kendi wet trail'inin üzerine geldiğinde rengi cyan/beyaza " +
-                "yaklaşır ve link hasarı wetness'e göre 2x'e kadar güçlenir.\n\n" +
                 "Ctrl+S ile sahneyi kaydet ve Play Mode testine geç.",
                 "Tamam");
+        }
+
+        [MenuItem(
+            "Tools/Glassfall/Gameplay V1/4 - Setup Micro Build Choice V1")]
+        public static void SetupMicroBuildChoice()
+        {
+            if (!TryGetBuildDependencies(
+                    out GameObject root,
+                    out SplitLinkCombat combat,
+                    out WetnessField wetnessField))
+            {
+                return;
+            }
+
+            Undo.RecordObject(combat, "Configure Micro Build Choice V1");
+            combat.ConfigureWetness(wetnessField);
+            combat.ResetRuntimeBuildTuning();
+            EditorUtility.SetDirty(combat);
+
+            GameObject choiceObject = EnsureChild(root, BuildChoiceName);
+            MicroBuildChoiceController controller =
+                GetOrAddComponent<MicroBuildChoiceController>(choiceObject);
+            controller.Configure(combat);
+
+            MicroBuildChoiceOverlay overlay =
+                GetOrAddComponent<MicroBuildChoiceOverlay>(choiceObject);
+            overlay.Configure(controller);
+
+            EditorUtility.SetDirty(controller);
+            EditorUtility.SetDirty(overlay);
+            MarkDirtyAndSelect(choiceObject);
+
+            EditorUtility.DisplayDialog(
+                "Glassfall - Micro Build Choice V1",
+                "Kurulum tamamlandı.\n\n" +
+                "Ctrl+S ile sahneyi kaydet.\n\n" +
+                "Play Mode:\n" +
+                "1 = Conductive Focus\n" +
+                "2 = Broad Arc\n" +
+                "3 = Capacitor\n\n" +
+                "Her build'i ayrı Play session'da test et.",
+                "Tamam");
+        }
+
+        [MenuItem(
+            "Tools/Glassfall/Gameplay V1/5 - Setup Build Readability Polish V1")]
+        public static void SetupBuildReadabilityPolish()
+        {
+            if (!TryGetBuildDependencies(
+                    out GameObject root,
+                    out SplitLinkCombat combat,
+                    out _))
+            {
+                return;
+            }
+
+            MicroBuildChoiceController controller =
+                Object.FindFirstObjectByType<MicroBuildChoiceController>();
+            MicroBuildChoiceOverlay overlay =
+                Object.FindFirstObjectByType<MicroBuildChoiceOverlay>();
+            SplitLinkVisual linkVisual =
+                Object.FindFirstObjectByType<SplitLinkVisual>();
+            ArcHunterVisual hunterVisual =
+                Object.FindFirstObjectByType<ArcHunterVisual>();
+
+            if (controller == null ||
+                overlay == null ||
+                linkVisual == null ||
+                hunterVisual == null)
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Build Readability kurulamadı",
+                    "Micro Build Choice V1 presentation bağımlılıkları " +
+                    "bulunamadı.\n\n" +
+                    "Önce 4 - Setup Micro Build Choice V1 menüsünü çalıştır.",
+                    "Tamam");
+                return;
+            }
+
+            GameObject haloObject =
+                EnsureChild(linkVisual.gameObject, BroadArcHaloName);
+            LineRenderer halo =
+                GetOrAddComponent<LineRenderer>(haloObject);
+
+            Undo.RecordObject(
+                linkVisual,
+                "Configure Build Readability Polish V1");
+            Undo.RecordObject(
+                hunterVisual,
+                "Configure Build Readability Polish V1");
+            Undo.RecordObject(
+                overlay,
+                "Configure Build Readability Polish V1");
+
+            linkVisual.ConfigureReadability(
+                controller,
+                combat,
+                halo);
+            hunterVisual.ConfigureReadability(
+                controller,
+                combat);
+            overlay.Configure(controller);
+
+            EditorUtility.SetDirty(linkVisual);
+            EditorUtility.SetDirty(hunterVisual);
+            EditorUtility.SetDirty(overlay);
+            EditorUtility.SetDirty(halo);
+
+            MarkDirtyAndSelect(controller.gameObject);
+
+            EditorUtility.DisplayDialog(
+                "Glassfall - Build Readability Polish V1",
+                "Kurulum tamamlandı.\n\n" +
+                "Ctrl+S ile sahneyi kaydet.\n\n" +
+                "Conductive Focus: wet hedefte cyan pulse güçlenir.\n" +
+                "Broad Arc: gerçek trimmed damage bandı geniş halo olarak " +
+                "görünür.\n" +
+                "Capacitor: link charge oldukça sarı/beyaz tona yaklaşır ve " +
+                "kalınlaşır.\n\n" +
+                "Seçili build ve aktif durumu sol üstte kalıcı görünür.",
+                "Tamam");
+        }
+
+        private static bool TryGetBuildDependencies(
+            out GameObject root,
+            out SplitLinkCombat combat,
+            out WetnessField wetnessField)
+        {
+            root = null;
+            combat = null;
+            wetnessField = null;
+
+            if (!IsPrototypeSceneOpen())
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Gameplay V1 kurulamadı",
+                    "Önce Assets/Glassfall/Scenes/Prototype.unity sahnesini " +
+                    "aç.\n\nBu kurulum yalnız Prototype scene üzerinde çalışır.",
+                    "Tamam");
+                return false;
+            }
+
+            GameObject arena = GameObject.Find("Arena");
+            root = arena != null
+                ? arena.transform.Find(RootName)?.gameObject
+                : null;
+            SplitLinkSystem linkSystem =
+                Object.FindFirstObjectByType<SplitLinkSystem>();
+            combat =
+                Object.FindFirstObjectByType<SplitLinkCombat>();
+            wetnessField =
+                Object.FindFirstObjectByType<WetnessField>();
+
+            if (arena == null || root == null || linkSystem == null ||
+                combat == null || wetnessField == null)
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Gameplay V1 kurulamadı",
+                    "Gerekli gameplay bağımlılıkları bulunamadı.\n\n" +
+                    "Önce 1, 2 ve 3 numaralı Gameplay V1 kurulumlarının " +
+                    "mevcut sahnede tamamlandığından emin ol.",
+                    "Tamam");
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool IsPrototypeSceneOpen()
+        {
+            Scene activeScene = SceneManager.GetActiveScene();
+            return activeScene.IsValid() &&
+                activeScene.path == "Assets/Glassfall/Scenes/Prototype.unity";
         }
 
         private static bool TryGetRequiredSceneObjects(
@@ -155,9 +323,7 @@ namespace Glassfall.EditorTools
                 return existing.gameObject;
 
             GameObject child = new GameObject(childName);
-            Undo.RegisterCreatedObjectUndo(
-                child,
-                $"Create {childName}");
+            Undo.RegisterCreatedObjectUndo(child, $"Create {childName}");
             child.transform.SetParent(parent.transform, false);
             return child;
         }
@@ -219,9 +385,12 @@ namespace Glassfall.EditorTools
             SplitLinkSystem linkSystem,
             ArcHunter hunter)
         {
-            GameObject linkObject = root.transform.Find(LinkName).gameObject;
+            Transform linkTransform = root.transform.Find(LinkName);
+            if (linkTransform == null)
+                return null;
+
             SplitLinkCombat combat =
-                GetOrAddComponent<SplitLinkCombat>(linkObject);
+                GetOrAddComponent<SplitLinkCombat>(linkTransform.gameObject);
             combat.Configure(linkSystem, hunter);
             EditorUtility.SetDirty(combat);
             return combat;

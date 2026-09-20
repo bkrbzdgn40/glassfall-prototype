@@ -1157,6 +1157,7 @@ Transform:
   - {fileID: 1289876791}
   - {fileID: 673876966}
   - {fileID: 1172091990}
+  - {fileID: 2135803800}
   m_Father: {fileID: 1487487561}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &966953338
@@ -1820,7 +1821,10 @@ MonoBehaviour:
   fullConductivityDamageMultiplier: 2
   debugTargetWetness: 0
   debugConductivity01: 0
-  debugDamageMultiplier: 1
+  debugWetnessDamageMultiplier: 1
+  debugCapacitorCharge01: 0
+  debugCapacitorDamageMultiplier: 1
+  debugFinalDamageMultiplier: 1
   debugLinkHit: 0
 --- !u!1 &1322269084
 GameObject:
@@ -2880,6 +2884,66 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.DropletCameraFeedback
   target: {fileID: 519420033}
+--- !u!1 &2135803799
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2135803800}
+  - component: {fileID: 2135803802}
+  - component: {fileID: 2135803801}
+  m_Layer: 0
+  m_Name: MicroBuildChoiceV1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2135803800
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2135803799}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 891148764}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2135803801
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2135803799}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6d2f8b4c9a1e3f7b5d0c2a6e8f4b1c93, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.MicroBuildChoiceOverlay
+  controller: {fileID: 2135803802}
+  selectionFeedbackSeconds: 2.5
+--- !u!114 &2135803802
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2135803799}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 58b9d4e7f1a24c6b8d0e3f5a7c9b1d23, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Gameplay.Builds.MicroBuildChoiceController
+  combat: {fileID: 1289876792}
 --- !u!1001 &5345917199648246907
 PrefabInstance:
   m_ObjectHideFlags: 0
