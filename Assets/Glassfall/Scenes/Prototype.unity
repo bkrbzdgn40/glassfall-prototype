@@ -458,6 +458,7 @@ GameObject:
   - component: {fileID: 519420031}
   - component: {fileID: 519420029}
   - component: {fileID: 519420030}
+  - component: {fileID: 519420033}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -583,6 +584,25 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &519420033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 519420028}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e8b2c6f1a7359d0b6f3c7e2a5148069, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.CameraFeedbackTarget
+  collectAmplitude: 0.025
+  collectDuration: 0.08
+  splitAmplitude: 0.045
+  splitDuration: 0.13
+  remergeAmplitude: 0.06
+  remergeDuration: 0.16
+  maxCombinedAmplitude: 0.075
 --- !u!1 &611615309
 GameObject:
   m_ObjectHideFlags: 0
@@ -1866,6 +1886,7 @@ GameObject:
   - component: {fileID: 1990271371}
   - component: {fileID: 1990271373}
   - component: {fileID: 1990271372}
+  - component: {fileID: 1990271374}
   m_Layer: 0
   m_Name: Droplet
   m_TagString: Untagged
@@ -2239,6 +2260,19 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+--- !u!114 &1990271374
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1990271357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c4f1a7e2b6358d0f6e3c5a9b8147026, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.DropletCameraFeedback
+  target: {fileID: 519420033}
 --- !u!1001 &5345917199648246907
 PrefabInstance:
   m_ObjectHideFlags: 0
