@@ -27,17 +27,21 @@ namespace Glassfall.Gameplay.Combat
         [Header("Runtime Mirrors")]
         [SerializeField] private float debugHealth;
         [SerializeField] private bool debugTakingLinkDamage;
+        [SerializeField] private float debugConductivity01;
         [SerializeField] private bool debugDefeated;
 
         private float _health;
         private bool _defeated;
         private bool _takingLinkDamage;
+        private float _conductivity01;
 
         public float InteractionRadius => interactionRadius;
         public float Health01 => maxHealth <= 0f
             ? 0f
             : Mathf.Clamp01(_health / maxHealth);
         public bool IsTakingLinkDamage => _takingLinkDamage;
+        public float Conductivity01 => _conductivity01;
+        public bool IsConductive => _conductivity01 > 0.001f;
         public bool IsDefeated => _defeated;
 
         public void Configure(SplitLinkSystem source)
@@ -78,6 +82,14 @@ namespace Glassfall.Gameplay.Combat
             UpdateDiagnostics();
         }
 
+        public void SetConductivity(float value)
+        {
+            _conductivity01 = _defeated
+                ? 0f
+                : Mathf.Clamp01(value);
+            UpdateDiagnostics();
+        }
+
         public void ApplyLinkDamage(float amount)
         {
             if (_defeated || amount <= 0f)
@@ -95,6 +107,7 @@ namespace Glassfall.Gameplay.Combat
             _health = maxHealth;
             _defeated = false;
             _takingLinkDamage = false;
+            _conductivity01 = 0f;
             UpdateDiagnostics();
         }
 
@@ -105,6 +118,7 @@ namespace Glassfall.Gameplay.Combat
 
             _defeated = true;
             _takingLinkDamage = false;
+            _conductivity01 = 0f;
             linkSystem?.TryAddCombinedMassReward(combinedMassReward);
         }
 
@@ -112,6 +126,7 @@ namespace Glassfall.Gameplay.Combat
         {
             debugHealth = _health;
             debugTakingLinkDamage = _takingLinkDamage;
+            debugConductivity01 = _conductivity01;
             debugDefeated = _defeated;
         }
 

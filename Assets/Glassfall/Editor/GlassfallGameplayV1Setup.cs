@@ -3,6 +3,7 @@ using Glassfall.Gameplay.Combat;
 using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Encounter;
 using Glassfall.Gameplay.Link;
+using Glassfall.Gameplay.Wetness;
 using Glassfall.Presentation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -71,6 +72,56 @@ namespace Glassfall.EditorTools
                 "Ctrl+S ile kaydet. Play'e bas. Merged halde düşman hasar " +
                 "almamalı. SPACE ile split olduktan sonra düşmanı link'in " +
                 "ORTA kısmıyla keserek yaklaşık 1-2 saniyede öldürmeye çalış.",
+                "Tamam");
+        }
+
+        [MenuItem(
+            "Tools/Glassfall/Gameplay V1/3 - Enable Wetness x Link Combat V1")]
+        public static void SetupWetnessLinkCombat()
+        {
+            if (!TryGetRequiredSceneObjects(
+                    out GameObject arena,
+                    out DropletSplitSystem splitSystem))
+            {
+                return;
+            }
+
+            WetnessField wetnessField =
+                Object.FindFirstObjectByType<WetnessField>();
+
+            if (wetnessField == null)
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Wetness x Link kurulamadı",
+                    "Scene içinde WetnessField bulunamadı.\n\n" +
+                    "Prototype scene'in doğru ve güncel olduğundan emin ol.",
+                    "Tamam");
+                return;
+            }
+
+            GameObject root = EnsureChild(arena, RootName);
+            SplitLinkSystem linkSystem = EnsureLinkSystem(root, splitSystem);
+            EnsureResonanceNode(root, linkSystem);
+            ArcHunter hunter = EnsureArcHunter(root, linkSystem);
+            SplitLinkCombat combat =
+                EnsureCombat(root, linkSystem, hunter);
+
+            Undo.RecordObject(
+                combat,
+                "Enable Wetness x Link Combat V1");
+            combat.ConfigureWetness(wetnessField);
+            EditorUtility.SetDirty(combat);
+
+            MarkDirtyAndSelect(hunter.gameObject);
+
+            EditorUtility.DisplayDialog(
+                "Glassfall - Wetness x Link Combat V1",
+                "Kurulum tamamlandı.\n\n" +
+                "SplitLinkCombat artık CPU WetnessField'i kullanıyor.\n\n" +
+                "ArcHunter dry zeminde eski link hasarını almaya devam eder. " +
+                "Kendi wet trail'inin üzerine geldiğinde rengi cyan/beyaza " +
+                "yaklaşır ve link hasarı wetness'e göre 2x'e kadar güçlenir.\n\n" +
+                "Ctrl+S ile sahneyi kaydet ve Play Mode testine geç.",
                 "Tamam");
         }
 

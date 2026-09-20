@@ -17,8 +17,14 @@ namespace Glassfall.Presentation
         [SerializeField] private Color idleColor =
             new Color(1f, 0.44f, 0.35f, 0.95f);
 
+        [SerializeField] private Color conductiveColor =
+            new Color(0.25f, 0.95f, 1f, 1f);
+
         [SerializeField] private Color hitColor =
             new Color(0.45f, 0.95f, 1f, 1f);
+
+        [SerializeField] private Color conductiveHitColor =
+            new Color(0.92f, 1f, 1f, 1f);
 
         [SerializeField] private Color defeatedColor =
             new Color(0.5f, 0.75f, 0.85f, 0.22f);
@@ -48,16 +54,32 @@ namespace Glassfall.Presentation
                 return;
             }
 
+            float conductivity = _hunter.Conductivity01;
+            Color idleStateColor = Color.Lerp(
+                idleColor,
+                conductiveColor,
+                conductivity);
+            Color hitStateColor = Color.Lerp(
+                hitColor,
+                conductiveHitColor,
+                conductivity);
+
             Color color = _hunter.IsTakingLinkDamage
-                ? hitColor
-                : idleColor;
+                ? hitStateColor
+                : idleStateColor;
             _line.startColor = color;
             _line.endColor = color;
 
+            float conductivePulse = 1f +
+                Mathf.Sin(Time.time * 10f) *
+                0.025f *
+                conductivity;
             float hitPulse = _hunter.IsTakingLinkDamage
                 ? 1f + Mathf.Sin(Time.time * 24f) * 0.06f
                 : 1f;
-            transform.localScale = Vector3.one * hitPulse;
+
+            transform.localScale =
+                Vector3.one * conductivePulse * hitPulse;
         }
 
         private void ConfigureRenderer()
