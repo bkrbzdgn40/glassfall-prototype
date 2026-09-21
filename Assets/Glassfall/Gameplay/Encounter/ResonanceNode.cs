@@ -49,7 +49,7 @@ namespace Glassfall.Gameplay.Encounter
         private void Awake()
         {
             if (linkSystem == null)
-                linkSystem = FindFirstObjectByType<SplitLinkSystem>();
+                linkSystem = FindAnyObjectByType<SplitLinkSystem>();
         }
 
         private void Update()

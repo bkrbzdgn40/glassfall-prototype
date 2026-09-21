@@ -55,9 +55,9 @@ namespace Glassfall.Presentation
             _line = GetComponent<LineRenderer>();
 
             if (buildController == null)
-                buildController = FindFirstObjectByType<MicroBuildChoiceController>();
+                buildController = FindAnyObjectByType<MicroBuildChoiceController>();
             if (combat == null)
-                combat = FindFirstObjectByType<SplitLinkCombat>();
+                combat = FindAnyObjectByType<SplitLinkCombat>();
 
             ConfigureRenderer();
             RebuildCircle();

@@ -25,7 +25,7 @@ namespace Glassfall.Gameplay.Builds
         private void Awake()
         {
             if (combat == null)
-                combat = FindFirstObjectByType<SplitLinkCombat>();
+                combat = FindAnyObjectByType<SplitLinkCombat>();
 
             combat?.ResetRuntimeBuildTuning();
         }

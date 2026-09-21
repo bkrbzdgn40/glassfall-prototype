@@ -19,7 +19,7 @@ namespace Glassfall.Gameplay.Link
         private void Awake()
         {
             if (splitSystem == null)
-                splitSystem = FindFirstObjectByType<DropletSplitSystem>();
+                splitSystem = FindAnyObjectByType<DropletSplitSystem>();
         }
 
         public bool TryGetFullSegment(

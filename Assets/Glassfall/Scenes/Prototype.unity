@@ -1158,6 +1158,7 @@ Transform:
   - {fileID: 673876966}
   - {fileID: 1172091990}
   - {fileID: 2135803800}
+  - {fileID: 1207178817}
   m_Father: {fileID: 1487487561}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &966953338
@@ -1386,12 +1387,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b9d37ff8e04c37a13d93ae9875add3bb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.ArcHunterVisual
+  buildController: {fileID: 0}
+  combat: {fileID: 0}
   segments: 28
   ringWidth: 0.1
   idleColor: {r: 1, g: 0.44, b: 0.35, a: 0.95}
   conductiveColor: {r: 0.25, g: 0.95, b: 1, a: 1}
   hitColor: {r: 0.45, g: 0.95, b: 1, a: 1}
   conductiveHitColor: {r: 0.92, g: 1, b: 1, a: 1}
+  capacitorHitColor: {r: 1, g: 0.84, b: 0.3, a: 1}
   defeatedColor: {r: 0.5, g: 0.75, b: 0.85, a: 0.22}
 --- !u!120 &1172091992
 LineRenderer:
@@ -1516,7 +1520,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Gameplay.Combat.ArcHunter
   linkSystem: {fileID: 1289876788}
+  wetnessField: {fileID: 440745371}
   moveSpeed: 2
+  movementMode: 0
+  strafeRadius: 2.25
+  wetRouteProbeDistance: 1.25
+  wetRouteBias: 0.7
   maxHealth: 10
   interactionRadius: 0.32
   combinedMassReward: 1.5
@@ -1524,6 +1533,78 @@ MonoBehaviour:
   debugTakingLinkDamage: 0
   debugConductivity01: 0
   debugDefeated: 0
+--- !u!1 &1207178816
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1207178817}
+  - component: {fileID: 1207178819}
+  - component: {fileID: 1207178818}
+  m_Layer: 0
+  m_Name: MicroRunV1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1207178817
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1207178816}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 891148764}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1207178818
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1207178816}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 44affb8ba07b47f5a0cb11a3009974bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.MicroRunOverlay
+  runController: {fileID: 1207178819}
+  buildController: {fileID: 2135803802}
+--- !u!114 &1207178819
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1207178816}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: af1fd7136c1c41d6b0457b4938083010, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Gameplay.Run.MicroRunController
+  buildController: {fileID: 2135803802}
+  resonanceNode: {fileID: 673876969}
+  arcHunter: {fileID: 1172091993}
+  combat: {fileID: 1289876792}
+  encounterSpawnPositions:
+  - {x: -4, y: 2.5}
+  - {x: 4, y: 2.5}
+  - {x: 0, y: -3}
+  intermissionSeconds: 1
+  debugPhase: 0
+  debugCurrentEncounter: 0
+  debugElapsedSeconds: 0
+  debugIntermissionRemaining: 0
 --- !u!1 &1259121458
 GameObject:
   m_ObjectHideFlags: 0
@@ -1662,8 +1743,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.SplitLinkVisual
   linkSystem: {fileID: 1289876788}
+  buildController: {fileID: 0}
+  combat: {fileID: 0}
+  broadArcHalo: {fileID: 0}
   width: 0.08
   linkColor: {r: 0.32, g: 0.88, b: 1, a: 0.85}
+  conductiveFocusColor: {r: 0.18, g: 1, b: 0.86, a: 0.95}
+  conductiveActiveColor: {r: 0.86, g: 1, b: 1, a: 1}
+  broadArcColor: {r: 0.35, g: 0.78, b: 1, a: 0.95}
+  broadArcHaloColor: {r: 0.2, g: 0.72, b: 1, a: 0.2}
+  capacitorChargedColor: {r: 1, g: 0.82, b: 0.28, a: 1}
+  broadArcMinimumHaloWidth: 0.22
 --- !u!120 &1289876790
 LineRenderer:
   serializedVersion: 3

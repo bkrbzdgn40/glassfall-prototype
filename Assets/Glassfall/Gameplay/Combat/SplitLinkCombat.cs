@@ -49,6 +49,7 @@ namespace Glassfall.Gameplay.Combat
         private float _runtimeFullConductivityDamageMultiplier;
         private bool _runtimeTuningInitialized;
 
+        private bool _encounterActive = true;
         private bool _capacitorEnabled;
         private float _capacitorChargeDelay = 1.5f;
         private float _capacitorChargeDuration = 2.5f;
@@ -70,6 +71,7 @@ namespace Glassfall.Gameplay.Combat
         public float CapacitorCharge01 => debugCapacitorCharge01;
         public float CapacitorDamageMultiplier => debugCapacitorDamageMultiplier;
         public bool CapacitorEnabled => _capacitorEnabled;
+        public bool IsEncounterActive => _encounterActive;
 
         public void Configure(
             SplitLinkSystem source,
@@ -89,9 +91,9 @@ namespace Glassfall.Gameplay.Combat
             if (linkSystem == null)
                 linkSystem = GetComponent<SplitLinkSystem>();
             if (linkSystem == null)
-                linkSystem = FindFirstObjectByType<SplitLinkSystem>();
+                linkSystem = FindAnyObjectByType<SplitLinkSystem>();
             if (target == null)
-                target = FindFirstObjectByType<ArcHunter>();
+                target = FindAnyObjectByType<ArcHunter>();
 
             ResetRuntimeBuildTuning();
         }
@@ -105,6 +107,15 @@ namespace Glassfall.Gameplay.Combat
 
         private void FixedUpdate()
         {
+            if (!_encounterActive)
+            {
+                ClearTargetRuntimeState();
+                _splitDuration = 0f;
+                UpdateCapacitorDiagnostics(0f, 1f);
+                UpdateDiagnostics(0f, 0f, 1f, false);
+                return;
+            }
+
             bool hasValidSplitPair = linkSystem != null &&
                 linkSystem.TryGetFullSegment(out _, out _);
             UpdateCapacitorState(hasValidSplitPair, Time.fixedDeltaTime);
@@ -169,6 +180,19 @@ namespace Glassfall.Gameplay.Combat
                 conductivity01,
                 finalDamageMultiplier,
                 hit);
+        }
+
+        public void SetEncounterActive(bool active)
+        {
+            _encounterActive = active;
+
+            if (active)
+                return;
+
+            ClearTargetRuntimeState();
+            _splitDuration = 0f;
+            UpdateCapacitorDiagnostics(0f, 1f);
+            UpdateDiagnostics(0f, 0f, 1f, false);
         }
 
         public void ResetRuntimeBuildTuning()

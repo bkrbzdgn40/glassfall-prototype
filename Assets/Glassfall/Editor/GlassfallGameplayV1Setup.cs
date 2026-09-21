@@ -4,6 +4,7 @@ using Glassfall.Gameplay.Combat;
 using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Encounter;
 using Glassfall.Gameplay.Link;
+using Glassfall.Gameplay.Run;
 using Glassfall.Gameplay.Wetness;
 using Glassfall.Presentation;
 using UnityEditor;
@@ -21,6 +22,7 @@ namespace Glassfall.EditorTools
         private const string HunterName = "ArcHunter";
         private const string BuildChoiceName = "MicroBuildChoiceV1";
         private const string BroadArcHaloName = "BroadArcDamageHalo";
+        private const string MicroRunName = "MicroRunV1";
 
         [MenuItem("Tools/Glassfall/Gameplay V1/1 - Setup Resonance Node V1")]
         public static void SetupResonanceNode()
@@ -89,7 +91,7 @@ namespace Glassfall.EditorTools
             }
 
             WetnessField wetnessField =
-                Object.FindFirstObjectByType<WetnessField>();
+                Object.FindAnyObjectByType<WetnessField>();
             if (wetnessField == null)
             {
                 EditorUtility.DisplayDialog(
@@ -175,13 +177,13 @@ namespace Glassfall.EditorTools
             }
 
             MicroBuildChoiceController controller =
-                Object.FindFirstObjectByType<MicroBuildChoiceController>();
+                Object.FindAnyObjectByType<MicroBuildChoiceController>();
             MicroBuildChoiceOverlay overlay =
-                Object.FindFirstObjectByType<MicroBuildChoiceOverlay>();
+                Object.FindAnyObjectByType<MicroBuildChoiceOverlay>();
             SplitLinkVisual linkVisual =
-                Object.FindFirstObjectByType<SplitLinkVisual>();
+                Object.FindAnyObjectByType<SplitLinkVisual>();
             ArcHunterVisual hunterVisual =
-                Object.FindFirstObjectByType<ArcHunterVisual>();
+                Object.FindAnyObjectByType<ArcHunterVisual>();
 
             if (controller == null ||
                 overlay == null ||
@@ -241,6 +243,138 @@ namespace Glassfall.EditorTools
                 "Tamam");
         }
 
+        [MenuItem(
+            "Tools/Glassfall/Gameplay V1/6 - Setup Micro Run V1")]
+        public static void SetupMicroRun()
+        {
+            if (!TryGetBuildDependencies(
+                    out GameObject root,
+                    out SplitLinkCombat combat,
+                    out _))
+            {
+                return;
+            }
+
+            MicroBuildChoiceController buildController =
+                Object.FindAnyObjectByType<MicroBuildChoiceController>();
+            ResonanceNode resonanceNode =
+                Object.FindAnyObjectByType<ResonanceNode>();
+            ArcHunter hunter =
+                Object.FindAnyObjectByType<ArcHunter>();
+
+            if (buildController == null ||
+                resonanceNode == null ||
+                hunter == null)
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Micro Run kurulamadı",
+                    "Build choice, Resonance Node veya Arc Hunter bulunamadı.\n\n" +
+                    "Önce 1-5 numaralı Gameplay V1 kurulumlarının mevcut " +
+                    "sahnede tamamlandığından emin ol.",
+                    "Tamam");
+                return;
+            }
+
+            GameObject runObject = EnsureChild(root, MicroRunName);
+            MicroRunController run =
+                GetOrAddComponent<MicroRunController>(runObject);
+            run.Configure(
+                buildController,
+                resonanceNode,
+                hunter,
+                combat);
+
+            MicroRunOverlay overlay =
+                GetOrAddComponent<MicroRunOverlay>(runObject);
+            overlay.Configure(run, buildController);
+
+            EditorUtility.SetDirty(run);
+            EditorUtility.SetDirty(overlay);
+
+            MarkDirtyAndSelect(runObject);
+
+            EditorUtility.DisplayDialog(
+                "Glassfall - Micro Run V1",
+                "Kurulum tamamlandı.\n\n" +
+                "Ctrl+S ile sahneyi kaydet.\n\n" +
+                "Play Mode akışı:\n" +
+                "1. Build seç.\n" +
+                "2. Resonance Node'u link ile charge et.\n" +
+                "3. Üç Arc Hunter encounter'ını sırayla temizle.\n" +
+                "4. Run Complete ekranını gör.\n\n" +
+                "Aynı Arc Hunter yeniden kullanılır; yeni enemy framework " +
+                "veya wave sistemi eklenmedi.",
+                "Tamam");
+        }
+
+        [MenuItem(
+            "Tools/Glassfall/Gameplay V1/7 - Setup Encounter Variation V1")]
+        public static void SetupEncounterVariation()
+        {
+            if (!TryGetBuildDependencies(
+                    out GameObject root,
+                    out SplitLinkCombat combat,
+                    out WetnessField wetnessField))
+            {
+                return;
+            }
+
+            MicroBuildChoiceController buildController =
+                Object.FindAnyObjectByType<MicroBuildChoiceController>();
+            ResonanceNode resonanceNode =
+                Object.FindAnyObjectByType<ResonanceNode>();
+            ArcHunter hunter = Object.FindAnyObjectByType<ArcHunter>();
+
+            if (buildController == null || resonanceNode == null ||
+                hunter == null)
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Encounter Variation kurulamadı",
+                    "Build choice, Resonance Node veya Arc Hunter bulunamadı.\n\n" +
+                    "Önce 1-6 numaralı Gameplay V1 kurulumlarını mevcut " +
+                    "sahnede tamamla.",
+                    "Tamam");
+                return;
+            }
+
+            GameObject runObject = EnsureChild(root, MicroRunName);
+            MicroRunController run =
+                GetOrAddComponent<MicroRunController>(runObject);
+            run.Configure(
+                buildController,
+                resonanceNode,
+                hunter,
+                combat);
+            run.ConfigureEncounterVariation(new[]
+            {
+                new Vector2(-4.0f, 2.5f),
+                new Vector2(4.0f, 2.5f),
+                new Vector2(0.0f, -3.0f)
+            });
+
+            hunter.ConfigureWetness(wetnessField);
+
+            MicroRunOverlay overlay =
+                GetOrAddComponent<MicroRunOverlay>(runObject);
+            overlay.Configure(run, buildController);
+
+            EditorUtility.SetDirty(run);
+            EditorUtility.SetDirty(hunter);
+            EditorUtility.SetDirty(overlay);
+            MarkDirtyAndSelect(runObject);
+
+            EditorUtility.DisplayDialog(
+                "Glassfall - Encounter Variation V1",
+                "Kurulum tamamlandı.\n\n" +
+                "Encounter 1: Arc Hunter / Chase\n" +
+                "Encounter 2: Strafe Hunter\n" +
+                "Encounter 3: Wet-Route Hunter\n\n" +
+                "Aynı ArcHunter yeniden kullanılır; yeni enemy framework, " +
+                "projectile veya wave sistemi eklenmedi.\n\n" +
+                "Ctrl+S ile sahneyi kaydet, ardından Play'e bas.",
+                "Tamam");
+        }
+
         private static bool TryGetBuildDependencies(
             out GameObject root,
             out SplitLinkCombat combat,
@@ -265,11 +399,11 @@ namespace Glassfall.EditorTools
                 ? arena.transform.Find(RootName)?.gameObject
                 : null;
             SplitLinkSystem linkSystem =
-                Object.FindFirstObjectByType<SplitLinkSystem>();
+                Object.FindAnyObjectByType<SplitLinkSystem>();
             combat =
-                Object.FindFirstObjectByType<SplitLinkCombat>();
+                Object.FindAnyObjectByType<SplitLinkCombat>();
             wetnessField =
-                Object.FindFirstObjectByType<WetnessField>();
+                Object.FindAnyObjectByType<WetnessField>();
 
             if (arena == null || root == null || linkSystem == null ||
                 combat == null || wetnessField == null)
@@ -298,7 +432,7 @@ namespace Glassfall.EditorTools
             out DropletSplitSystem splitSystem)
         {
             arena = GameObject.Find("Arena");
-            splitSystem = Object.FindFirstObjectByType<DropletSplitSystem>();
+            splitSystem = Object.FindAnyObjectByType<DropletSplitSystem>();
 
             if (arena == null || splitSystem == null)
             {
