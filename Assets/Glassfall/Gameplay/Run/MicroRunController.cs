@@ -1,6 +1,7 @@
 using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Combat;
 using Glassfall.Gameplay.Encounter;
+using Glassfall.Gameplay.Droplet;
 using UnityEngine;
 
 namespace Glassfall.Gameplay.Run
@@ -13,6 +14,7 @@ namespace Glassfall.Gameplay.Run
         [SerializeField] private ResonanceNode resonanceNode;
         [SerializeField] private ArcHunter arcHunter;
         [SerializeField] private SplitLinkCombat combat;
+        [SerializeField] private NeutralDropletSpawner neutralSpawner;
 
         [Header("Encounter Route")]
         [SerializeField] private Vector2[] encounterSpawnPositions =
@@ -74,6 +76,11 @@ namespace Glassfall.Gameplay.Run
             combat = linkCombat;
         }
 
+        public void ConfigureMassEconomy(NeutralDropletSpawner spawner)
+        {
+            neutralSpawner = spawner;
+        }
+
         public void ConfigureEncounterVariation(Vector2[] spawnPositions)
         {
             if (spawnPositions == null || spawnPositions.Length == 0)
@@ -96,6 +103,20 @@ namespace Glassfall.Gameplay.Run
             }
         }
 
+        public static bool ShouldNeutralPopulationRefill(
+            MicroRunPhase phase)
+        {
+            switch (phase)
+            {
+                case MicroRunPhase.ArmResonance:
+                case MicroRunPhase.Encounter:
+                case MicroRunPhase.Intermission:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         private void Awake()
         {
             if (buildController == null)
@@ -106,6 +127,8 @@ namespace Glassfall.Gameplay.Run
                 arcHunter = FindAnyObjectByType<ArcHunter>();
             if (combat == null)
                 combat = FindAnyObjectByType<SplitLinkCombat>();
+            if (neutralSpawner == null)
+                neutralSpawner = FindAnyObjectByType<NeutralDropletSpawner>();
 
             _progress = new MicroRunProgress(GetEncounterCount());
             PrepareChooseBuildState();
@@ -147,11 +170,13 @@ namespace Glassfall.Gameplay.Run
 
                         if (_progress.Phase == MicroRunPhase.Complete)
                         {
+                            ApplyNeutralPopulationPolicy();
                             _completedElapsedSeconds =
                                 Mathf.Max(0f, Time.unscaledTime - _runStartedAt);
                         }
                         else
                         {
+                            ApplyNeutralPopulationPolicy(true);
                             _intermissionRemaining = intermissionSeconds;
                         }
                     }
@@ -176,6 +201,7 @@ namespace Glassfall.Gameplay.Run
         private void PrepareChooseBuildState()
         {
             combat?.SetEncounterActive(false);
+            ApplyNeutralPopulationPolicy();
 
             if (resonanceNode != null)
                 resonanceNode.gameObject.SetActive(false);
@@ -190,6 +216,8 @@ namespace Glassfall.Gameplay.Run
         private void BeginResonanceObjective()
         {
             combat?.SetEncounterActive(false);
+            neutralSpawner?.BeginRun();
+            ApplyNeutralPopulationPolicy();
 
             if (arcHunter != null)
                 arcHunter.gameObject.SetActive(false);
@@ -203,6 +231,8 @@ namespace Glassfall.Gameplay.Run
 
         private void BeginCurrentEncounter()
         {
+            ApplyNeutralPopulationPolicy();
+
             if (resonanceNode != null)
                 resonanceNode.gameObject.SetActive(false);
 
@@ -222,6 +252,17 @@ namespace Glassfall.Gameplay.Run
 
             combat?.SetEncounterActive(true);
             _intermissionRemaining = 0f;
+        }
+
+        private void ApplyNeutralPopulationPolicy(
+            bool allowImmediateAttempt = false)
+        {
+            if (neutralSpawner == null)
+                return;
+
+            neutralSpawner.SetPopulationRefillActive(
+                ShouldNeutralPopulationRefill(Phase),
+                allowImmediateAttempt);
         }
 
         private int GetEncounterCount()

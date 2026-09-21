@@ -242,6 +242,188 @@ namespace Glassfall.Tests
                 Is.GreaterThan(1f));
         }
 
+        [Test]
+        public void MergedCollectionUsesFullNeutralMass()
+        {
+            float gained = NeutralCollectionRules.CalculateMassGain(
+                2.5f,
+                false);
+
+            Assert.That(gained, Is.EqualTo(2.5f).Within(0.0001f));
+        }
+
+        [Test]
+        public void SplitCollectionUsesReducedNeutralMass()
+        {
+            float merged = NeutralCollectionRules.CalculateMassGain(2.5f, false);
+            float split = NeutralCollectionRules.CalculateMassGain(2.5f, true);
+
+            Assert.That(split, Is.EqualTo(1.5f).Within(0.0001f));
+            Assert.That(split, Is.LessThan(merged));
+        }
+
+        [Test]
+        public void CollectionRuleNeverReturnsNegativeMass()
+        {
+            Assert.That(
+                NeutralCollectionRules.CalculateMassGain(-5f, false),
+                Is.Zero);
+            Assert.That(
+                NeutralCollectionRules.CalculateMassGain(2f, true, 1f, -1f),
+                Is.Zero);
+        }
+
+        [Test]
+        public void SpawnCandidateInsideBoundsIsAccepted()
+        {
+            Bounds bounds = new Bounds(Vector3.zero, new Vector3(10f, 6f, 0f));
+
+            Assert.That(
+                NeutralSpawnPlanner.IsInsideBounds(new Vector2(4f, 2f), bounds),
+                Is.True);
+        }
+
+        [Test]
+        public void SpawnCandidateOutsideBoundsIsRejected()
+        {
+            Bounds bounds = new Bounds(Vector3.zero, new Vector3(10f, 6f, 0f));
+
+            Assert.That(
+                NeutralSpawnPlanner.IsInsideBounds(new Vector2(6f, 0f), bounds),
+                Is.False);
+        }
+
+        [Test]
+        public void SpawnCandidateTooCloseToPlayerIsRejected()
+        {
+            Assert.That(
+                NeutralSpawnPlanner.IsFarEnough(
+                    new Vector2(0.5f, 0f),
+                    Vector2.zero,
+                    1.5f),
+                Is.False);
+        }
+
+        [Test]
+        public void SpawnCandidateTooCloseToNeutralIsRejected()
+        {
+            Vector2[] occupied =
+            {
+                new Vector2(1f, 1f),
+                new Vector2(-2f, 0f)
+            };
+
+            Assert.That(
+                NeutralSpawnPlanner.IsFarEnoughFromAll(
+                    new Vector2(1.2f, 1f),
+                    occupied,
+                    0.5f),
+                Is.False);
+        }
+
+        [Test]
+        public void SeededSpawnCandidateGenerationIsDeterministic()
+        {
+            Bounds bounds = new Bounds(Vector3.zero, new Vector3(10f, 6f, 0f));
+            System.Random first = new System.Random(12345);
+            System.Random second = new System.Random(12345);
+
+            Vector2 firstPoint = NeutralSpawnPlanner.SamplePoint(first, bounds);
+            Vector2 secondPoint = NeutralSpawnPlanner.SamplePoint(second, bounds);
+
+            Assert.That(secondPoint, Is.EqualTo(firstPoint));
+        }
+
+        [Test]
+        public void SpawnBudgetStopsAtMaxAliveAndRunBudget()
+        {
+            Assert.That(
+                NeutralSpawnPlanner.CanSpawn(7, 8, 5, 14),
+                Is.True);
+            Assert.That(
+                NeutralSpawnPlanner.CanSpawn(8, 8, 5, 14),
+                Is.False);
+            Assert.That(
+                NeutralSpawnPlanner.CanSpawn(2, 8, 14, 14),
+                Is.False);
+        }
+
+        [Test]
+        public void PopulationRefillRequestsOneDropletBelowTarget()
+        {
+            Assert.That(
+                NeutralSpawnPlanner.GetPopulationRefillRequest(
+                    4,
+                    6,
+                    8,
+                    5,
+                    14),
+                Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PopulationRefillStopsWhenTargetIsReached()
+        {
+            Assert.That(
+                NeutralSpawnPlanner.GetPopulationRefillRequest(
+                    6,
+                    6,
+                    8,
+                    5,
+                    14),
+                Is.Zero);
+            Assert.That(
+                NeutralSpawnPlanner.GetPopulationRefillRequest(
+                    7,
+                    6,
+                    8,
+                    5,
+                    14),
+                Is.Zero);
+        }
+
+        [Test]
+        public void PopulationRefillRespectsHardCapAndRunBudget()
+        {
+            Assert.That(
+                NeutralSpawnPlanner.GetPopulationRefillRequest(
+                    7,
+                    20,
+                    8,
+                    5,
+                    14),
+                Is.EqualTo(1));
+            Assert.That(
+                NeutralSpawnPlanner.GetPopulationRefillRequest(
+                    8,
+                    20,
+                    8,
+                    5,
+                    14),
+                Is.Zero);
+            Assert.That(
+                NeutralSpawnPlanner.GetPopulationRefillRequest(
+                    2,
+                    6,
+                    8,
+                    14,
+                    14),
+                Is.Zero);
+        }
+
+        [Test]
+        public void PopulationRefillNeverRequestsBulkReplacement()
+        {
+            Assert.That(
+                NeutralSpawnPlanner.GetPopulationRefillRequest(
+                    0,
+                    6,
+                    8,
+                    0,
+                    14),
+                Is.EqualTo(1));
+        }
+
         private static float[] CreateMassSequence(int seed, int count)
         {
             System.Random random = new System.Random(seed);

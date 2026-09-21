@@ -39,13 +39,17 @@ namespace Glassfall.Gameplay.Droplet
 
         public float Mass => Mathf.Max(mass, MinimumValue);
 
-        public float VisualRadius =>
-            Mathf.Max(baseRadius, MinimumValue) *
-            Mathf.Sqrt(
-                Mass /
-                Mathf.Max(referenceMass, MinimumValue));
+        public float VisualRadius => GetVisualRadiusForMass(Mass);
 
         public bool IsConsumed => _consumed;
+
+        public float GetVisualRadiusForMass(float value)
+        {
+            return Mathf.Max(baseRadius, MinimumValue) *
+                Mathf.Sqrt(
+                    Mathf.Max(value, MinimumValue) /
+                    Mathf.Max(referenceMass, MinimumValue));
+        }
 
         private void Awake()
         {

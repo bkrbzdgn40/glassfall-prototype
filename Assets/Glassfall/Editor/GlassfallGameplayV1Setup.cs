@@ -23,6 +23,8 @@ namespace Glassfall.EditorTools
         private const string BuildChoiceName = "MicroBuildChoiceV1";
         private const string BroadArcHaloName = "BroadArcDamageHalo";
         private const string MicroRunName = "MicroRunV1";
+        private const string NeutralSpawnerName = "NeutralDropletSpawner";
+        private const string NeutralSpawnAreaName = "NeurtalSpawnArea";
 
         [MenuItem("Tools/Glassfall/Gameplay V1/1 - Setup Resonance Node V1")]
         public static void SetupResonanceNode()
@@ -371,6 +373,145 @@ namespace Glassfall.EditorTools
                 "Encounter 3: Wet-Route Hunter\n\n" +
                 "Aynı ArcHunter yeniden kullanılır; yeni enemy framework, " +
                 "projectile veya wave sistemi eklenmedi.\n\n" +
+                "Ctrl+S ile sahneyi kaydet, ardından Play'e bas.",
+                "Tamam");
+        }
+
+        [MenuItem(
+            "Tools/Glassfall/Gameplay V1/8 - Setup Mass Economy + Neutral Spawn V1")]
+        public static void SetupMassEconomyNeutralSpawn()
+        {
+            if (!TryGetBuildDependencies(
+                    out GameObject root,
+                    out SplitLinkCombat combat,
+                    out _))
+            {
+                return;
+            }
+
+            DropletSplitSystem splitSystem =
+                Object.FindAnyObjectByType<DropletSplitSystem>();
+            MicroBuildChoiceController buildController =
+                Object.FindAnyObjectByType<MicroBuildChoiceController>();
+            ResonanceNode resonanceNode =
+                Object.FindAnyObjectByType<ResonanceNode>();
+            ArcHunter hunter = Object.FindAnyObjectByType<ArcHunter>();
+
+            GameObject arena = GameObject.Find("Arena");
+            if (splitSystem == null || buildController == null ||
+                resonanceNode == null || hunter == null || arena == null)
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Mass Economy kurulamadı",
+                    "Micro Run veya player bağımlılıkları bulunamadı.\n\n" +
+                    "Önce 1-7 numaralı Gameplay V1 kurulumlarını tamamla.",
+                    "Tamam");
+                return;
+            }
+
+            GameObject prefabObject = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Glassfall/Gameplay/Droplet/Prefabs/NeutralDroplet.prefab");
+            NeutralDroplet prefab = prefabObject != null
+                ? prefabObject.GetComponent<NeutralDroplet>()
+                : null;
+            if (prefab == null)
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Mass Economy kurulamadı",
+                    "NeutralDroplet prefab bulunamadı.",
+                    "Tamam");
+                return;
+            }
+
+            DropletMergeSystem mergeSystem =
+                splitSystem.GetComponent<DropletMergeSystem>();
+            if (mergeSystem == null)
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Mass Economy kurulamadı",
+                    "Droplet üzerinde DropletMergeSystem bulunamadı.",
+                    "Tamam");
+                return;
+            }
+
+            NeutralDropletSpawner spawner =
+                Object.FindAnyObjectByType<NeutralDropletSpawner>();
+            if (spawner == null)
+            {
+                GameObject spawnerObject = EnsureChild(arena, NeutralSpawnerName);
+                spawner = GetOrAddComponent<NeutralDropletSpawner>(spawnerObject);
+            }
+
+            GameObject areaObject = GameObject.Find(NeutralSpawnAreaName);
+            if (areaObject == null)
+                areaObject = GameObject.Find("NeutralSpawnArea");
+            if (areaObject == null)
+            {
+                areaObject = EnsureChild(arena, "NeutralSpawnArea");
+                BoxCollider2D createdArea =
+                    GetOrAddComponent<BoxCollider2D>(areaObject);
+                createdArea.isTrigger = true;
+                createdArea.size = new Vector2(22f, 12f);
+                EditorUtility.SetDirty(createdArea);
+            }
+
+            Collider2D spawnArea = areaObject.GetComponent<Collider2D>();
+            if (spawnArea == null)
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Mass Economy kurulamadı",
+                    "Neutral spawn area üzerinde Collider2D bulunamadı.",
+                    "Tamam");
+                return;
+            }
+
+            Undo.RecordObject(mergeSystem, "Configure Mass Economy V1");
+            mergeSystem.ConfigureNeutralCollection(
+                NeutralCollectionRules.DefaultMergedMultiplier,
+                NeutralCollectionRules.DefaultSplitMultiplier);
+
+            Undo.RecordObject(spawner, "Configure Mass Economy Neutral Spawn V1");
+            spawner.ConfigureRunSpawning(
+                prefab,
+                spawnArea,
+                splitSystem,
+                initialCount: 6,
+                targetAlive: 6,
+                maxAlive: 8,
+                budget: 14,
+                refillInterval: 4f,
+                playerDistance: 1.5f,
+                spacing: 0.35f,
+                controlledByRun: true,
+                randomizeSeed: true);
+
+            GameObject runObject = EnsureChild(root, MicroRunName);
+            MicroRunController run =
+                GetOrAddComponent<MicroRunController>(runObject);
+            run.Configure(buildController, resonanceNode, hunter, combat);
+            run.ConfigureMassEconomy(spawner);
+
+            MicroRunOverlay overlay =
+                GetOrAddComponent<MicroRunOverlay>(runObject);
+            overlay.Configure(run, buildController);
+            overlay.ConfigureMass(splitSystem);
+
+            EditorUtility.SetDirty(mergeSystem);
+            EditorUtility.SetDirty(spawner);
+            EditorUtility.SetDirty(run);
+            EditorUtility.SetDirty(overlay);
+            MarkDirtyAndSelect(runObject);
+
+            EditorUtility.DisplayDialog(
+                "Glassfall - Mass Economy + Neutral Spawn V1",
+                "Kurulum tamamlandı.\n\n" +
+                "Merged form neutral mass'in %100'ünü toplar.\n" +
+                "Split form neutral mass'in %60'ını toplar.\n" +
+                "Run başında 6 neutral hedef popülasyonu kurulur.\n" +
+                "Build seçiminden Run Complete'a kadar Resonance, combat ve " +
+                "intermission boyunca hedefin altına düşerse yaklaşık 4 " +
+                "saniyede bir yalnız 1 neutral yenilenir.\n" +
+                "Hard cap 8, run spawn budget 14'tür.\n\n" +
                 "Ctrl+S ile sahneyi kaydet, ardından Play'e bas.",
                 "Tamam");
         }

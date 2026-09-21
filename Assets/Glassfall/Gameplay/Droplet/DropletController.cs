@@ -27,6 +27,7 @@ namespace Glassfall.Gameplay.Droplet
         public float EffectiveMaxSpeed => MaxSpeed;
         public float CurrentSpeed => CurrentVelocity.magnitude;
         public float MovementInputPolarity => _movementInputPolarity;
+        public bool IsSplitForm => _isSplitForm;
         public float CurrentMass => mass;
         public float MassRadius => CalculateMassRadius(mass);
         public float CurrentRadius => MassRadius;
@@ -107,6 +108,7 @@ namespace Glassfall.Gameplay.Droplet
         private float _baseWorldColliderRadius;
         private int _testMassIndex;
         private float _movementInputPolarity = 1f;
+        private bool _isSplitForm;
         private bool _acceptOneShotCommands = true;
         private bool _massHotkeysEnabled = true;
 
@@ -183,11 +185,13 @@ namespace Glassfall.Gameplay.Droplet
         public void ConfigureSplitRole(
             float inputPolarity,
             bool acceptsOneShotCommands,
-            bool massHotkeysEnabled)
+            bool massHotkeysEnabled,
+            bool isSplitForm = false)
         {
             _movementInputPolarity = inputPolarity < 0f ? -1f : 1f;
             _acceptOneShotCommands = acceptsOneShotCommands;
             _massHotkeysEnabled = massHotkeysEnabled;
+            _isSplitForm = isSplitForm;
             _input?.ClearQueuedCommands();
         }
 

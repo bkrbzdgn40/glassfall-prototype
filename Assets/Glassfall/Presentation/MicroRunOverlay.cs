@@ -1,5 +1,6 @@
 using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Combat;
+using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
 
@@ -10,12 +11,15 @@ namespace Glassfall.Presentation
     {
         [SerializeField] private MicroRunController runController;
         [SerializeField] private MicroBuildChoiceController buildController;
+        [SerializeField] private DropletSplitSystem splitSystem;
 
         private GUIStyle _objectiveTitle;
         private GUIStyle _objectiveBody;
         private GUIStyle _progressStyle;
         private GUIStyle _completeTitle;
         private GUIStyle _completeBody;
+        private GUIStyle _massTitle;
+        private GUIStyle _massBody;
 
         public void Configure(
             MicroRunController run,
@@ -25,12 +29,19 @@ namespace Glassfall.Presentation
             buildController = builds;
         }
 
+        public void ConfigureMass(DropletSplitSystem playerSplitSystem)
+        {
+            splitSystem = playerSplitSystem;
+        }
+
         private void Awake()
         {
             if (runController == null)
                 runController = GetComponent<MicroRunController>();
             if (buildController == null)
                 buildController = FindAnyObjectByType<MicroBuildChoiceController>();
+            if (splitSystem == null)
+                splitSystem = FindAnyObjectByType<DropletSplitSystem>();
         }
 
         private void OnGUI()
@@ -43,6 +54,8 @@ namespace Glassfall.Presentation
             if (runController.Phase == MicroRunPhase.ChooseBuild)
                 return;
 
+            DrawMassStatus();
+
             if (runController.Phase == MicroRunPhase.Complete)
             {
                 DrawCompletePanel();
@@ -50,6 +63,38 @@ namespace Glassfall.Presentation
             }
 
             DrawObjectivePanel();
+        }
+
+
+        private void DrawMassStatus()
+        {
+            if (splitSystem == null || splitSystem.PrimaryController == null)
+                return;
+
+            const float width = 310f;
+            const float height = 66f;
+            const float margin = 16f;
+            Rect box = new Rect(margin, 108f, width, height);
+
+            GUI.Box(box, GUIContent.none);
+
+            float totalMass = splitSystem.PrimaryController.CurrentMass;
+            if (splitSystem.IsSplit && splitSystem.MirrorController != null)
+                totalMass += splitSystem.MirrorController.CurrentMass;
+
+            GUI.Label(
+                new Rect(box.x + 16f, box.y + 7f, box.width - 32f, 28f),
+                $"MASS  {totalMass:0.0}",
+                _massTitle);
+
+            string state = splitSystem.IsSplit
+                ? $"SPLIT · {NeutralCollectionRules.DefaultSplitMultiplier * 100f:0}% COLLECTION · LINK ACTIVE"
+                : "MERGED · FULL COLLECTION";
+
+            GUI.Label(
+                new Rect(box.x + 16f, box.y + 34f, box.width - 32f, 24f),
+                state,
+                _massBody);
         }
 
         private void DrawObjectivePanel()
@@ -204,6 +249,23 @@ namespace Glassfall.Presentation
                 wordWrap = true
             };
             _completeBody.normal.textColor = Color.white;
+
+            _massTitle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 19,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            _massTitle.normal.textColor =
+                new Color(0.80f, 0.95f, 1f, 1f);
+
+            _massBody = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.MiddleLeft
+            };
+            _massBody.normal.textColor =
+                new Color(0.78f, 0.86f, 0.94f, 1f);
         }
 
         private static string FormatTime(float seconds)

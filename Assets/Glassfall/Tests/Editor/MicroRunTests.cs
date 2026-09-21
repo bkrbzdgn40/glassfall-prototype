@@ -146,6 +146,57 @@ namespace Glassfall.Tests
         }
 
         [Test]
+        public void NeutralPopulationRefillRunsAcrossActiveRunPhases()
+        {
+            Type controllerType = Type.GetType(ControllerTypeName, true);
+            Type phaseType = Type.GetType(
+                "Glassfall.Gameplay.Run.MicroRunPhase, Assembly-CSharp",
+                true);
+
+            foreach (string phaseName in new[]
+            {
+                "ArmResonance",
+                "Encounter",
+                "Intermission"
+            })
+            {
+                object phase = Enum.Parse(phaseType, phaseName);
+                Assert.That(
+                    (bool)InvokeStatic(
+                        controllerType,
+                        "ShouldNeutralPopulationRefill",
+                        phase),
+                    Is.True,
+                    phaseName);
+            }
+        }
+
+        [Test]
+        public void NeutralPopulationRefillStopsOutsideActiveRun()
+        {
+            Type controllerType = Type.GetType(ControllerTypeName, true);
+            Type phaseType = Type.GetType(
+                "Glassfall.Gameplay.Run.MicroRunPhase, Assembly-CSharp",
+                true);
+
+            foreach (string phaseName in new[]
+            {
+                "ChooseBuild",
+                "Complete"
+            })
+            {
+                object phase = Enum.Parse(phaseType, phaseName);
+                Assert.That(
+                    (bool)InvokeStatic(
+                        controllerType,
+                        "ShouldNeutralPopulationRefill",
+                        phase),
+                    Is.False,
+                    phaseName);
+            }
+        }
+
+        [Test]
         public void ResetHunterClearsMovementAndCombatRuntimeState()
         {
             GameObject gameObject = new GameObject("ArcHunterResetTest");

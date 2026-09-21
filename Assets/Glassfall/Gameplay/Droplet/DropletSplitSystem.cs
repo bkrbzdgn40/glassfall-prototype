@@ -237,9 +237,9 @@ namespace Glassfall.Gameplay.Droplet
             DropletWetnessSensor mirrorWetness =
                 mirrorObject.GetComponent<DropletWetnessSensor>();
             mirrorWetness?.Refresh(mirrorPosition);
-            mirrorController.ConfigureSplitRole(-1f, false, false);
+            mirrorController.ConfigureSplitRole(-1f, false, false, true);
 
-            _primaryController.ConfigureSplitRole(1f, true, false);
+            _primaryController.ConfigureSplitRole(1f, true, false, true);
             _primaryController.SetMass(childMass);
             mirrorController.SetMass(childMass);
 
@@ -445,7 +445,7 @@ namespace Glassfall.Gameplay.Droplet
             _primaryBody.linearVelocity = combinedVelocity;
             _primaryVisual?.ReinitializeFromCurrentState();
             _primaryBody.WakeUp();
-            _primaryController.ConfigureSplitRole(1f, true, true);
+            _primaryController.ConfigureSplitRole(1f, true, true, false);
             _primaryDepositor?.ResetDepositAnchor(combinedPosition);
 
             ReMergePerformed?.Invoke(
@@ -462,7 +462,7 @@ namespace Glassfall.Gameplay.Droplet
             _mirrorController = null;
             _mirrorBody = null;
             _mirrorCollider = null;
-            _primaryController.ConfigureSplitRole(1f, true, true);
+            _primaryController.ConfigureSplitRole(1f, true, true, false);
             _primaryVisual?.ReinitializeFromCurrentState();
             _primaryDepositor?.ResetDepositAnchor(_primaryBody.position);
         }

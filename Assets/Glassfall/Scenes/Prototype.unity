@@ -1580,6 +1580,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.MicroRunOverlay
   runController: {fileID: 1207178819}
   buildController: {fileID: 2135803802}
+  splitSystem: {fileID: 1990271371}
 --- !u!114 &1207178819
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1596,6 +1597,7 @@ MonoBehaviour:
   resonanceNode: {fileID: 673876969}
   arcHunter: {fileID: 1172091993}
   combat: {fileID: 1289876792}
+  neutralSpawner: {fileID: 1571252128}
   encounterSpawnPositions:
   - {x: -4, y: 2.5}
   - {x: 4, y: 2.5}
@@ -2260,8 +2262,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Gameplay.Droplet.NeutralDropletSpawner
   neutralDropletPrefab: {fileID: 432221616498469860, guid: 9ae5354f49537b645a69e42dcecd51b0, type: 3}
   spawnArea: {fileID: 1689478806}
-  initialSpawnCount: 20
-  minimumSpacing: 0.25
+  playerSplitSystem: {fileID: 1990271371}
+  runControlled: 1
+  initialSpawnCount: 10
+  targetAliveCount: 10
+  refillIntervalSeconds: 2.5
+  maxAliveCount: 14
+  runSpawnBudget: 30
+  minimumPlayerDistance: 1.5
+  minimumSpacing: 0.35
   minMass: 0.5
   maxMass: 3.5
   maxSpawnAttemptsPerDroplet: 30
@@ -2277,9 +2286,13 @@ MonoBehaviour:
   largeMassMin: 2.25
   largeMassMax: 3.5
   largeWeight: 0.1
-  useRandomSeed: 0
+  useRandomSeed: 1
   seed: 12345
   spawnedCount: 0
+  aliveCount: 0
+  remainingRunBudget: 0
+  populationRefillActive: 0
+  refillCountdown: 0
 --- !u!1 &1601410428
 GameObject:
   m_ObjectHideFlags: 0
@@ -2742,6 +2755,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4ef20c6ec1f74bfaa2b3f4de1c3df514, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Gameplay.Droplet.DropletMergeSystem
+  mergedCollectionMultiplier: 1
+  splitCollectionMultiplier: 0.6
 --- !u!114 &1990271367
 MonoBehaviour:
   m_ObjectHideFlags: 0
