@@ -502,7 +502,9 @@ namespace Glassfall.Tests
                         0.94f,
                         1.08f,
                         0.93f,
-                        1.12f
+                        1.12f,
+                        0.86f,
+                        1.05f
                     });
         }
     }

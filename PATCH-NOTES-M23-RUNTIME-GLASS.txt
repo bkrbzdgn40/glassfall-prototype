@@ -1,0 +1,42 @@
+GLASSFALL M23 - RUNTIME GLASS / BLUR FIX
+
+ROOT CAUSE
+----------
+FoggedWindowWorldBackground played FoggedWindowWorldLoop through VideoRenderMode.CameraFarPlane.
+The three assets named Far/Mid/Near Blur were only translucent overlay sprites; they never blurred
+the playing video. In Edit Mode the overlays looked soft because the video was not being rendered,
+but in Play Mode the sharp CameraFarPlane video dominated the composition.
+
+PATCH
+-----
+1. Added Assets/Glassfall/Presentation/VideoBackgroundBlur.shader.
+2. Runtime video now uses VideoRenderMode.MaterialOverride and a world-space video surface.
+3. The video surface applies a lightweight 9-tap blur/softening pass before glass overlays.
+4. Video surface render queue/order is behind haze, fog, streaks, gameplay, and UI.
+5. Fog opacity increased from 0.26 to 0.48.
+6. Streak opacity increased from 0.22 to 0.52.
+7. Existing Far/Mid/Near layers remain as haze/depth layers, not fake blur.
+8. Prototype.unity contains the new blur parameters, so the current scene gets the runtime fix
+   without requiring Setup 23 first.
+9. Setup 23 was also updated so rerunning it preserves the corrected architecture.
+
+DEFAULT RUNTIME VIDEO SETTINGS
+------------------------------
+Blur radius: 2.1 px
+Blur mix: 0.88
+Brightness: 0.86
+Saturation: 0.86
+Video opacity: 0.74
+Fog opacity: 0.48
+Streak opacity: 0.52
+
+TEST
+----
+Open Assets/Glassfall/Scenes/Prototype.unity and enter Play Mode.
+The suburban video should remain animated but visibly softened. Condensation and streaks should
+remain readable while gameplay sprites/UI stay sharp.
+
+If desired, rerun:
+Tools > Glassfall > Gameplay V1 > 23 - Setup First World Background V1
+then save the scene. The runtime fix does not depend on rerunning Setup 23, but the setup now
+creates/persists the video-surface components for future edits.

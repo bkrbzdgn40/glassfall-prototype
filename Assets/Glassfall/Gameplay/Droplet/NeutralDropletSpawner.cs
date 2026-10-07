@@ -8,6 +8,9 @@ namespace Glassfall.Gameplay.Droplet
     [DisallowMultipleComponent]
     public sealed class NeutralDropletSpawner : MonoBehaviour
     {
+        private const float SpawnEdgePadding = 0.12f;
+        private const float PlayerRelevantRadius = 7.5f;
+
         [Header("References")]
         [SerializeField] private NeutralDroplet neutralDropletPrefab;
         [SerializeField] private Collider2D spawnArea;
@@ -17,19 +20,19 @@ namespace Glassfall.Gameplay.Droplet
         [SerializeField] private bool runControlled;
 
         [Min(0)]
-        [SerializeField] private int initialSpawnCount = 6;
+        [SerializeField] private int initialSpawnCount = 10;
 
         [Min(0)]
-        [SerializeField] private int targetAliveCount = 6;
+        [SerializeField] private int targetAliveCount = 10;
 
         [Min(0.1f)]
-        [SerializeField] private float refillIntervalSeconds = 4f;
+        [SerializeField] private float refillIntervalSeconds = 2.5f;
 
         [Min(1)]
-        [SerializeField] private int maxAliveCount = 8;
+        [SerializeField] private int maxAliveCount = 14;
 
         [Min(1)]
-        [SerializeField] private int runSpawnBudget = 14;
+        [SerializeField] private int runSpawnBudget = 30;
 
         [Min(0f)]
         [SerializeField] private float minimumPlayerDistance = 1.5f;
@@ -114,6 +117,7 @@ namespace Glassfall.Gameplay.Droplet
         public float RefillIntervalSeconds => refillIntervalSeconds;
         public bool PopulationRefillActive => populationRefillActive;
         public bool HasPopulated => _hasPopulated;
+        public Collider2D SpawnArea => spawnArea;
 
         private void Start()
         {
@@ -162,11 +166,11 @@ namespace Glassfall.Gameplay.Droplet
             NeutralDroplet prefab,
             Collider2D area,
             DropletSplitSystem player,
-            int initialCount = 6,
-            int targetAlive = 6,
-            int maxAlive = 8,
-            int budget = 14,
-            float refillInterval = 4f,
+            int initialCount = 10,
+            int targetAlive = 10,
+            int maxAlive = 14,
+            int budget = 30,
+            float refillInterval = 2.5f,
             float playerDistance = 1.5f,
             float spacing = 0.35f,
             bool controlledByRun = true,
@@ -187,6 +191,11 @@ namespace Glassfall.Gameplay.Droplet
             minimumSpacing = Mathf.Max(0f, spacing);
             runControlled = controlledByRun;
             useRandomSeed = randomizeSeed;
+        }
+
+        public void ConfigureSpawnArea(Collider2D area)
+        {
+            spawnArea = area;
         }
 
         // Small tuning surface for future run modifiers such as Heavy Rain.
@@ -306,10 +315,26 @@ namespace Glassfall.Gameplay.Droplet
                 float mass = SampleMass();
                 float radius = neutralDropletPrefab.GetVisualRadiusForMass(mass);
                 Bounds bounds = spawnArea.bounds;
+                float edgePadding = radius + SpawnEdgePadding;
+                Bounds samplingBounds =
+                    NeutralSpawnPlanner.InsetBounds(bounds, edgePadding);
+
+                if (ShouldPreferPlayerRelevantRegion())
+                {
+                    samplingBounds =
+                        NeutralSpawnPlanner.CreatePlayerRelevantBounds(
+                            bounds,
+                            GetPlayerSpawnFocus(),
+                            PlayerRelevantRadius,
+                            edgePadding);
+                }
 
                 bool found = NeutralSpawnPlanner.TryFindPosition(
                     maxSpawnAttemptsPerDroplet,
-                    () => NeutralSpawnPlanner.SamplePoint(_random, bounds),
+                    () => NeutralSpawnPlanner.SamplePoint(
+                        _random,
+                        samplingBounds,
+                        0f),
                     candidate => IsCandidateClear(candidate, radius),
                     out Vector2 position);
 
@@ -388,6 +413,26 @@ namespace Glassfall.Gameplay.Droplet
             }
 
             return true;
+        }
+
+        private bool ShouldPreferPlayerRelevantRegion()
+        {
+            return playerSplitSystem != null &&
+                playerSplitSystem.PrimaryTransform != null &&
+                spawnedCount % 2 == 0;
+        }
+
+        private Vector2 GetPlayerSpawnFocus()
+        {
+            Vector2 primary = playerSplitSystem.PrimaryTransform.position;
+            if (!playerSplitSystem.IsSplit ||
+                playerSplitSystem.MirrorTransform == null)
+            {
+                return primary;
+            }
+
+            return (primary +
+                (Vector2)playerSplitSystem.MirrorTransform.position) * 0.5f;
         }
 
         private void InitializeRandom()

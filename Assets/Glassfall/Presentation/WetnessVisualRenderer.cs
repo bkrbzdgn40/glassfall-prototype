@@ -1,4 +1,5 @@
 using Glassfall.Gameplay.Wetness;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace Glassfall.Presentation
@@ -10,6 +11,9 @@ namespace Glassfall.Presentation
         private const string DefaultShaderName =
             "Glassfall/WetnessTrail";
 
+        private static readonly ProfilerMarker TextureUpdateMarker =
+            new ProfilerMarker("Glassfall.WetnessVisual.TextureUpdate");
+
         private static readonly int WetTintId =
             Shader.PropertyToID("_WetTint");
         private static readonly int HighlightColorId =
@@ -20,6 +24,20 @@ namespace Glassfall.Presentation
             Shader.PropertyToID("_HighlightStrength");
         private static readonly int ResponseExponentId =
             Shader.PropertyToID("_ResponseExponent");
+        private static readonly int FadedThresholdId =
+            Shader.PropertyToID("_FadedThreshold");
+        private static readonly int FreshThresholdId =
+            Shader.PropertyToID("_FreshThreshold");
+        private static readonly int FadedOpacityMultiplierId =
+            Shader.PropertyToID("_FadedOpacityMultiplier");
+        private static readonly int AgingOpacityMultiplierId =
+            Shader.PropertyToID("_AgingOpacityMultiplier");
+        private static readonly int FreshHighlightMultiplierId =
+            Shader.PropertyToID("_FreshHighlightMultiplier");
+        private static readonly int NeighborBlendId =
+            Shader.PropertyToID("_NeighborBlend");
+        private static readonly int EdgeSoftnessId =
+            Shader.PropertyToID("_EdgeSoftness");
 
         [Header("Sources")]
         [SerializeField] private WetnessField wetnessField;
@@ -29,19 +47,41 @@ namespace Glassfall.Presentation
 
         [Header("Presentation")]
         [SerializeField] private Color wetTint =
-            new Color(0.18f, 0.50f, 0.72f, 1f);
+            new Color(0.16f, 0.42f, 0.62f, 1f);
 
         [SerializeField] private Color highlightColor =
-            new Color(0.80f, 0.96f, 1f, 1f);
+            new Color(0.72f, 0.90f, 0.98f, 1f);
 
         [Range(0f, 1f)]
-        [SerializeField] private float opacity = 0.52f;
+        [SerializeField] private float opacity = 0.38f;
 
         [Range(0f, 2f)]
-        [SerializeField] private float highlightStrength = 0.30f;
+        [SerializeField] private float highlightStrength = 0.18f;
 
         [Min(0.01f)]
-        [SerializeField] private float responseExponent = 0.75f;
+        [SerializeField] private float responseExponent = 0.92f;
+
+        [Header("Lifecycle Presentation")]
+        [Range(0f, 1f)]
+        [SerializeField] private float fadedThreshold = 0.30f;
+
+        [Range(0f, 1f)]
+        [SerializeField] private float freshThreshold = 0.65f;
+
+        [Range(0f, 1f)]
+        [SerializeField] private float fadedOpacityMultiplier = 0.24f;
+
+        [Range(0f, 1f)]
+        [SerializeField] private float agingOpacityMultiplier = 0.42f;
+
+        [Range(0f, 2f)]
+        [SerializeField] private float freshHighlightMultiplier = 1.10f;
+
+        [Range(0f, 1f)]
+        [SerializeField] private float neighborBlend = 0.46f;
+
+        [Range(0.5f, 4f)]
+        [SerializeField] private float edgeSoftness = 1.55f;
 
         [Min(0.01f)]
         [SerializeField] private float visualRefreshInterval = 0.05f;
@@ -95,7 +135,63 @@ namespace Glassfall.Presentation
             opacity = Mathf.Clamp01(opacity);
             highlightStrength = Mathf.Max(0f, highlightStrength);
             responseExponent = Mathf.Max(0.01f, responseExponent);
+            fadedThreshold = Mathf.Clamp01(fadedThreshold);
+            freshThreshold = Mathf.Clamp(freshThreshold, fadedThreshold, 1f);
+            fadedOpacityMultiplier = Mathf.Clamp01(fadedOpacityMultiplier);
+            agingOpacityMultiplier = Mathf.Clamp01(agingOpacityMultiplier);
+            freshHighlightMultiplier = Mathf.Max(0f, freshHighlightMultiplier);
+            neighborBlend = Mathf.Clamp01(neighborBlend);
+            edgeSoftness = Mathf.Clamp(edgeSoftness, 0.5f, 4f);
             visualRefreshInterval = Mathf.Max(0.01f, visualRefreshInterval);
+
+            if (targetRenderer != null)
+                targetRenderer.sortingOrder = sortingOrder;
+
+            ApplyMaterialSettings();
+        }
+
+        public void ConfigureLifecycle(
+            float newFadedThreshold,
+            float newFreshThreshold,
+            float newFadedOpacityMultiplier,
+            float newFreshHighlightMultiplier,
+            float newAgingOpacityMultiplier = 0.58f)
+        {
+            fadedThreshold = Mathf.Clamp01(newFadedThreshold);
+            freshThreshold = Mathf.Clamp(
+                newFreshThreshold,
+                fadedThreshold,
+                1f);
+            fadedOpacityMultiplier =
+                Mathf.Clamp01(newFadedOpacityMultiplier);
+            agingOpacityMultiplier =
+                Mathf.Clamp01(newAgingOpacityMultiplier);
+            freshHighlightMultiplier =
+                Mathf.Max(0f, newFreshHighlightMultiplier);
+            ApplyMaterialSettings();
+        }
+
+
+        public void ConfigureReadabilityProfile(
+            Color newWetTint,
+            Color newHighlightColor,
+            float newOpacity,
+            float newHighlightStrength,
+            float newResponseExponent,
+            float newNeighborBlend,
+            float newEdgeSoftness,
+            float newVisualRefreshInterval,
+            int newSortingOrder = -2)
+        {
+            wetTint = newWetTint;
+            highlightColor = newHighlightColor;
+            opacity = Mathf.Clamp01(newOpacity);
+            highlightStrength = Mathf.Max(0f, newHighlightStrength);
+            responseExponent = Mathf.Max(0.01f, newResponseExponent);
+            neighborBlend = Mathf.Clamp01(newNeighborBlend);
+            edgeSoftness = Mathf.Clamp(newEdgeSoftness, 0.5f, 4f);
+            visualRefreshInterval = Mathf.Max(0.01f, newVisualRefreshInterval);
+            sortingOrder = newSortingOrder;
 
             if (targetRenderer != null)
                 targetRenderer.sortingOrder = sortingOrder;
@@ -212,13 +308,37 @@ namespace Glassfall.Presentation
             _runtimeMaterial.SetFloat(
                 ResponseExponentId,
                 responseExponent);
+            _runtimeMaterial.SetFloat(
+                FadedThresholdId,
+                fadedThreshold);
+            _runtimeMaterial.SetFloat(
+                FreshThresholdId,
+                freshThreshold);
+            _runtimeMaterial.SetFloat(
+                FadedOpacityMultiplierId,
+                fadedOpacityMultiplier);
+            _runtimeMaterial.SetFloat(
+                AgingOpacityMultiplierId,
+                agingOpacityMultiplier);
+            _runtimeMaterial.SetFloat(
+                FreshHighlightMultiplierId,
+                freshHighlightMultiplier);
+            _runtimeMaterial.SetFloat(
+                NeighborBlendId,
+                neighborBlend);
+            _runtimeMaterial.SetFloat(
+                EdgeSoftnessId,
+                edgeSoftness);
         }
 
         private void UpdateTexture()
         {
-            wetnessField.CopyTo(_colors, Color.white);
-            _texture.SetPixels32(_colors);
-            _texture.Apply(false, false);
+            using (TextureUpdateMarker.Auto())
+            {
+                wetnessField.CopyTo(_colors, Color.white);
+                _texture.SetPixels32(_colors);
+                _texture.Apply(false, false);
+            }
         }
 
         private void CaptureRendererState()

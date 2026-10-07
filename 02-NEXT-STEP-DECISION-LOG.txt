@@ -1,0 +1,31 @@
+GLASSFALL — NEXT STEP DECISION LOG
+
+Why Resonance Node before combat?
+
+1. External tests already gave a positive signal for basic learnability.
+   Repeating core-polish tests has decreasing value.
+
+2. The largest current product risk is not control failure.
+   It is that movement/mass/split/wetness never become a compelling game loop.
+
+3. Full inverse split is the most differentiating mechanic currently present.
+   It deserves an objective that rewards manipulating relative geometry.
+
+4. A static Resonance Node isolates the key hypothesis without contamination
+   from enemy AI, damage balance, projectiles or build systems.
+
+5. If the link geometry is satisfying, the same grammar can later become
+   combat:
+   - node -> enemy
+   - charge -> damage/stagger
+   - static alignment -> active sweeping/positioning
+   - later wet trails -> conductive interaction
+
+6. If the link geometry is NOT satisfying, discovering that now is cheap.
+
+Highest-value-first sequence:
+A. Resonance Node V1
+B. Signature Link Combat V1
+C. Wetness x Combat Interaction V1
+D. 2–3 Micro Build Choices
+E. 5–10 minute Micro-Run + blind replayability test

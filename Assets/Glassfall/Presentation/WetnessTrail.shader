@@ -3,11 +3,18 @@ Shader "Glassfall/WetnessTrail"
     Properties
     {
         [PerRendererData] _MainTex ("Wetness Texture", 2D) = "white" {}
-        _WetTint ("Wet Tint", Color) = (0.18, 0.50, 0.72, 1)
-        _HighlightColor ("Highlight Color", Color) = (0.80, 0.96, 1, 1)
-        _Opacity ("Opacity", Range(0, 1)) = 0.52
-        _HighlightStrength ("Highlight Strength", Range(0, 2)) = 0.30
-        _ResponseExponent ("Response Exponent", Range(0.01, 2)) = 0.75
+        _WetTint ("Wet Tint", Color) = (0.16, 0.42, 0.62, 1)
+        _HighlightColor ("Highlight Color", Color) = (0.72, 0.90, 0.98, 1)
+        _Opacity ("Opacity", Range(0, 1)) = 0.38
+        _HighlightStrength ("Highlight Strength", Range(0, 2)) = 0.18
+        _ResponseExponent ("Response Exponent", Range(0.01, 2)) = 0.92
+        _FadedThreshold ("Faded Threshold", Range(0, 1)) = 0.30
+        _FreshThreshold ("Fresh Threshold", Range(0, 1)) = 0.65
+        _FadedOpacityMultiplier ("Faded Opacity Multiplier", Range(0, 1)) = 0.24
+        _AgingOpacityMultiplier ("Aging Opacity Multiplier", Range(0, 1)) = 0.42
+        _FreshHighlightMultiplier ("Fresh Highlight Multiplier", Range(0, 2)) = 1.10
+        _NeighborBlend ("Neighbor Blend", Range(0, 1)) = 0.46
+        _EdgeSoftness ("Edge Softness", Range(0.5, 4)) = 1.55
     }
 
     SubShader
@@ -49,6 +56,7 @@ Shader "Glassfall/WetnessTrail"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
+            float4 _MainTex_TexelSize;
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _WetTint;
@@ -56,6 +64,13 @@ Shader "Glassfall/WetnessTrail"
                 float _Opacity;
                 float _HighlightStrength;
                 float _ResponseExponent;
+                float _FadedThreshold;
+                float _FreshThreshold;
+                float _FadedOpacityMultiplier;
+                float _AgingOpacityMultiplier;
+                float _FreshHighlightMultiplier;
+                float _NeighborBlend;
+                float _EdgeSoftness;
             CBUFFER_END
 
             Varyings Vert(Attributes input)
@@ -69,18 +84,96 @@ Shader "Glassfall/WetnessTrail"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                half sourceWetness = SAMPLE_TEXTURE2D(
+                float2 texel = _MainTex_TexelSize.xy;
+                half centerWetness = SAMPLE_TEXTURE2D(
                     _MainTex,
                     sampler_MainTex,
                     input.uv).a;
+                half upWetness = SAMPLE_TEXTURE2D(
+                    _MainTex,
+                    sampler_MainTex,
+                    input.uv + float2(0.0, texel.y)).a;
+                half downWetness = SAMPLE_TEXTURE2D(
+                    _MainTex,
+                    sampler_MainTex,
+                    input.uv - float2(0.0, texel.y)).a;
+                half leftWetness = SAMPLE_TEXTURE2D(
+                    _MainTex,
+                    sampler_MainTex,
+                    input.uv - float2(texel.x, 0.0)).a;
+                half rightWetness = SAMPLE_TEXTURE2D(
+                    _MainTex,
+                    sampler_MainTex,
+                    input.uv + float2(texel.x, 0.0)).a;
+
+                half neighborAverage = (
+                    centerWetness +
+                    upWetness +
+                    downWetness +
+                    leftWetness +
+                    rightWetness) * 0.2h;
+                half sourceWetness = lerp(
+                    centerWetness,
+                    neighborAverage,
+                    saturate((half)_NeighborBlend));
+
                 half visibleWetness = pow(
                     saturate(sourceWetness),
                     max(_ResponseExponent, 0.01));
-                half highlight = pow(visibleWetness, 1.5h) *
-                    _HighlightStrength;
+                half fadedThreshold = max(
+                    (half)_FadedThreshold,
+                    0.001h);
+                half freshThreshold = clamp(
+                    (half)_FreshThreshold,
+                    fadedThreshold,
+                    0.999h);
+
+                half fadedTransition = smoothstep(
+                    0.0h,
+                    fadedThreshold,
+                    sourceWetness);
+                half freshTransition = smoothstep(
+                    freshThreshold,
+                    1.0h,
+                    sourceWetness);
+                half agingTransition = smoothstep(
+                    fadedThreshold,
+                    freshThreshold,
+                    sourceWetness);
+
+                half lifecycleOpacity = lerp(
+                    (half)_FadedOpacityMultiplier,
+                    (half)_AgingOpacityMultiplier,
+                    fadedTransition);
+                lifecycleOpacity = lerp(
+                    lifecycleOpacity,
+                    1.0h,
+                    agingTransition);
+
+                half lifecycleHighlight = lerp(
+                    0.22h,
+                    0.52h,
+                    fadedTransition);
+                lifecycleHighlight = lerp(
+                    lifecycleHighlight,
+                    (half)_FreshHighlightMultiplier,
+                    freshTransition);
+
+                half highlight = pow(visibleWetness, 1.35h) *
+                    _HighlightStrength *
+                    lifecycleHighlight;
                 half3 color = saturate(
                     _WetTint.rgb + _HighlightColor.rgb * highlight);
-                half alpha = visibleWetness * _Opacity * input.color.a;
+
+                half edgeAlpha = smoothstep(
+                    0.0h,
+                    0.12h * max((half)_EdgeSoftness, 0.5h),
+                    visibleWetness);
+                half alpha = visibleWetness *
+                    edgeAlpha *
+                    _Opacity *
+                    lifecycleOpacity *
+                    input.color.a;
                 return half4(color, alpha);
             }
             ENDHLSL

@@ -1,0 +1,86 @@
+GLASSFALL — NEXT STEP DECISION LOG
+From Resonance Node V1 to Signature Link Combat V1
+
+CURRENT PRODUCT LOGIC
+
+Core controls:
+validated enough to stop endless feel-polish.
+
+Resonance Node V1:
+treated as PASS by the user.
+
+What that means:
+The Primary<->Mirror relationship can carry an objective.
+
+What it does NOT yet mean:
+The relationship is fun as combat.
+
+============================================================
+WHY ARC HUNTER IS NEXT
+============================================================
+
+The highest-value unknown is whether the same geometry works against a moving
+target.
+
+Adding a full enemy/combat stack now would be wasteful because failures could
+come from:
+- enemy AI
+- player damage
+- projectiles
+- HP balance
+- VFX
+- upgrade tuning
+instead of the signature mechanic itself.
+
+Arc Hunter isolates the offensive grammar.
+
+============================================================
+WHY NO PLAYER DAMAGE YET
+============================================================
+
+This milestone is offense-first on purpose.
+
+A moving target creates enough spatial pressure to reveal whether:
+- link aiming is readable
+- inverse movement supports deliberate sweeps
+- target motion creates interesting setups
+- endpoint cheese exists
+- standing still dominates
+
+If link offense fails here, health/projectiles do not rescue it.
+
+============================================================
+WHY ENDPOINT EXCLUSION MATTERS
+============================================================
+
+Without an endpoint exclusion zone, a pursuing enemy can simply touch one
+droplet and still overlap the link.
+
+That would collapse:
+"control the space between two droplets"
+
+into:
+"ram a droplet into the enemy."
+
+The central link needs to be the weapon.
+
+============================================================
+HIGH-ROI ROADMAP AFTER PASS
+============================================================
+
+1. Signature Link Combat V1
+   Moving target + central link damage.
+
+2. Wetness x Link Combat Interaction V1
+   Make self-created routes matter during combat.
+
+3. Micro Build Choice V1
+   Only 2–3 mutually meaningful choices, not a card framework.
+
+4. 5–10 Minute Micro-Run V1
+   Objective + combat + reward + small escalation.
+
+5. Blind Replayability Test
+   Now ask whether players voluntarily want another run.
+
+Do not jump ahead just because frameworks are enjoyable to write.

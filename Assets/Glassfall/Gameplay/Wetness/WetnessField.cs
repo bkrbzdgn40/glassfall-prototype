@@ -14,6 +14,7 @@ namespace Glassfall.Gameplay.Wetness
         [Min(0f)] [SerializeField] private float decayRate = 0.08f;
 
         private WetnessGrid _grid;
+        private float _runtimeDecayMultiplier = 1f;
 
         public WetnessGrid Grid => _grid;
         public int GridWidth => _grid != null ? _grid.Width : gridWidth;
@@ -21,15 +22,18 @@ namespace Glassfall.Gameplay.Wetness
         public int GridResolution => GridWidth * GridHeight;
         public Vector2 WorldSize => _grid != null ? _grid.WorldSize : worldSize;
         public Vector2 WorldCenter => _grid != null ? _grid.WorldCenter : worldCenter;
+        public float BaseDecayRate => decayRate;
+        public float DecayRate => decayRate * _runtimeDecayMultiplier;
 
         private void Awake()
         {
+            ResetRuntimeRewardTuning();
             Initialize();
         }
 
         private void FixedUpdate()
         {
-            _grid?.Decay(decayRate, Time.fixedDeltaTime);
+            _grid?.Decay(DecayRate, Time.fixedDeltaTime);
         }
 
         public float SampleWorld(Vector2 worldPosition)
@@ -45,6 +49,37 @@ namespace Glassfall.Gameplay.Wetness
         public void Clear()
         {
             _grid?.Clear();
+        }
+
+        public void ConfigureLifecycle(float newDecayRate)
+        {
+            decayRate = Mathf.Max(0f, newDecayRate);
+            ResetRuntimeRewardTuning();
+        }
+
+        public void ConfigureWorldBounds(Collider2D bounds)
+        {
+            if (bounds == null)
+                return;
+
+            Bounds worldBounds = bounds.bounds;
+            worldSize = new Vector2(
+                Mathf.Max(0.01f, worldBounds.size.x),
+                Mathf.Max(0.01f, worldBounds.size.y));
+            worldCenter = worldBounds.center;
+
+            if (Application.isPlaying)
+                Initialize();
+        }
+
+        public void ResetRuntimeRewardTuning()
+        {
+            _runtimeDecayMultiplier = 1f;
+        }
+
+        public void ApplySlowEvaporationReward(float decayMultiplier = 0.75f)
+        {
+            _runtimeDecayMultiplier = Mathf.Clamp01(decayMultiplier);
         }
 
         public float GetCell(int x, int y)

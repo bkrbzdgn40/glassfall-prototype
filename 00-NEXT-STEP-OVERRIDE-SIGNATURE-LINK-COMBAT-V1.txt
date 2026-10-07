@@ -1,0 +1,470 @@
+GLASSFALL — NEXT STEP OVERRIDE
+Signature Link Combat V1
+Codename: ARC HUNTER V1
+
+This file is the authoritative next-step brief for this package.
+
+IMPORTANT CONTEXT / STALE PACKAGE WARNING
+-----------------------------------------
+The attached handoff ZIP may not contain the already-applied Resonance Node V1
+implementation and may still report the older 3862dc8 checkpoint.
+
+The user explicitly reports that Resonance Node V1 has been implemented and
+the step has passed.
+
+Therefore:
+- the real authoritative workspace is still:
+  C:\Users\Bekir\Desktop\GlassfallPrototype\GlasfallPrototype
+- inspect the actual workspace before editing
+- do NOT roll back, overwrite or recreate Resonance Node V1 from this stale ZIP
+- if documentation and the real workspace disagree, current implementation
+  plus tested runtime behavior wins
+- preserve all user changes
+
+Before editing, run:
+  git status
+  git branch --show-current
+  git rev-parse --short HEAD
+
+Then inspect the current Resonance Node implementation and reuse its proven
+CPU-side Primary<->Mirror link geometry where appropriate.
+
+============================================================
+1. WHY THIS MILESTONE EXISTS
+============================================================
+
+Resonance Node V1 answered the first purpose question:
+
+"Can the player intentionally use the space between Primary and Mirror to
+solve an objective?"
+
+That step is now treated as PASS.
+
+The next highest-value question is NOT:
+"Can we add enemies?"
+
+It is:
+
+"Can the same inverse-pair geometry become a satisfying OFFENSIVE action
+against a moving target?"
+
+This is the first combat hypothesis.
+
+Do not build a generic roguelike combat stack around it yet.
+
+============================================================
+2. MILESTONE
+============================================================
+
+SIGNATURE LINK COMBAT V1
+ARC HUNTER V1
+
+Create ONE simple enemy archetype whose purpose is to test offensive use of
+the Primary<->Mirror link.
+
+Minimum loop:
+
+1. Player moves/positions normally.
+2. Player splits.
+3. A simple moving enemy attempts to close on one of the droplets.
+4. The player manipulates inverse geometry so the active link sweeps/crosses
+   the enemy.
+5. Valid link contact damages the enemy.
+6. Enemy death gives immediate readable feedback and a small mass payoff.
+7. Player can re-merge and continue.
+
+The result should feel like:
+"trap / sweep the target with the space between my two droplets"
+
+NOT:
+"touch the enemy with either droplet"
+
+and NOT:
+"stand still and let a laser auto-kill it."
+
+============================================================
+3. CORE HYPOTHESIS
+============================================================
+
+If a moving target can only be damaged by deliberate Primary/Mirror link
+placement, players will begin using inverse control as an offensive spatial
+skill.
+
+Desired emergent thought:
+
+"I need to move one side away / rotate the pair / sweep the line through it."
+
+This is the hypothesis being tested.
+
+If the dominant thought becomes:
+"I am fighting the controls just to point a beam,"
+do not add more combat systems. Rework this interaction.
+
+============================================================
+4. IMPORTANT DESIGN DECISION: OFFENSE-FIRST COMBAT
+============================================================
+
+V1 intentionally does NOT add player health, projectiles or contact damage.
+
+Reason:
+Those systems would introduce additional variables before we know whether
+link offense itself is fun.
+
+The enemy may approach and pressure the player's geometry, but touching the
+player does not need to damage mass in V1.
+
+This is an offense-grammar test, not a complete combat loop.
+
+Do not interpret this as final combat design.
+
+============================================================
+5. ENEMY: ARC HUNTER V1
+============================================================
+
+Create one small enemy archetype.
+
+Suggested behavior:
+
+MERGED:
+- move toward the Primary/player droplet
+
+SPLIT:
+- choose the nearer of Primary or Mirror as the movement target
+- move toward that child at a modest constant speed
+- target selection may update continuously, but avoid jitter with the simplest
+  stable implementation if needed
+
+Important:
+The enemy should NOT deliberately seek the link midpoint.
+That would make it walk into the weapon automatically.
+
+The enemy should be simple enough that the player can read its motion and
+practice sweeping the link across it.
+
+No pathfinding.
+No NavMesh.
+No steering framework.
+No behavior tree.
+
+Use simple Rigidbody2D/transform motion appropriate to the existing project.
+
+Avoid physically shoving the player around unless already proven safe.
+A trigger/non-blocking prototype enemy is acceptable.
+
+============================================================
+6. LINK DAMAGE RULE
+============================================================
+
+Reuse the CPU-side link geometry proven by Resonance Node V1 where practical.
+
+Gameplay truth:
+- Primary/Mirror positions
+- CPU segment geometry
+- enemy center / interaction radius
+- explicit damage logic
+
+The rendered line must remain presentation-only.
+
+CRITICAL:
+Avoid endpoint-cheese.
+
+An enemy sitting directly on top of Primary or Mirror should NOT count as
+meaningful link combat.
+
+For V1, trim the damaging segment at both ends.
+
+Valid approaches:
+- endpoint inset distance based on droplet radius + small padding
+OR
+- a serialized normalized endpoint exclusion fraction
+
+Example concept only:
+full link:
+  Primary ---------------- Mirror
+
+damaging portion:
+  Primary --- [==========] --- Mirror
+
+Do not hard-code the example if current droplet radii make another small
+formula cleaner.
+
+Handle:
+- very short links
+- zero-length links
+- remerge
+- missing Mirror
+safely.
+
+============================================================
+7. DAMAGE MODEL
+============================================================
+
+Keep damage intentionally primitive.
+
+Recommended V1:
+- continuous link contact produces damage over time
+- target time-to-kill under clean sustained contact should be roughly
+  1.0–2.0 seconds
+- expose maxHealth / linkDamagePerSecond as serialized tuning
+- do not create damage types, resistances, crits, status effects, armor,
+  weapons, attack stats or combat interfaces unless a tiny interface is
+  genuinely required by the current code
+
+A tiny dedicated method such as:
+  ApplyLinkDamage(float amount)
+is enough.
+
+Do not generalize for imaginary future enemies.
+
+============================================================
+8. MASS PAYOFF
+============================================================
+
+Enemy death should produce a small mass payoff so combat closes back into the
+existing mass economy.
+
+Prefer reusing the already-tested Resonance Node reward behavior or a tiny
+shared helper if that implementation naturally supports it.
+
+Rules:
+- reward only once
+- while split, distribute combined reward sensibly across Primary/Mirror
+  (equal distribution is acceptable for V1)
+- do not create inventory/currency/loot frameworks
+- exact value is tuning
+
+The reward should make the encounter feel worth engaging without making split
+cost meaningless.
+
+============================================================
+9. PRESENTATION
+============================================================
+
+Prototype presentation must make three states obvious:
+
+1. enemy alive / neutral
+2. enemy currently taking valid link damage
+3. enemy defeated
+
+Minimum acceptable feedback:
+- visible enemy body
+- strong-but-simple hit flash/pulse while link contact is valid
+- obvious death pop/fade/disable
+- optional tiny camera/audio reuse only if it can be added without coupling
+
+The active split link should be visually readable enough to aim/sweep.
+
+Do not spend this milestone building final VFX.
+
+============================================================
+10. EXISTING SYSTEMS THAT MUST NOT REGRESS
+============================================================
+
+Preserve:
+- movement tuning
+- native Physics2D collision
+- mass/radius behavior
+- neutral droplet collection
+- split cost
+- minimumChildMass
+- safe split spawn
+- mirrored initial momentum
+- full inverse input
+- independent child physics
+- automatic re-merge
+- momentum-weighted re-merge
+- wetness CPU authority
+- wet trail deposition/visuals
+- DirtyGlass behavior
+- trail anchor protections
+- collect/split/remerge visual feedback
+- audio feedback
+- camera feedback
+- Resonance Node V1 behavior
+
+Do not reintroduce CollisionMotor2D.
+
+============================================================
+11. EXPLICITLY OUT OF SCOPE
+============================================================
+
+DO NOT add:
+- player health system
+- player mass damage
+- contact damage
+- projectiles
+- ranged weapons
+- generic weapon framework
+- generic damage-type framework
+- multiple enemy archetypes
+- enemy waves
+- procedural spawning
+- bosses
+- cards/upgrades
+- wet-trail conduction
+- electric chaining
+- status effects
+- loot tables
+- meta progression
+- procedural rooms
+- final art/audio
+- large refactors
+
+One moving enemy.
+One signature attack grammar.
+One hypothesis.
+
+============================================================
+12. IMPLEMENTATION SHAPE
+============================================================
+
+Names are suggestions, not mandatory architecture.
+
+Likely small responsibilities:
+
+Gameplay:
+- ArcHunter
+  - health
+  - simple chase movement
+  - death state
+  - one-time reward
+- SplitLinkCombat
+  - reads current split state
+  - obtains/uses CPU damaging segment
+  - tests enemy overlap against damaging segment
+  - applies dt-based link damage
+
+Pure/testable geometry:
+- reuse existing Resonance Node segment helper if it already exists
+- otherwise minimally extend it to support trimmed link segments
+
+Presentation:
+- ArcHunterVisual
+  - idle / damaged / death feedback
+- existing SplitLinkVisual should be reused if Resonance Node already created it
+
+Do not make ResonanceNode depend on ArcHunter or vice versa.
+
+If a tiny shared SplitLinkGeometry helper already exists, use it.
+
+============================================================
+13. AUTOMATED TEST EXPECTATIONS
+============================================================
+
+Add focused Editor tests where practical.
+
+High-value tests:
+
+GEOMETRY
+- enemy intersecting central damaging segment => hit
+- enemy outside segment radius => miss
+- enemy overlapping Primary endpoint exclusion => no hit
+- enemy overlapping Mirror endpoint exclusion => no hit
+- very short link => safe/no invalid geometry
+- merged/no Mirror => no link damage
+
+ENEMY STATE
+- link damage reduces health
+- death occurs once
+- mass reward occurs once
+- repeated damage after death does nothing
+
+TARGETING
+- while split, nearer child is selected
+- merged uses Primary
+Only test this if target selection is written as separable logic; do not
+construct a ridiculous harness for two lines of code.
+
+============================================================
+14. MANUAL RUNTIME SUCCESS CRITERIA
+============================================================
+
+PASS only if:
+
+- player can visually identify the enemy and active link
+- merged form cannot damage the enemy
+- simply touching enemy with a child is not enough
+- player can intentionally sweep the central link across the moving enemy
+- enemy hit feedback is immediately readable
+- sustained correct geometry kills the enemy in a short, satisfying window
+- reward is applied once and is understandable
+- movement / split / remerge still feel unchanged
+- Resonance Node still works after combat code is added
+
+STRONG PASS if, after a few attempts, the player begins doing things like:
+
+- reposition merged before splitting
+- deliberately open the pair around the enemy
+- rotate/sweep the damaging segment through the target
+- use enemy approach direction to set up the link
+- re-merge after the kill without being instructed
+
+FAIL / REWORK if:
+
+- enemy dies mostly by accidentally touching the link
+- standing still and waiting is the dominant strategy
+- enemy running at the pair midpoint auto-solves combat
+- endpoint contact kills it
+- player watches UI/health rather than spatial relationship
+- inverse control feels dramatically worse under combat precision
+- the link is visually hard to track
+- split cost makes players refuse to engage
+
+============================================================
+15. MANUAL TEST SAMPLE TUNING
+============================================================
+
+Treat these only as starting ranges, not design law:
+
+- enemy speed: slow enough to read, roughly below player normal max speed
+- enemy radius: visually clear, not tiny
+- enemy TTK under clean contact: ~1.0–2.0 seconds
+- combined mass reward: enough to partially/fully justify one successful
+  engagement, but not enough to erase all resource tension
+
+Use serialized fields so tuning does not require code edits.
+
+============================================================
+16. WORKFLOW
+============================================================
+
+Before changes:
+1. inspect actual authoritative workspace
+2. run git status / branch / HEAD
+3. locate and understand current Resonance Node V1 implementation
+4. confirm existing link geometry and presentation ownership
+5. identify smallest diff
+
+Then:
+1. implement Arc Hunter V1
+2. add focused tests
+3. run Editor tests
+4. report exact changed files
+5. explain exact Unity Editor scene setup if manual wiring is required
+6. perform the manual runtime checklist
+7. do not start wetness combat/cards until this hypothesis receives a result
+
+Do not reset/clean/restore user work.
+
+============================================================
+17. WHAT COMES AFTER — ONLY IF THIS PASSES
+============================================================
+
+Likely next high-value milestone:
+
+WETNESS x LINK COMBAT INTERACTION V1
+
+Possible hypothesis:
+The player's own wet trail can temporarily alter/amplify link combat, making
+route planning matter during fights.
+
+Do NOT implement that now.
+
+After that:
+- 2–3 micro build-defining choices
+- 5–10 minute micro-run
+- blind replayability test
+
+The goal remains:
+combat that could only belong to Glassfall,
+not a generic twin-stick shooter wearing a water-droplet costume.

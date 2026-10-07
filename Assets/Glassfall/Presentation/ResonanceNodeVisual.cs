@@ -8,6 +8,8 @@ namespace Glassfall.Presentation
     [RequireComponent(typeof(ResonanceNode))]
     public sealed class ResonanceNodeVisual : MonoBehaviour
     {
+        [SerializeField] private SpriteRenderer authoredSprite;
+
         [Range(12, 96)]
         [SerializeField] private int segments = 40;
 
@@ -23,14 +25,37 @@ namespace Glassfall.Presentation
         [SerializeField] private Color completedColor =
             new Color(0.95f, 1f, 1f, 0.35f);
 
+        [Header("World Object Readability")]
+        [Range(0f, 1f)]
+        [SerializeField] private float ringAlphaMultiplier = 0.62f;
+
+        [SerializeField] private int ringSortingOrder = 3;
+        [SerializeField] private int spriteSortingOrder = 4;
+
         private ResonanceNode _node;
         private LineRenderer _line;
         private Material _runtimeMaterial;
+
+        public void ConfigureWorldObjectReadability(
+            SpriteRenderer sprite,
+            float newRingWidth = 0.055f,
+            float newRingAlphaMultiplier = 0.62f,
+            int newRingSortingOrder = 3,
+            int newSpriteSortingOrder = 4)
+        {
+            authoredSprite = sprite;
+            ringWidth = Mathf.Max(0.01f, newRingWidth);
+            ringAlphaMultiplier = Mathf.Clamp01(newRingAlphaMultiplier);
+            ringSortingOrder = newRingSortingOrder;
+            spriteSortingOrder = newSpriteSortingOrder;
+            ApplyLayering();
+        }
 
         private void Awake()
         {
             _node = GetComponent<ResonanceNode>();
             _line = GetComponent<LineRenderer>();
+            CacheAuthoredSprite();
             ConfigureRenderer();
             RebuildCircle();
         }
@@ -57,6 +82,7 @@ namespace Glassfall.Presentation
                 pulse = 1f + Mathf.Sin(Time.time * 14f) * 0.05f;
             }
 
+            color.a *= ringAlphaMultiplier;
             _line.startColor = color;
             _line.endColor = color;
             transform.localScale = Vector3.one * pulse;
@@ -70,7 +96,7 @@ namespace Glassfall.Presentation
             _line.endWidth = ringWidth;
             _line.numCornerVertices = 2;
             _line.numCapVertices = 2;
-            _line.sortingOrder = 4;
+            _line.sortingOrder = ringSortingOrder;
 
             Shader shader = Shader.Find(
                 "Universal Render Pipeline/2D/Sprite-Unlit-Default");
@@ -85,6 +111,30 @@ namespace Glassfall.Presentation
                 };
                 _line.material = _runtimeMaterial;
             }
+
+            ApplyLayering();
+        }
+
+        private void CacheAuthoredSprite()
+        {
+            if (authoredSprite != null)
+                return;
+
+            Transform child = transform.Find("PixelSprite");
+            if (child != null)
+                authoredSprite = child.GetComponent<SpriteRenderer>();
+        }
+
+        private void ApplyLayering()
+        {
+            if (_line == null)
+                _line = GetComponent<LineRenderer>();
+            if (_line != null)
+                _line.sortingOrder = ringSortingOrder;
+
+            CacheAuthoredSprite();
+            if (authoredSprite != null)
+                authoredSprite.sortingOrder = spriteSortingOrder;
         }
 
         private void RebuildCircle()
@@ -115,6 +165,8 @@ namespace Glassfall.Presentation
         {
             segments = Mathf.Clamp(segments, 12, 96);
             ringWidth = Mathf.Max(0.01f, ringWidth);
+            ringAlphaMultiplier = Mathf.Clamp01(ringAlphaMultiplier);
+            ApplyLayering();
         }
     }
 }

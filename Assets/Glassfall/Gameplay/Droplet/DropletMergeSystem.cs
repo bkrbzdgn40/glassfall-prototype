@@ -1,4 +1,5 @@
 using System;
+using Glassfall.Gameplay.Run;
 using UnityEngine;
 
 namespace Glassfall.Gameplay.Droplet
@@ -16,15 +17,47 @@ namespace Glassfall.Gameplay.Droplet
         [SerializeField] private float splitCollectionMultiplier =
             NeutralCollectionRules.DefaultSplitMultiplier;
 
+        [Header("Contamination")]
+        [SerializeField] private ContaminationSystem contaminationSystem;
+
         public event Action<DropletMergeResult> DropletMerged;
 
         public int MergeCount { get; private set; }
 
         private DropletController _controller;
+        private float _runtimeMergedCollectionMultiplier;
+        private float _runtimeSplitCollectionMultiplier;
+        private bool _runtimeCollectionInitialized;
+
+        public float MergedCollectionMultiplier
+        {
+            get
+            {
+                EnsureRuntimeCollectionInitialized();
+                return _runtimeMergedCollectionMultiplier;
+            }
+        }
+
+        public float SplitCollectionMultiplier
+        {
+            get
+            {
+                EnsureRuntimeCollectionInitialized();
+                return _runtimeSplitCollectionMultiplier;
+            }
+        }
 
         private void Awake()
         {
             _controller = GetComponent<DropletController>();
+            if (contaminationSystem == null)
+                contaminationSystem = FindAnyObjectByType<ContaminationSystem>();
+            ResetRuntimeRewardTuning();
+        }
+
+        public void ConfigureContamination(ContaminationSystem source)
+        {
+            contaminationSystem = source;
         }
 
         public void ConfigureNeutralCollection(
@@ -33,6 +66,48 @@ namespace Glassfall.Gameplay.Droplet
         {
             mergedCollectionMultiplier = Mathf.Max(0f, mergedMultiplier);
             splitCollectionMultiplier = Mathf.Max(0f, splitMultiplier);
+            ResetRuntimeRewardTuning();
+        }
+
+        public void ResetRuntimeRewardTuning()
+        {
+            _runtimeMergedCollectionMultiplier =
+                Mathf.Max(0f, mergedCollectionMultiplier);
+            _runtimeSplitCollectionMultiplier =
+                Mathf.Max(0f, splitCollectionMultiplier);
+            _runtimeCollectionInitialized = true;
+        }
+
+        public void ApplyAbsorbentCoreTuning(
+            float mergedMultiplier = 1.25f)
+        {
+            EnsureRuntimeCollectionInitialized();
+            _runtimeMergedCollectionMultiplier = Mathf.Max(
+                _runtimeMergedCollectionMultiplier,
+                Mathf.Max(0f, mergedMultiplier));
+        }
+
+        public static float CalculateCollectionMassGain(
+            float sourceMass,
+            bool isSplitCollection,
+            bool isRecoveryFragment,
+            float mergedMultiplier = NeutralCollectionRules.DefaultMergedMultiplier,
+            float splitMultiplier = NeutralCollectionRules.DefaultSplitMultiplier)
+        {
+            if (isRecoveryFragment)
+                return Mathf.Max(0f, sourceMass);
+
+            return NeutralCollectionRules.CalculateMassGain(
+                sourceMass,
+                isSplitCollection,
+                mergedMultiplier,
+                splitMultiplier);
+        }
+
+        private void EnsureRuntimeCollectionInitialized()
+        {
+            if (!_runtimeCollectionInitialized)
+                ResetRuntimeRewardTuning();
         }
 
         private void OnValidate()
@@ -49,6 +124,8 @@ namespace Glassfall.Gameplay.Droplet
         {
             NeutralDroplet neutralDroplet =
                 other.GetComponentInParent<NeutralDroplet>();
+            RecoverableMassFragment recoveryFragment =
+                other.GetComponentInParent<RecoverableMassFragment>();
 
             if (neutralDroplet == null ||
                 !neutralDroplet.TryConsume(out float sourceMass))
@@ -58,20 +135,27 @@ namespace Glassfall.Gameplay.Droplet
 
             bool isSplitCollection =
                 _controller != null && _controller.IsSplitForm;
-            float collectionMultiplier = isSplitCollection
-                ? splitCollectionMultiplier
-                : mergedCollectionMultiplier;
-            float gainedMass = NeutralCollectionRules.CalculateMassGain(
+            bool isRecoveryFragment = recoveryFragment != null;
+            float collectionMultiplier = isRecoveryFragment
+                ? 1f
+                : isSplitCollection
+                    ? SplitCollectionMultiplier
+                    : MergedCollectionMultiplier;
+            float gainedMass = CalculateCollectionMassGain(
                 sourceMass,
                 isSplitCollection,
-                mergedCollectionMultiplier,
-                splitCollectionMultiplier);
+                isRecoveryFragment,
+                MergedCollectionMultiplier,
+                SplitCollectionMultiplier);
 
             float previousMass = _controller.CurrentMass;
             float newMass = previousMass + gainedMass;
 
             _controller.SetMass(newMass);
             MergeCount++;
+
+            if (!isRecoveryFragment)
+                contaminationSystem?.ApplyNeutralCleanse();
 
             Destroy(neutralDroplet.gameObject);
 

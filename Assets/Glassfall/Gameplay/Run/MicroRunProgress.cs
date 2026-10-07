@@ -5,8 +5,12 @@ namespace Glassfall.Gameplay.Run
         ChooseBuild = 0,
         ArmResonance = 1,
         Encounter = 2,
-        Intermission = 3,
-        Complete = 4
+        RewardChoice = 3,
+        Intermission = 4,
+        Complete = 5,
+        Preparation = 6,
+        Recovery = 7,
+        Failed = 8
     }
 
     public sealed class MicroRunProgress
@@ -25,6 +29,15 @@ namespace Glassfall.Gameplay.Run
         public bool SelectBuild()
         {
             if (Phase != MicroRunPhase.ChooseBuild)
+                return false;
+
+            Phase = MicroRunPhase.Preparation;
+            return true;
+        }
+
+        public bool CompletePreparation()
+        {
+            if (Phase != MicroRunPhase.Preparation)
                 return false;
 
             Phase = MicroRunPhase.ArmResonance;
@@ -52,6 +65,24 @@ namespace Glassfall.Gameplay.Run
                 return true;
             }
 
+            Phase = MicroRunPhase.RewardChoice;
+            return true;
+        }
+
+        public bool CompleteRewardChoice()
+        {
+            if (Phase != MicroRunPhase.RewardChoice)
+                return false;
+
+            Phase = MicroRunPhase.Recovery;
+            return true;
+        }
+
+        public bool CompleteRecovery()
+        {
+            if (Phase != MicroRunPhase.Recovery)
+                return false;
+
             Phase = MicroRunPhase.Intermission;
             return true;
         }
@@ -63,6 +94,20 @@ namespace Glassfall.Gameplay.Run
 
             CurrentEncounter++;
             Phase = MicroRunPhase.Encounter;
+            return true;
+        }
+
+        public bool FailRun()
+        {
+            if (Phase == MicroRunPhase.ChooseBuild ||
+                Phase == MicroRunPhase.RewardChoice ||
+                Phase == MicroRunPhase.Complete ||
+                Phase == MicroRunPhase.Failed)
+            {
+                return false;
+            }
+
+            Phase = MicroRunPhase.Failed;
             return true;
         }
     }

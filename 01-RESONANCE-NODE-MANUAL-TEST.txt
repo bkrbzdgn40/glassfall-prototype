@@ -1,0 +1,56 @@
+GLASSFALL — RESONANCE NODE V1
+MANUEL RUNTIME TEST CHECKLIST
+
+Bu checklist implementasyondan sonra kullanıcı tarafından Unity Play Mode'da
+uygulanacak minimum testtir.
+
+1. Scene'i aç:
+   Assets/Glassfall/Scenes/Prototype.unity
+
+2. Play'e bas.
+
+3. Önce node'a MERGED halde yaklaş.
+   Beklenen:
+   - node okunabilir olmalı
+   - merged droplet node'u tamamlamamalı
+
+4. Node'un yakınında SPACE ile split ol.
+   Beklenen:
+   - mevcut split davranışı değişmemeli
+   - Primary/Mirror arasında link görünmeli
+
+5. WASD ile inverse pair'i yönet ve link'i node'un üzerinden geçir.
+   Beklenen:
+   - doğru hizalamada charge feedback hemen başlamalı
+   - yanlış hizalamada charge durmalı/reset/decay etmeli
+   - node collision gibi davranıp droplet movement'ı bozmamalı
+
+6. Link'i yeterince uzun süre node üzerinde tut.
+   Beklenen:
+   - completion tek sefer olmalı
+   - node tamamlandığını açık biçimde göstermeli
+   - mass reward yalnızca bir kez verilmeli
+
+7. Re-merge ol.
+   Beklenen:
+   - mevcut automatic re-merge bozulmamalı
+   - combined mass doğru olmalı
+   - velocity gereksiz yere sıfırlanmamalı
+
+8. DirtyGlass ve wet trail üzerinden de kısa geçiş yap.
+   Beklenen:
+   - mevcut surface/wetness davranışı değişmemeli
+
+9. Birkaç kez reset / split dene.
+   Beklenen:
+   - stale link veya tamamlanmış node'dan tekrar reward olmamalı
+   - dev trail / teleport trail regression olmamalı
+
+TASARIM SORUSU:
+Teknik olarak çalışmasından daha önemlisi şu:
+
+"Node'u çözmek için split konumumu ve iki parça arasındaki alanı bilinçli
+olarak düşünmeye başladım mı?"
+
+Cevap evetse hypothesis değerli.
+Cevap hayırsa combat eklemeden önce encounter tasarımı yeniden ele alınmalı.

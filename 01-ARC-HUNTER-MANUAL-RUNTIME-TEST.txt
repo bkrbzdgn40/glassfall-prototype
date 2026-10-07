@@ -1,0 +1,115 @@
+GLASSFALL — SIGNATURE LINK COMBAT V1
+ARC HUNTER MANUAL RUNTIME TEST
+
+PRECONDITION
+The user reports Resonance Node V1 is already implemented and passed.
+Verify the real workspace, not the stale handoff ZIP.
+
+============================================================
+A. REGRESSION CHECK
+============================================================
+
+1. Open:
+   Assets/Glassfall/Scenes/Prototype.unity
+
+2. Play.
+
+3. Confirm quickly:
+   - movement feels unchanged
+   - neutral collection still works
+   - split still costs mass
+   - inverse control still works
+   - automatic remerge still works
+   - wet trail still works
+   - DirtyGlass still works
+   - Resonance Node can still be solved
+
+If any of these broke, combat does not pass.
+
+============================================================
+B. BASIC ARC HUNTER READABILITY
+============================================================
+
+1. Approach Arc Hunter while MERGED.
+
+Expected:
+- enemy is visually readable
+- enemy moves according to its simple chase rule
+- merged droplet cannot damage it
+
+2. Touch/overlap the enemy with the merged droplet if enemy is non-blocking.
+
+Expected:
+- no link damage exists because there is no active split link
+- no accidental combat completion
+
+============================================================
+C. SPLIT OFFENSE
+============================================================
+
+1. Split near the enemy.
+
+Expected:
+- link appears/readable
+- enemy selects/approaches a child rather than automatically walking toward
+  the link midpoint
+
+2. Let enemy get close to Primary or Mirror endpoint.
+
+Expected:
+- endpoint overlap alone does NOT count as meaningful link damage
+
+3. Move using inverse control so the CENTRAL damaging part of the link crosses
+   the enemy.
+
+Expected:
+- hit feedback starts immediately
+- health decreases only during valid crossing/contact
+- leaving the link stops damage
+
+4. Deliberately sweep/rotate the pair through the enemy several times.
+
+Key design observation:
+Does this feel like manipulating space, or like wrestling a laser pointer?
+
+============================================================
+D. DEATH / REWARD
+============================================================
+
+1. Maintain valid link contact until death.
+
+Expected:
+- death is obvious
+- death fires once
+- reward applies once
+- no duplicate reward from stale overlap/update calls
+
+2. Re-merge.
+
+Expected:
+- mass combines correctly
+- no velocity reset regression
+- trail anchors remain sane
+
+============================================================
+E. DESIGN VERDICT
+============================================================
+
+PASS:
+"I understood that I must catch/sweep the enemy with the space between my
+droplets, and doing that felt intentional."
+
+STRONG PASS:
+"I started positioning before splitting and deliberately rotating/opening the
+pair to catch it."
+
+FAIL / REWORK:
+- waiting still is easiest
+- enemy walks into midpoint and kills itself
+- touching a child endpoint deals damage
+- link contact is visually ambiguous
+- inverse control becomes irritating when used offensively
+- split mass cost discourages trying combat
+- player needs repeated verbal explanation
+
+Do not move to Conductive Trail/cards on FAIL.

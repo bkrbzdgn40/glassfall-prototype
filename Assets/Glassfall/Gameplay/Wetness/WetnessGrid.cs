@@ -1,9 +1,13 @@
+using Unity.Profiling;
 using UnityEngine;
 
 namespace Glassfall.Gameplay.Wetness
 {
     public sealed class WetnessGrid
     {
+        private static readonly ProfilerMarker DecayMarker =
+            new ProfilerMarker("Glassfall.WetnessGrid.Decay");
+
         private readonly int _width;
         private readonly int _height;
         private readonly Vector2 _worldSize;
@@ -73,12 +77,19 @@ namespace Glassfall.Gameplay.Wetness
 
         public void Decay(float decayRate, float deltaTime)
         {
-            float amount = Mathf.Max(0f, decayRate) * Mathf.Max(0f, deltaTime);
-            if (amount <= 0f)
+            if (decayRate <= 0f || deltaTime <= 0f)
                 return;
 
-            for (int i = 0; i < _values.Length; i++)
-                _values[i] = Mathf.Max(0f, _values[i] - amount);
+            using (DecayMarker.Auto())
+            {
+                for (int i = 0; i < _values.Length; i++)
+                {
+                    _values[i] = WetTrailLifecycleRules.DecayValue(
+                        _values[i],
+                        decayRate,
+                        deltaTime);
+                }
+            }
         }
 
         public void Clear()

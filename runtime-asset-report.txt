@@ -1,0 +1,20 @@
+﻿GLASSFALL RUNTIME ASSET COPY REPORT
+Updated: 2026-09-28 after M23 wet-video progressive-blur patch
+
+=== INCLUDED BINARY ASSETS ===
+Assets\Glassfall\Art\Backgrounds\FoggedWindowWorldLoop.mp4 | 0.80 MB
+Assets\Glassfall\Art\Sprites\Droplets\NeutralDroplet.png | 0.00 MB
+Assets\Glassfall\Art\Sprites\Droplets\RecoverableMassFragment.png | 0.00 MB
+Assets\Glassfall\Art\Sprites\Enemies\ArcHunter.png | 0.01 MB
+Assets\Glassfall\Art\Sprites\Environment\DirtyGlassPatch.png | 0.02 MB
+Assets\Glassfall\Art\Sprites\Environment\GlassFloorTile.png | 0.01 MB
+Assets\Glassfall\Art\Sprites\Objectives\ResonanceNode.png | 0.01 MB
+Assets\Glassfall\Art\Sprites\Player\MergedPlayer.png | 0.00 MB
+Assets\Glassfall\Art\Sprites\Player\SplitMirror.png | 0.00 MB
+Assets\Glassfall\Art\Sprites\Player\SplitPrimary.png | 0.00 MB
+Assets\Glassfall\Audio\SFX\Prototype\collect_plip.wav | 0.01 MB
+Assets\Glassfall\Audio\SFX\Prototype\remerge_blob.wav | 0.02 MB
+Assets\Glassfall\Audio\SFX\Prototype\split_wet.wav | 0.01 MB
+
+=== EXCLUDED LARGE BINARY ASSETS ===
+(none)

@@ -48,6 +48,8 @@ namespace Glassfall.Gameplay.Droplet
         private DropletTrailDepositor _primaryDepositor;
         private float _remergeUnlockTime;
         private bool _splitActive;
+        private float _runtimeSplitCostRatio;
+        private bool _runtimeSplitCostInitialized;
 
         private GameObject _mirrorObject;
         private DropletController _mirrorController;
@@ -63,13 +65,22 @@ namespace Glassfall.Gameplay.Droplet
             _mirrorObject.activeInHierarchy &&
             _mirrorController != null;
 
-        public DropletController PrimaryController => _primaryController;
+        public DropletController PrimaryController
+        {
+            get
+            {
+                if (_primaryController == null)
+                    _primaryController = GetComponent<DropletController>();
+                return _primaryController;
+            }
+        }
         public DropletController MirrorController =>
             IsSplit ? _mirrorController : null;
         public Transform PrimaryTransform =>
-            _primaryController != null ? _primaryController.transform : null;
+            PrimaryController != null ? PrimaryController.transform : null;
         public Transform MirrorTransform =>
             IsSplit ? _mirrorController.transform : null;
+        public float SplitCostRatio => GetRuntimeSplitCostRatio();
 
         private void Awake()
         {
@@ -78,6 +89,7 @@ namespace Glassfall.Gameplay.Droplet
             _primaryBody = GetComponent<Rigidbody2D>();
             _primaryCollider = GetComponent<CircleCollider2D>();
             _primaryDepositor = GetComponent<DropletTrailDepositor>();
+            ResetRuntimeRewardTuning();
         }
 
         private void OnValidate()
@@ -87,6 +99,22 @@ namespace Glassfall.Gameplay.Droplet
             splitGap = Mathf.Max(0f, splitGap);
             remergePadding = Mathf.Max(0f, remergePadding);
             remergeLockSeconds = Mathf.Max(0f, remergeLockSeconds);
+        }
+
+        public void ResetRuntimeRewardTuning()
+        {
+            _runtimeSplitCostRatio =
+                Mathf.Clamp(splitCostRatio, 0f, 0.99f);
+            _runtimeSplitCostInitialized = true;
+        }
+
+        public void ApplyEfficientDivisionTuning(
+            float costRatio = 0.07f)
+        {
+            EnsureRuntimeSplitCostInitialized();
+            _runtimeSplitCostRatio = Mathf.Min(
+                _runtimeSplitCostRatio,
+                Mathf.Clamp(costRatio, 0f, 0.99f));
         }
 
         private void FixedUpdate()
@@ -173,7 +201,7 @@ namespace Glassfall.Gameplay.Droplet
             if (!HasRequiredComponents() ||
                 !TryCalculateChildMass(
                     _primaryController.CurrentMass,
-                    splitCostRatio,
+                    GetRuntimeSplitCostRatio(),
                     minimumChildMass,
                     out float splitCost,
                     out float childMass))
@@ -274,6 +302,18 @@ namespace Glassfall.Gameplay.Droplet
                     childMass,
                     splitCost));
             return true;
+        }
+
+        private float GetRuntimeSplitCostRatio()
+        {
+            EnsureRuntimeSplitCostInitialized();
+            return _runtimeSplitCostRatio;
+        }
+
+        private void EnsureRuntimeSplitCostInitialized()
+        {
+            if (!_runtimeSplitCostInitialized)
+                ResetRuntimeRewardTuning();
         }
 
         private bool HasRequiredComponents()

@@ -1,0 +1,49 @@
+GLASSFALL M23 - WET VIDEO + PROGRESSIVE BLUR PATCH
+
+Applied: 2026-09-28
+
+AUTHORITATIVE PRESENTATION
+- FoggedWindowWorldLoop.mp4 now already contains the pixel-art wet/rainy glass look.
+- Legacy far/mid/near blur sprites, fog overlay and streak overlay were removed from the scene and asset folder.
+- The video is rendered neutrally: opacity 1, brightness 1, saturation 1, white tint.
+- Unity adds only background blur. Gameplay/UI remain sharp.
+
+BLUR PROGRESSION
+Existing MicroRunController is the progression authority. No parallel world-progress system was added.
+
+Phase 1 / opening:
+- radius 8.0 px
+- mix 0.98
+
+Phase 2 / after first third of encounter progress:
+- radius 4.0 px
+- mix 0.78
+
+Phase 3 / final third:
+- radius 1.2 px
+- mix 0.30
+
+Transitions are smoothed with transition speed 2.6, so completed encounters do not cause an instantaneous visual pop.
+
+Progress mapping for the current 3-encounter run:
+- Before encounter 1 is cleared: phase 1
+- After encounter 1 is cleared: phase 2
+- After encounter 2 is cleared and through encounter 3/completion: phase 3
+
+FILES CHANGED
+- Assets/Glassfall/Presentation/FoggedWindowWorldBackground.cs
+- Assets/Glassfall/Presentation/VideoBackgroundBlur.shader
+- Assets/Glassfall/Editor/GlassfallGameplayV1Setup.cs
+- Assets/Glassfall/Scenes/Prototype.unity
+- Assets/Glassfall/Art/Backgrounds/FoggedWindowWorldLoop.mp4
+
+SETUP 23
+Running Tools > Glassfall > Gameplay V1 > 23 - Setup First World Background V1 is safe and idempotent for this presentation. It removes any leftover legacy overlay children and reconfigures the single video surface + progressive blur.
+
+VALIDATION PERFORMED OUTSIDE UNITY
+- New video verified as H.264 High, 1280x720, yuv420p, 30 fps, BT.709 primaries/transfer/matrix.
+- Scene no longer references deleted overlay object/file IDs.
+- Background scene component references the existing MicroRunController.
+- Shader blur kernel weights sum to 1.0.
+
+Unity Play Mode still needs final visual validation on the user's machine.

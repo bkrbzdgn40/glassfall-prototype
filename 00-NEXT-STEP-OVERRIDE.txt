@@ -1,0 +1,303 @@
+GLASSFALL — NEXT STEP OVERRIDE
+Purposeful Split Encounter V1 / Resonance Node V1
+
+This file is the authoritative next-step brief for this package.
+
+IMPORTANT:
+The older HANDOFF-README.txt says the next milestone is an external blind
+playtest. That milestone has now been completed. Multiple external players
+were able to move, collect droplets, split, adapt to inverse control, leave
+wet trails, notice DirtyGlass slowdown, and notice the advantage of crossing
+their own wet trail again.
+
+That result validates first-pass learnability of the current core.
+It does NOT validate combat, retention, build diversity, replayability,
+or Steam-level appeal.
+
+============================================================
+1. CURRENT PRODUCT PROBLEM
+============================================================
+
+The core verbs work, but they still lack a strong purpose.
+
+The player can:
+- move with momentum
+- gain/lose mass
+- split into full inverse Primary/Mirror droplets
+- re-merge
+- create wet trails
+- interact with surfaces
+
+The next task must answer:
+
+"Can inverse split geometry become a satisfying player decision rather than
+just a technically interesting control mechanic?"
+
+Do NOT keep polishing the existing core without a gameplay reason.
+
+============================================================
+2. NEXT MILESTONE
+============================================================
+
+PURPOSEFUL SPLIT ENCOUNTER V1
+Codename: RESONANCE NODE V1
+
+The milestone is intentionally NOT combat yet.
+
+Create one small encounter where the space/segment between the split droplets
+is useful.
+
+Minimum concept:
+
+- Place one Resonance Node in the Prototype scene.
+- While merged, the node cannot be completed.
+- While split, define a gameplay link segment from Primary to Mirror.
+- If that segment intersects/crosses the Resonance Node interaction area,
+  the node charges.
+- Sustained correct alignment completes the node.
+- Completion grants a small MASS reward and disables/completes the node.
+- The player should understand that split geometry solved the problem.
+
+The link visual is presentation only.
+The gameplay truth must be CPU-side geometry.
+
+============================================================
+3. HYPOTHESIS
+============================================================
+
+If players are given a simple objective that can only be solved by placing
+the Resonance Node between Primary and Mirror, they will intentionally:
+
+1. position while merged,
+2. split at a useful place,
+3. manipulate inverse geometry,
+4. maintain the link across the target,
+5. accept the split mass cost because the action has a visible payoff,
+6. re-merge and continue.
+
+If this is not enjoyable or readable, do NOT hide the failure under more
+enemies, VFX, cards or progression systems.
+
+============================================================
+4. MINIMUM IMPLEMENTATION
+============================================================
+
+Prefer a small, explicit architecture.
+
+Suggested responsibility split:
+
+Gameplay:
+- ResonanceNode
+  - owns charge/completion state
+  - owns serialized charge tuning
+  - owns combined mass reward
+  - exposes state/events for presentation
+- SplitLinkInteraction (or equivalently small gameplay component)
+  - reads DropletSplitSystem.PrimaryTransform / MirrorTransform
+  - computes the CPU line segment
+  - checks whether the segment overlaps the Resonance Node interaction area
+  - never uses the rendered line as gameplay authority
+
+Presentation:
+- SplitLinkVisual
+  - draws a simple temporary link only while split
+  - follows Primary/Mirror transforms
+  - must not decide hits/charge
+- ResonanceNodeVisual
+  - simple prototype ring/body/progress feedback
+  - readable state: idle / charging / complete
+
+Do not build a general ability framework.
+Do not build a general objective framework unless absolutely required.
+Do not build a combat framework.
+
+============================================================
+5. GEOMETRY RULE
+============================================================
+
+Use CPU geometry.
+
+A simple valid V1 rule is:
+
+- link = segment PrimaryPosition -> MirrorPosition
+- node = center + serialized interactionRadius
+- find closest point on link segment to node center
+- active when distance <= interactionRadius
+
+Handle zero-length segments safely.
+
+Prefer putting the math in a small testable pure/static helper.
+
+Do not use:
+- LineRenderer collision
+- shader pixels
+- physics contacts from the visual line
+
+as gameplay truth.
+
+============================================================
+6. CHARGE / COMPLETION TUNING
+============================================================
+
+Keep tuning serialized and easy to change.
+
+Starting target:
+- roughly 0.6–1.0 seconds of deliberate valid alignment
+- charge should visibly respond immediately
+- leaving the valid geometry may reset or decay charge, but choose the
+  simplest behavior that makes deliberate alignment necessary
+
+Do not spend time tuning perfect numbers before the first runtime test.
+
+============================================================
+7. MASS REWARD
+============================================================
+
+Completion must make the split cost feel like a decision with a payoff.
+
+Keep V1 simple:
+- use a small serialized combinedMassReward
+- if completion happens while split, distribute the reward evenly between
+  Primary and Mirror using the existing DropletController mass API
+- do not create a new inventory/economy subsystem
+
+The exact reward number is tuning, not architecture.
+
+Watch for unintended immediate re-merge caused by radius growth.
+If it happens, first determine whether it feels acceptable before adding
+special-case machinery.
+
+============================================================
+8. EXISTING SYSTEMS THAT MUST REMAIN INTACT
+============================================================
+
+Do not regress:
+- current movement tuning
+- Unity native Physics2D collision
+- current split cost calculation
+- minimumChildMass logic
+- safe split spawn behavior
+- mirrored initial split momentum
+- automatic re-merge
+- momentum-weighted re-merge
+- child-local physics/surface/wetness/trails
+- CPU WetnessGrid authority
+- DirtyGlass behavior
+- trail anchor reset protections
+- collect/split/remerge visual feedback
+- minimum audio feedback
+- camera feedback
+
+Do not bring back custom CollisionMotor2D.
+
+============================================================
+9. EXPLICITLY OUT OF SCOPE
+============================================================
+
+DO NOT add in this milestone:
+- enemy AI
+- health/damage framework
+- projectiles
+- electric damage
+- Conductive Trail interaction
+- cards/upgrades
+- procedural generation
+- meta progression
+- multiple node types
+- objective manager framework
+- final art
+- final audio
+- large architecture refactors
+
+One encounter. One hypothesis.
+
+============================================================
+10. AUTOMATED TEST EXPECTATIONS
+============================================================
+
+At minimum add focused Editor tests for pure logic where practical.
+
+High-value tests:
+- closest-point / segment-circle intersection works for crossing
+- misses when outside interaction radius
+- handles endpoint intersection
+- handles zero-length segment safely
+- node completion cannot fire repeatedly
+- mass reward is applied once
+- merged state cannot charge the node
+
+Do not create a huge test harness for presentation.
+
+============================================================
+11. MANUAL RUNTIME SUCCESS CRITERIA
+============================================================
+
+PASS only if, during a short test:
+
+- player can immediately see that the node is a target
+- merged form alone cannot complete it
+- player can intentionally split and place the link through the node
+- charge feedback clearly tells the player when alignment is valid
+- player can correct alignment using inverse control
+- completion is obvious
+- reward is visible/understandable enough to justify the split cost
+- existing movement/split/remerge/trail behavior still feels unchanged
+
+STRONG PASS:
+After one or two attempts, the player starts thinking spatially:
+"if I split from here / rotate the pair like this, I can pass the link
+through the target."
+
+FAIL / REWORK if:
+- completion mostly happens by accident
+- player watches the two droplets instead of reasoning about the space
+  between them
+- the visual link is unreadable
+- inverse controls become frustrating once precision is required
+- the permanent mass cost makes the player avoid using split
+- the objective requires explanation every time
+
+============================================================
+12. WORKFLOW
+============================================================
+
+Before editing:
+1. git status
+2. git branch --show-current
+3. git rev-parse --short HEAD
+
+Expected package checkpoint:
+- branch: prototype/core-gameplay-tuning-v1
+- HEAD: 3862dc8
+- user changes to preserve:
+  M GlasfallPrototype.slnx
+  ?? GLASSFALL-CAMERA-FEEDBACK-V1-README.txt
+
+Never reset/clean/restore/overwrite the user's work.
+
+Then:
+1. inspect actual code and Prototype.unity
+2. state the smallest intended diff
+3. implement
+4. run relevant Editor tests
+5. report exact changed files
+6. give the user exact Unity Editor setup steps if any manual scene wiring
+   is still required
+7. perform/manual-request the runtime success test above
+8. do not advance to combat until this hypothesis has a result
+
+============================================================
+13. WHAT COMES AFTER — ONLY IF THIS PASSES
+============================================================
+
+The likely next milestone is Signature Combat V1:
+
+replace/extend the static node hypothesis with one simple enemy that can be
+damaged/staggered by the Primary–Mirror link.
+
+Only after that works should wet-trail conduction or micro build choices be
+tested.
+
+The goal is not "a prototype with more systems."
+The goal is a replayable action roguelike whose combat could only belong to
+Glassfall.

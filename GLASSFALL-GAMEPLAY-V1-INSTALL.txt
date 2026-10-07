@@ -1,0 +1,84 @@
+GLASSFALL GAMEPLAY V1 — ACTUAL IMPLEMENTATION PACKAGE
+======================================================
+
+This package contains real C# implementation files for:
+
+1. Resonance Node V1
+2. Signature Link Combat V1 / Arc Hunter V1
+3. Automatic Unity Editor scene setup commands
+4. Editor regression tests for split-link geometry
+
+INSTALL
+-------
+Extract this ZIP directly into the authoritative Unity project root:
+
+C:\Users\Bekir\Desktop\GlassfallPrototype\GlasfallPrototype
+
+The ZIP contains an Assets/ folder. Merge it with the project's existing
+Assets/ folder. It does NOT replace existing gameplay scripts.
+
+After extraction, open Unity and wait for compilation to finish.
+There must be no red Console errors.
+
+RESONANCE NODE SETUP
+--------------------
+Open:
+Assets/Glassfall/Scenes/Prototype.unity
+
+Then use the Unity top menu:
+Tools > Glassfall > Gameplay V1 > 1 - Setup Resonance Node V1
+
+The command automatically creates and wires:
+Arena
+  GameplayV1
+    SplitLinkSystem
+    ResonanceNode
+
+Save with Ctrl+S.
+
+Test:
+- Play
+- SPACE to split
+- a visible cyan link must appear between Primary and Mirror
+- pass the link through the ResonanceNode ring
+- hold alignment for about 0.8 seconds
+- the node completes and grants combined mass reward
+- merged form cannot charge the node
+
+ARC HUNTER SETUP
+----------------
+Only after the Resonance test is acceptable, exit Play Mode and use:
+
+Tools > Glassfall > Gameplay V1 > 2 - Setup Arc Hunter V1
+
+This automatically creates/wires ArcHunter and SplitLinkCombat.
+Save with Ctrl+S.
+
+Test:
+- merged form cannot damage the hunter
+- SPACE to split
+- touching an endpoint alone should not deal link damage
+- sweep the CENTRAL part of the link across ArcHunter
+- clean contact should defeat it in roughly 1-2 seconds
+- defeat grants mass once
+
+IMPORTANT
+---------
+The runtime gameplay truth is CPU geometry. LineRenderer is presentation only.
+No player health, projectile system, cards, waves, procedural generation or
+large combat framework is added in this package.
+
+NEW FILES
+---------
+Assets/Glassfall/Gameplay/Link/SplitLinkGeometry.cs
+Assets/Glassfall/Gameplay/Link/SplitLinkSystem.cs
+Assets/Glassfall/Gameplay/Encounter/ResonanceNode.cs
+Assets/Glassfall/Gameplay/Combat/ArcHunter.cs
+Assets/Glassfall/Gameplay/Combat/SplitLinkCombat.cs
+Assets/Glassfall/Presentation/SplitLinkVisual.cs
+Assets/Glassfall/Presentation/ResonanceNodeVisual.cs
+Assets/Glassfall/Presentation/ArcHunterVisual.cs
+Assets/Glassfall/Editor/GlassfallGameplayV1Setup.cs
+Assets/Glassfall/Tests/Editor/SplitLinkGeometryTests.cs
+
+No existing source file is overwritten by this patch.

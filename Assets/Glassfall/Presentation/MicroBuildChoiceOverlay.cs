@@ -137,7 +137,7 @@ namespace Glassfall.Presentation
                     cardsTop + desiredCardHeight + 10f,
                     totalWidth,
                     30f),
-                "One build per session. Restart Play Mode to test another.",
+                "One build per run. This choice stays locked in.",
                 _hintStyle);
         }
 

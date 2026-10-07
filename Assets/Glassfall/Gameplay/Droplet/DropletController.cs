@@ -19,8 +19,10 @@ namespace Glassfall.Gameplay.Droplet
 
         public float MaxSpeed => _movement != null
             ? _movement.GetEffectiveMaxSpeed(
-                SurfaceSpeedMultiplier * WetnessSpeedMultiplier)
+                SurfaceSpeedMultiplier * WetnessSpeedMultiplier *
+                FormSpeedMultiplier)
             : maxSpeed * CalculateSpeedModifier(mass) *
+              FormSpeedMultiplier *
               SurfaceSpeedMultiplier * WetnessSpeedMultiplier;
 
         public float BaseMaxSpeed => maxSpeed;
@@ -31,6 +33,7 @@ namespace Glassfall.Gameplay.Droplet
         public float CurrentMass => mass;
         public float MassRadius => CalculateMassRadius(mass);
         public float CurrentRadius => MassRadius;
+        public float MergedSpeedMultiplier => mergedSpeedMultiplier;
         public float MassScale => MassRadius / Mathf.Max(baseRadius, 0.0001f);
         public float CurrentWetness => _wetnessSensor != null
             ? _wetnessSensor.CurrentWetness
@@ -73,6 +76,10 @@ namespace Glassfall.Gameplay.Droplet
         [SerializeField] private float acceleration = 10f;
         [SerializeField] private float maxSpeed = 5f;
         [SerializeField] private float activeDrag = 0.75f;
+
+        [Header("World Travel Tuning")]
+        [Range(0.75f, 1f)]
+        [SerializeField] private float mergedSpeedMultiplier = 1f;
 
         [FormerlySerializedAs("drag")]
         [SerializeField] private float coastDrag = 3.5f;
@@ -131,6 +138,9 @@ namespace Glassfall.Gameplay.Droplet
 
         private void FixedUpdate()
         {
+            if (!EnsureRuntimeDependencies())
+                return;
+
             PlayerCommand command = _input.ConsumeCommand();
 
             if (_acceptOneShotCommands &&
@@ -159,12 +169,48 @@ namespace Glassfall.Gameplay.Droplet
                 _body.linearVelocity,
                 command.MoveDirection * _movementInputPolarity,
                 dt,
-                SurfaceSpeedMultiplier * WetnessSpeedMultiplier,
+                SurfaceSpeedMultiplier * WetnessSpeedMultiplier *
+                FormSpeedMultiplier,
                 SurfaceDragMultiplier * WetnessDragMultiplier,
                 SurfaceAccelerationMultiplier,
                 SurfaceResponseMultiplier);
 
             _body.linearVelocity = nextVelocity;
+        }
+
+        private bool EnsureRuntimeDependencies()
+        {
+            if (_body == null)
+                _body = GetComponent<Rigidbody2D>();
+            if (_circle == null)
+                _circle = GetComponent<CircleCollider2D>();
+            if (_input == null)
+                _input = GetComponent<UnityInputAdapter>();
+            if (_wetnessSensor == null)
+                _wetnessSensor = GetComponent<DropletWetnessSensor>();
+            if (_surfaceSensor == null)
+                _surfaceSensor = GetComponent<DropletSurfaceSensor>();
+            if (_splitSystem == null)
+                _splitSystem = GetComponent<DropletSplitSystem>();
+
+            if (_movement == null && _body != null && _circle != null)
+            {
+                if (_baseColliderRadius <= 0f)
+                    CacheColliderRadius();
+
+                _movement = new DropletMovement(
+                    acceleration,
+                    maxSpeed,
+                    activeDrag,
+                    coastDrag,
+                    CalculateAccelerationModifier(mass),
+                    CalculateSpeedModifier(mass),
+                    CalculateResponseModifier(mass));
+            }
+
+            return _body != null &&
+                   _input != null &&
+                   _movement != null;
         }
 
         private void Update()
@@ -193,6 +239,11 @@ namespace Glassfall.Gameplay.Droplet
             _massHotkeysEnabled = massHotkeysEnabled;
             _isSplitForm = isSplitForm;
             _input?.ClearQueuedCommands();
+        }
+
+        public void ConfigureMergedMovement(float speedMultiplier)
+        {
+            mergedSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.75f, 1f);
         }
 
         public void ResetToSpawn()
@@ -261,6 +312,10 @@ namespace Glassfall.Gameplay.Droplet
                 Mathf.Max(value, 0.01f) / Mathf.Max(referenceMass, 0.01f),
                 responseExponent);
         }
+
+        private float FormSpeedMultiplier => _isSplitForm
+            ? 1f
+            : Mathf.Clamp(mergedSpeedMultiplier, 0.75f, 1f);
 
         private void HandleMassHotkeys()
         {

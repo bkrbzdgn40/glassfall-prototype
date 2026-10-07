@@ -1,3 +1,4 @@
+using Glassfall.Gameplay.Combat;
 using Glassfall.Gameplay.Droplet;
 using UnityEngine;
 
@@ -34,9 +35,21 @@ namespace Glassfall.Presentation
         [Min(0.01f)]
         [SerializeField] private float remergePulseDuration = 0.25f;
 
+        [Header("Mass Shear")]
+        [Range(0.5f, 1f)]
+        [SerializeField] private float shearCompressionScale = 0.82f;
+
+        [Range(1f, 1.5f)]
+        [SerializeField] private float shearReboundScale = 1.06f;
+
+        [Min(0.01f)]
+        [SerializeField] private float shearPulseDuration = 0.18f;
+
         private DropletVisual _visual;
+        private DropletController _controller;
         private DropletSplitSystem _splitSystem;
         private DropletMergeSystem _mergeSystem;
+        private MassShearSystem _massShearSystem;
         private DropletPulseKind _pulseKind;
         private float _pulseDuration;
         private float _pulseElapsed;
@@ -59,6 +72,9 @@ namespace Glassfall.Presentation
 
             if (_mergeSystem != null)
                 _mergeSystem.DropletMerged += HandleCollect;
+
+            if (_massShearSystem != null)
+                _massShearSystem.MassSheared += HandleMassSheared;
         }
 
         private void OnDisable()
@@ -71,6 +87,9 @@ namespace Glassfall.Presentation
 
             if (_mergeSystem != null)
                 _mergeSystem.DropletMerged -= HandleCollect;
+
+            if (_massShearSystem != null)
+                _massShearSystem.MassSheared -= HandleMassSheared;
 
             StopPulse();
         }
@@ -92,7 +111,9 @@ namespace Glassfall.Presentation
                     splitCompressionScale,
                     splitExpansionScale,
                     remergeCompressionScale,
-                    remergeOvershootScale));
+                    remergeOvershootScale,
+                    shearCompressionScale,
+                    shearReboundScale));
 
             if (normalizedTime >= 1f)
                 StopPulse();
@@ -125,6 +146,32 @@ namespace Glassfall.Presentation
             StartPulse(
                 DropletPulseKind.ReMerge,
                 remergePulseDuration);
+        }
+
+        private void HandleMassSheared(MassShearResult result)
+        {
+            if (result.Target != _controller)
+                return;
+
+            StartPulse(
+                DropletPulseKind.MassShear,
+                shearPulseDuration);
+        }
+
+        public void ConfigureCombatReadability(
+            float compressionScale = 0.82f,
+            float reboundScale = 1.06f,
+            float pulseDuration = 0.18f)
+        {
+            shearCompressionScale = Mathf.Clamp(
+                compressionScale,
+                0.5f,
+                1f);
+            shearReboundScale = Mathf.Clamp(
+                reboundScale,
+                1f,
+                1.5f);
+            shearPulseDuration = Mathf.Max(0.01f, pulseDuration);
         }
 
         private void PlaySplitPulse()
@@ -165,10 +212,14 @@ namespace Glassfall.Presentation
         {
             if (_visual == null)
                 _visual = GetComponent<DropletVisual>();
+            if (_controller == null)
+                _controller = GetComponent<DropletController>();
             if (_splitSystem == null)
                 _splitSystem = GetComponent<DropletSplitSystem>();
             if (_mergeSystem == null)
                 _mergeSystem = GetComponent<DropletMergeSystem>();
+            if (_massShearSystem == null)
+                _massShearSystem = FindAnyObjectByType<MassShearSystem>();
         }
 
         private void OnValidate()
@@ -187,6 +238,15 @@ namespace Glassfall.Presentation
                 1f);
             remergeOvershootScale = Mathf.Max(1f, remergeOvershootScale);
             remergePulseDuration = Mathf.Max(0.01f, remergePulseDuration);
+            shearCompressionScale = Mathf.Clamp(
+                shearCompressionScale,
+                0.5f,
+                1f);
+            shearReboundScale = Mathf.Clamp(
+                shearReboundScale,
+                1f,
+                1.5f);
+            shearPulseDuration = Mathf.Max(0.01f, shearPulseDuration);
         }
     }
 
@@ -194,7 +254,8 @@ namespace Glassfall.Presentation
     {
         Collect = 0,
         Split = 1,
-        ReMerge = 2
+        ReMerge = 2,
+        MassShear = 3
     }
 
     internal static class PresentationPulseMath
@@ -206,7 +267,9 @@ namespace Glassfall.Presentation
             float splitCompression,
             float splitExpansion,
             float remergeCompression,
-            float remergeOvershoot)
+            float remergeOvershoot,
+            float shearCompression,
+            float shearRebound)
         {
             float t = Mathf.Clamp01(normalizedTime);
 
@@ -216,6 +279,30 @@ namespace Glassfall.Presentation
                     1f,
                     Mathf.Max(1f, collectPeak),
                     Mathf.Sin(t * Mathf.PI));
+            }
+
+            if (pulseKind == (int)DropletPulseKind.MassShear)
+            {
+                if (t < 0.35f)
+                {
+                    return Mathf.Lerp(
+                        1f,
+                        Mathf.Clamp01(shearCompression),
+                        SmoothStep01(t / 0.35f));
+                }
+
+                if (t < 0.70f)
+                {
+                    return Mathf.Lerp(
+                        Mathf.Clamp01(shearCompression),
+                        Mathf.Max(1f, shearRebound),
+                        SmoothStep01((t - 0.35f) / 0.35f));
+                }
+
+                return Mathf.Lerp(
+                    Mathf.Max(1f, shearRebound),
+                    1f,
+                    SmoothStep01((t - 0.70f) / 0.30f));
             }
 
             float compression = pulseKind == (int)DropletPulseKind.ReMerge

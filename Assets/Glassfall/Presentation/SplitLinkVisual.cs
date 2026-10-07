@@ -41,6 +41,19 @@ namespace Glassfall.Presentation
         [Min(0.01f)]
         [SerializeField] private float broadArcMinimumHaloWidth = 0.22f;
 
+        [Header("Surface Tension")]
+        [SerializeField] private Color overstretchedColor =
+            new Color(1f, 0.46f, 0.30f, 0.98f);
+
+        [Range(0.1f, 1f)]
+        [SerializeField] private float overstretchedMinimumWidthMultiplier = 0.45f;
+
+        [Min(0f)]
+        [SerializeField] private float overstretchedWobbleAmplitude = 0.08f;
+
+        [Min(0f)]
+        [SerializeField] private float overstretchedWobbleSpeed = 18f;
+
         private LineRenderer _line;
         private Material _runtimeMaterial;
         private Material _runtimeHaloMaterial;
@@ -61,6 +74,19 @@ namespace Glassfall.Presentation
 
             if (broadArcHalo != null)
                 ConfigureHaloRenderer();
+        }
+
+        public void ConfigureSurfaceTension(
+            float minimumWidthMultiplier = 0.45f,
+            float wobbleAmplitude = 0.08f,
+            float wobbleSpeed = 18f)
+        {
+            overstretchedMinimumWidthMultiplier = Mathf.Clamp(
+                minimumWidthMultiplier,
+                0.1f,
+                1f);
+            overstretchedWobbleAmplitude = Mathf.Max(0f, wobbleAmplitude);
+            overstretchedWobbleSpeed = Mathf.Max(0f, wobbleSpeed);
         }
 
         private void Awake()
@@ -109,8 +135,7 @@ namespace Glassfall.Presentation
                     : MicroBuildChoice.None;
 
             _line.enabled = true;
-            _line.SetPosition(0, start);
-            _line.SetPosition(1, end);
+            UpdateMainLinkGeometry(start, end);
 
             ApplyMainLinkReadability(selectedBuild);
             UpdateBroadArcHalo(selectedBuild);
@@ -163,10 +188,55 @@ namespace Glassfall.Presentation
                 }
             }
 
+            float tension = combat != null
+                ? combat.SurfaceTensionOverstretch01
+                : 0f;
+            if (tension > 0f)
+            {
+                float pulse =
+                    0.5f + 0.5f * Mathf.Sin(Time.time * 20f);
+                color = Color.Lerp(
+                    color,
+                    overstretchedColor,
+                    Mathf.Clamp01(tension * (0.75f + pulse * 0.15f)));
+                currentWidth *= Mathf.Lerp(
+                    1f,
+                    overstretchedMinimumWidthMultiplier,
+                    tension);
+            }
+
             _line.startWidth = currentWidth;
             _line.endWidth = currentWidth;
             _line.startColor = color;
             _line.endColor = color;
+        }
+
+        private void UpdateMainLinkGeometry(Vector2 start, Vector2 end)
+        {
+            float tension = combat != null
+                ? combat.SurfaceTensionOverstretch01
+                : 0f;
+
+            if (tension <= 0.001f || overstretchedWobbleAmplitude <= 0f)
+            {
+                _line.positionCount = 2;
+                _line.SetPosition(0, start);
+                _line.SetPosition(1, end);
+                return;
+            }
+
+            Vector2 delta = end - start;
+            Vector2 perpendicular = delta.sqrMagnitude > 0.0001f
+                ? new Vector2(-delta.y, delta.x).normalized
+                : Vector2.up;
+            float wobble = Mathf.Sin(Time.time * overstretchedWobbleSpeed) *
+                overstretchedWobbleAmplitude * tension;
+            Vector2 midpoint = (start + end) * 0.5f + perpendicular * wobble;
+
+            _line.positionCount = 3;
+            _line.SetPosition(0, start);
+            _line.SetPosition(1, midpoint);
+            _line.SetPosition(2, end);
         }
 
         private void UpdateBroadArcHalo(MicroBuildChoice selectedBuild)
@@ -187,11 +257,16 @@ namespace Glassfall.Presentation
                 broadArcMinimumHaloWidth,
                 width + combat.HitPadding);
 
+            float tension = Mathf.Clamp01(combat.SurfaceTensionOverstretch01);
+            Color haloColor = broadArcHaloColor;
+            haloColor.a *= Mathf.Lerp(1f, 0.35f, tension);
+
             broadArcHalo.enabled = true;
+            broadArcHalo.positionCount = 2;
             broadArcHalo.startWidth = haloWidth;
             broadArcHalo.endWidth = haloWidth;
-            broadArcHalo.startColor = broadArcHaloColor;
-            broadArcHalo.endColor = broadArcHaloColor;
+            broadArcHalo.startColor = haloColor;
+            broadArcHalo.endColor = haloColor;
             broadArcHalo.SetPosition(0, start);
             broadArcHalo.SetPosition(1, end);
         }
@@ -276,6 +351,14 @@ namespace Glassfall.Presentation
             width = Mathf.Max(0.01f, width);
             broadArcMinimumHaloWidth =
                 Mathf.Max(0.01f, broadArcMinimumHaloWidth);
+            overstretchedMinimumWidthMultiplier = Mathf.Clamp(
+                overstretchedMinimumWidthMultiplier,
+                0.1f,
+                1f);
+            overstretchedWobbleAmplitude =
+                Mathf.Max(0f, overstretchedWobbleAmplitude);
+            overstretchedWobbleSpeed =
+                Mathf.Max(0f, overstretchedWobbleSpeed);
 
             if (_line == null)
                 _line = GetComponent<LineRenderer>();
