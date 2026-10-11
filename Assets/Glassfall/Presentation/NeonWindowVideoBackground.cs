@@ -21,6 +21,7 @@ namespace Glassfall.Presentation
         [SerializeField] private MicroRunController runController;
         [SerializeField] private MeshRenderer videoRenderer;
         [SerializeField] private MeshFilter videoMeshFilter;
+        [SerializeField] private NeonWindowGlassOverlay glassOverlay;
         [SerializeField] private Shader videoShader;
 
         [Header("Presentation")]
@@ -54,6 +55,8 @@ namespace Glassfall.Presentation
         public bool IsPlaybackRequested => _playbackRequested;
         public bool IsVideoSurfaceReady => _surfaceReady;
         public bool IsVideoFailureFallbackActive => _failureFallbackActive;
+        public bool IsGlassOverlayVisible =>
+            glassOverlay != null && glassOverlay.IsVisible;
         public bool HasProceduralFallback =>
             GetComponent<NeonWindowWorldPresentation>() != null;
 
@@ -114,6 +117,7 @@ namespace Glassfall.Presentation
             boundsCoverage = Mathf.Clamp(coverage, 0.90f, 1f);
 
             CacheDependencies();
+            ConfigureGlassOverlay();
             ApplyMaterialProperties();
             FitSurfacePreservingAspect();
 
@@ -147,6 +151,12 @@ namespace Glassfall.Presentation
                 runController != null ? runController.CurrentWorldId : null,
                 isActiveAndEnabled,
                 backgroundClip != null);
+            SetGlassOverlayVisible(
+                NeonWindowGlassOverlay.ShouldShowForWorld(
+                    runController != null
+                        ? runController.CurrentWorldId
+                        : null,
+                    isActiveAndEnabled));
             if (shouldPlay && !_playbackRequested)
                 BeginPreparedPlayback();
             else if (!shouldPlay && _playbackRequested)
@@ -158,6 +168,7 @@ namespace Glassfall.Presentation
 
         private void OnDisable()
         {
+            SetGlassOverlayVisible(false);
             StopPlayback();
             ReleaseRuntimeResources();
         }
@@ -181,6 +192,12 @@ namespace Glassfall.Presentation
                 targetCamera = Camera.main;
             if (runController == null)
                 runController = FindAnyObjectByType<MicroRunController>();
+
+            if (glassOverlay == null)
+                glassOverlay = GetComponent<NeonWindowGlassOverlay>();
+            if (glassOverlay == null)
+                glassOverlay = gameObject.AddComponent<NeonWindowGlassOverlay>();
+            ConfigureGlassOverlay();
 
             if (videoRenderer == null || videoMeshFilter == null)
             {
@@ -293,6 +310,23 @@ namespace Glassfall.Presentation
             else if (_videoPlayer.isPrepared)
                 _videoPlayer.Stop();
             _videoPlayer.enabled = false;
+        }
+
+        private void ConfigureGlassOverlay()
+        {
+            if (glassOverlay == null)
+                return;
+
+            glassOverlay.Configure(
+                worldBounds,
+                sortingOrder + 1,
+                worldZ - 0.01f);
+        }
+
+        private void SetGlassOverlayVisible(bool visible)
+        {
+            if (glassOverlay != null)
+                glassOverlay.SetVisible(visible);
         }
 
         private void SubscribeEvents()

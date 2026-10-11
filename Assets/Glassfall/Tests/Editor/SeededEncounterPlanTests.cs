@@ -36,6 +36,8 @@ namespace Glassfall.Tests
         public void OneHundredSeedsProduceValidSixSlotPlansAndVariety()
         {
             HashSet<string> signatures = new HashSet<string>();
+            HashSet<string> movementSequences = new HashSet<string>();
+            HashSet<string> positionSequences = new HashSet<string>();
             for (int seed = 1; seed <= 100; seed++)
             {
                 object plan = BuildPlan(seed);
@@ -43,6 +45,8 @@ namespace Glassfall.Tests
                 Assert.That(GetProperty(plan, "Count"), Is.EqualTo(6));
 
                 Array entries = (Array)Invoke(plan, "CopyEntries");
+                movementSequences.Add(BuildSequence(entries, "MovementMode"));
+                positionSequences.Add(BuildPositionSequence(entries));
                 Assert.That(GetEntryString(entries, 0, "WorldId"),
                     Is.EqualTo("FOGGED_WINDOW"));
                 Assert.That(GetEntryString(entries, 3, "WorldId"),
@@ -63,12 +67,42 @@ namespace Glassfall.Tests
                     Is.EqualTo(2));
                 Assert.That(GetEntryString(entries, 0, "MovementMode"),
                     Is.EqualTo("Chase"));
-                Assert.That(GetEntryString(entries, 2, "MovementMode"),
-                    Is.EqualTo("WetRoutePressure"));
-                Assert.That(GetEntryString(entries, 3, "MovementMode"),
-                    Is.Not.EqualTo("Chase"));
-                Assert.That(GetEntryString(entries, 5, "MovementMode"),
-                    Is.Not.EqualTo("Strafe"));
+                Assert.That(
+                    new[]
+                    {
+                        "Strafe",
+                        "WetRoutePressure"
+                    },
+                    Does.Contain(GetEntryString(entries, 1, "MovementMode")));
+                Assert.That(
+                    new[]
+                    {
+                        "Chase",
+                        "WetRoutePressure"
+                    },
+                    Does.Contain(GetEntryString(entries, 2, "MovementMode")));
+                Assert.That(
+                    new[]
+                    {
+                        "Chase",
+                        "Strafe"
+                    },
+                    Does.Contain(GetEntryString(entries, 3, "MovementMode")));
+                Assert.That(
+                    new[]
+                    {
+                        "Chase",
+                        "Strafe",
+                        "WetRoutePressure"
+                    },
+                    Does.Contain(GetEntryString(entries, 4, "MovementMode")));
+                Assert.That(
+                    new[]
+                    {
+                        "Chase",
+                        "WetRoutePressure"
+                    },
+                    Does.Contain(GetEntryString(entries, 5, "MovementMode")));
                 Assert.That(GetEntryString(entries, 0, "MovementMode"),
                     Is.Not.EqualTo(GetEntryString(
                         entries,
@@ -92,6 +126,80 @@ namespace Glassfall.Tests
             }
 
             Assert.That(signatures.Count, Is.GreaterThan(1));
+            Assert.That(movementSequences.Count, Is.GreaterThan(4));
+            Assert.That(positionSequences.Count, Is.GreaterThan(20));
+        }
+
+        [Test]
+        public void HundredSeedVarietySeparatesMovementAndSpatialDiversity()
+        {
+            HashSet<string> movementSequences = new HashSet<string>();
+            HashSet<string> positionSequences = new HashSet<string>();
+
+            for (int seed = 1; seed <= 100; seed++)
+            {
+                Array entries = (Array)Invoke(
+                    BuildPlan(seed),
+                    "CopyEntries");
+                movementSequences.Add(BuildSequence(entries, "MovementMode"));
+                positionSequences.Add(BuildPositionSequence(entries));
+            }
+
+            Assert.That(movementSequences.Count, Is.GreaterThan(4));
+            Assert.That(positionSequences.Count, Is.GreaterThan(20));
+        }
+
+        [Test]
+        public void DefaultCandidatePoolsStayInsidePrototypeBounds()
+        {
+            Type builderType = Type.GetType(BuilderTypeName, true);
+            MethodInfo createPool = builderType.GetMethod(
+                "CreateDefaultCandidatePool",
+                BindingFlags.Public | BindingFlags.Static);
+            Assert.That(createPool, Is.Not.Null);
+
+            Vector2[] authoredPositions =
+            {
+                new Vector2(-11.5f, -5.5f),
+                new Vector2(0f, 7f),
+                new Vector2(13f, 1.8f),
+                new Vector2(-12f, 6.2f),
+                new Vector2(6.8f, -6.4f),
+                new Vector2(14.2f, 5.5f)
+            };
+            List<Vector2> allCandidates = new List<Vector2>();
+
+            for (int slot = 0; slot < authoredPositions.Length; slot++)
+            {
+                object pool = createPool.Invoke(
+                    null,
+                    new object[] { slot, authoredPositions[slot] });
+                Vector2[] positions = (Vector2[])Invoke(
+                    pool,
+                    "CopyPositions");
+                Assert.That(positions.Length, Is.EqualTo(4));
+                for (int i = 0; i < positions.Length; i++)
+                {
+                    Assert.That(positions[i].x, Is.InRange(-20.82f, 20.82f));
+                    Assert.That(positions[i].y, Is.InRange(-11.82f, 11.82f));
+                    allCandidates.Add(positions[i]);
+                }
+            }
+
+            float minimumDistance = float.PositiveInfinity;
+            for (int i = 0; i < allCandidates.Count; i++)
+            {
+                for (int j = i + 1; j < allCandidates.Count; j++)
+                {
+                    minimumDistance = Mathf.Min(
+                        minimumDistance,
+                        Vector2.Distance(
+                            allCandidates[i],
+                            allCandidates[j]));
+                }
+            }
+
+            Assert.That(minimumDistance, Is.GreaterThan(0.75f));
         }
 
         [Test]
@@ -284,14 +392,7 @@ namespace Glassfall.Tests
             for (int i = 0; i < 6; i++)
             {
                 Vector2 basePosition = candidatePositions[i];
-                Vector2 lateral = i % 2 == 0
-                    ? new Vector2(1.5f, 0f)
-                    : new Vector2(-1.5f, 0f);
-                Vector2 vertical = i < 3
-                    ? new Vector2(0f, 1.25f)
-                    : new Vector2(0f, -1.25f);
-                // Keep this fast plan test aligned with the controller's
-                // authored-anchor fallback candidate construction.
+                Vector2[] offsets = GetDefaultCandidateOffsets(i);
                 object pool = Activator.CreateInstance(
                     poolType,
                     new object[]
@@ -301,8 +402,9 @@ namespace Glassfall.Tests
                             : new[]
                             {
                                 basePosition,
-                                basePosition + lateral,
-                                basePosition + vertical
+                                basePosition + offsets[1],
+                                basePosition + offsets[2],
+                                basePosition + offsets[3]
                             }
                     });
                 pools.SetValue(pool, i);
@@ -325,6 +427,84 @@ namespace Glassfall.Tests
                     0.18f,
                     0.75f
                 });
+        }
+
+        private static Vector2[] GetDefaultCandidateOffsets(int slot)
+        {
+            switch (slot)
+            {
+                case 0:
+                    return new[]
+                    {
+                        Vector2.zero,
+                        new Vector2(-3.5f, 2.5f),
+                        new Vector2(3.5f, -2f),
+                        new Vector2(3f, 2.5f)
+                    };
+                case 1:
+                    return new[]
+                    {
+                        Vector2.zero,
+                        new Vector2(-4.5f, -1.5f),
+                        new Vector2(4.5f, -1.5f),
+                        new Vector2(0f, -3.5f)
+                    };
+                case 2:
+                    return new[]
+                    {
+                        Vector2.zero,
+                        new Vector2(3.5f, 3.2f),
+                        new Vector2(3.5f, -3.8f),
+                        new Vector2(-3.5f, -3.3f)
+                    };
+                case 3:
+                    return new[]
+                    {
+                        Vector2.zero,
+                        new Vector2(-4f, 1.3f),
+                        new Vector2(4f, 1.3f),
+                        new Vector2(2f, -3.7f)
+                    };
+                case 4:
+                    return new[]
+                    {
+                        Vector2.zero,
+                        new Vector2(-4.3f, 1.5f),
+                        new Vector2(4.2f, 1.5f),
+                        new Vector2(0f, 3.9f)
+                    };
+                default:
+                    return new[]
+                    {
+                        Vector2.zero,
+                        new Vector2(3.3f, 2.3f),
+                        new Vector2(-4.2f, 2.3f),
+                        new Vector2(-2.7f, -3.5f)
+                    };
+            }
+        }
+
+        private static string BuildSequence(Array entries, string property)
+        {
+            string[] values = new string[entries.Length];
+            for (int i = 0; i < entries.Length; i++)
+                values[i] = GetEntryString(entries, i, property);
+            return string.Join(">", values);
+        }
+
+        private static string BuildPositionSequence(Array entries)
+        {
+            string[] values = new string[entries.Length];
+            for (int i = 0; i < entries.Length; i++)
+            {
+                Vector2 position = (Vector2)GetProperty(
+                    entries.GetValue(i),
+                    "TargetPosition");
+                values[i] = position.x.ToString("F3") + "," +
+                    position.y.ToString("F3");
+            }
+
+            return string.Join(">", values);
         }
 
         private static object CreateSegment(

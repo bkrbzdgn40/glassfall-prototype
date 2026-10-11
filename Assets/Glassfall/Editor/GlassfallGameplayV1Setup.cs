@@ -762,6 +762,8 @@ namespace Glassfall.EditorTools
 
             SplitLinkVisual visual =
                 Object.FindAnyObjectByType<SplitLinkVisual>();
+            DropletSplitSystem splitSystem =
+                Object.FindAnyObjectByType<DropletSplitSystem>();
             if (visual == null)
             {
                 EditorUtility.DisplayDialog(
@@ -786,6 +788,17 @@ namespace Glassfall.EditorTools
                 wobbleAmplitude: 0.08f,
                 wobbleSpeed: 18f);
 
+            if (splitSystem != null)
+            {
+                Undo.RecordObject(
+                    splitSystem,
+                    "Configure Split Separation Limit");
+                splitSystem.ConfigureSeparationLimit(
+                    resistanceStartDistance: 8f,
+                    maximumDistance: 10f);
+                EditorUtility.SetDirty(splitSystem);
+            }
+
             EditorUtility.SetDirty(combat);
             EditorUtility.SetDirty(visual);
             MarkDirtyAndSelect(visual.gameObject);
@@ -800,7 +813,10 @@ namespace Glassfall.EditorTools
                 "gerilir ve damage efficiency düşer.\n" +
                 "- 9.0 separation civarında tension damage multiplier " +
                 "yaklaşık x0.45 tabanına ulaşır.\n\n" +
-                "Hard max distance, forced remerge veya movement cezası yoktur.\n\n" +
+                "8.0 sonrasında outward hareket kademeli direnç görür; " +
+                "10.0 separation konservatif fiziksel üst sınırdır.\n" +
+                "Elastic Membrane bu aralığı mevcut tension değerleri kadar " +
+                "genişletir; inward ve tangential hareket korunur.\n\n" +
                 "Ctrl+S ile sahneyi kaydet, ardından Play'e bas.",
                 "Tamam");
         }
@@ -3125,6 +3141,8 @@ Doğrulama:
                 GetOrAddComponent<MeshRenderer>(surface);
             NeonWindowVideoBackground videoBackground =
                 GetOrAddComponent<NeonWindowVideoBackground>(neonRoot);
+            NeonWindowGlassOverlay glassOverlay =
+                GetOrAddComponent<NeonWindowGlassOverlay>(neonRoot);
             VideoPlayer videoPlayer = GetOrAddComponent<VideoPlayer>(neonRoot);
 
             Undo.RecordObject(
@@ -3146,6 +3164,14 @@ Doğrulama:
                 videoWorldZ: 6.0f,
                 coverage: 0.995f);
 
+            Undo.RecordObject(
+                glassOverlay,
+                "Configure Neon Pixel Glass Overlay");
+            glassOverlay.Configure(
+                worldBounds,
+                overlaySortingOrder: -1090,
+                overlayWorldZ: 5.99f);
+
             Undo.RecordObject(videoPlayer, "Configure Neon Video Player");
             videoPlayer.source = VideoSource.VideoClip;
             videoPlayer.clip = videoClip;
@@ -3163,6 +3189,7 @@ Doğrulama:
 
             meshRenderer.enabled = false;
             EditorUtility.SetDirty(videoBackground);
+            EditorUtility.SetDirty(glassOverlay);
             EditorUtility.SetDirty(videoPlayer);
             EditorUtility.SetDirty(meshFilter);
             EditorUtility.SetDirty(meshRenderer);

@@ -51,6 +51,35 @@ namespace Glassfall.Tests
         }
 
         [Test]
+        public void PixelGlassOverlayOnlyShowsForActiveNeonWorld()
+        {
+            Type type = Type.GetType(
+                "Glassfall.Presentation.NeonWindowGlassOverlay, Assembly-CSharp",
+                true);
+            Assert.That(
+                (bool)InvokeStatic(
+                    type,
+                    "ShouldShowForWorld",
+                    "NEON_WINDOW",
+                    true),
+                Is.True);
+            Assert.That(
+                (bool)InvokeStatic(
+                    type,
+                    "ShouldShowForWorld",
+                    "FOGGED_WINDOW",
+                    true),
+                Is.False);
+            Assert.That(
+                (bool)InvokeStatic(
+                    type,
+                    "ShouldShowForWorld",
+                    "NEON_WINDOW",
+                    false),
+                Is.False);
+        }
+
+        [Test]
         public void FirstFrameGateRejectsBlankAndFailedVideo()
         {
             Type type = Type.GetType(BackgroundTypeName, true);

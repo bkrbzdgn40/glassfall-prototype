@@ -1362,16 +1362,10 @@ namespace Glassfall.Gameplay.Run
             {
                 Vector2 authoredPosition =
                     GetAuthoredPositionForSlot(slot);
-                Vector2 lateral = slot % 2 == 0
-                    ? new Vector2(1.5f, 0f)
-                    : new Vector2(-1.5f, 0f);
-                Vector2 vertical = slot < 3
-                    ? new Vector2(0f, 1.25f)
-                    : new Vector2(0f, -1.25f);
-                pools[slot] = new SeededEncounterCandidatePool(
-                    authoredPosition,
-                    authoredPosition + lateral,
-                    authoredPosition + vertical);
+                pools[slot] =
+                    SeededEncounterPlanBuilder.CreateDefaultCandidatePool(
+                        slot,
+                        authoredPosition);
             }
 
             return pools;

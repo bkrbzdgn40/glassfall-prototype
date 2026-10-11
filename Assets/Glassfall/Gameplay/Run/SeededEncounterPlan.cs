@@ -156,6 +156,79 @@ namespace Glassfall.Gameplay.Run
         private const float DefaultContainmentPadding = 0.18f;
         private const float DefaultMinimumSpacing = 0.75f;
 
+        // These are deliberate approach-angle alternatives, not random
+        // coordinate noise. They keep each authored encounter landmark in
+        // its local neighbourhood while changing the angle from which the
+        // player has to enter the encounter.
+        private static readonly Vector2[][] DefaultCandidateOffsets =
+        {
+            new[]
+            {
+                Vector2.zero,
+                new Vector2(-3.5f, 2.5f),
+                new Vector2(3.5f, -2.0f),
+                new Vector2(3.0f, 2.5f)
+            },
+            new[]
+            {
+                Vector2.zero,
+                new Vector2(-4.5f, -1.5f),
+                new Vector2(4.5f, -1.5f),
+                new Vector2(0f, -3.5f)
+            },
+            new[]
+            {
+                Vector2.zero,
+                new Vector2(3.5f, 3.2f),
+                new Vector2(3.5f, -3.8f),
+                new Vector2(-3.5f, -3.3f)
+            },
+            new[]
+            {
+                Vector2.zero,
+                new Vector2(-4.0f, 1.3f),
+                new Vector2(4.0f, 1.3f),
+                new Vector2(2.0f, -3.7f)
+            },
+            new[]
+            {
+                Vector2.zero,
+                new Vector2(-4.3f, 1.5f),
+                new Vector2(4.2f, 1.5f),
+                new Vector2(0f, 3.9f)
+            },
+            new[]
+            {
+                Vector2.zero,
+                new Vector2(3.3f, 2.3f),
+                new Vector2(-4.2f, 2.3f),
+                new Vector2(-2.7f, -3.5f)
+            }
+        };
+
+        /// <summary>
+        /// Returns the authored-anchor alternatives used when Setup 26/28A
+        /// did not serialize explicit candidate pools. The alternatives are
+        /// intentionally shaped per encounter slot so a seed changes the
+        /// approach angle and link placement decision, not just a tiny offset.
+        /// </summary>
+        public static SeededEncounterCandidatePool
+            CreateDefaultCandidatePool(
+                int slot,
+                Vector2 authoredPosition)
+        {
+            int safeSlot = Mathf.Clamp(
+                slot,
+                0,
+                DefaultCandidateOffsets.Length - 1);
+            Vector2[] offsets = DefaultCandidateOffsets[safeSlot];
+            Vector2[] positions = new Vector2[offsets.Length];
+            for (int i = 0; i < offsets.Length; i++)
+                positions[i] = authoredPosition + offsets[i];
+
+            return new SeededEncounterCandidatePool(positions);
+        }
+
         private readonly struct AuthoredSlot
         {
             public AuthoredSlot(
@@ -456,19 +529,20 @@ namespace Glassfall.Gameplay.Run
                 case 1:
                     return new List<ArcHunterMovementMode>
                     {
-                        ArcHunterMovementMode.Chase,
-                        ArcHunterMovementMode.Strafe
+                        ArcHunterMovementMode.Strafe,
+                        ArcHunterMovementMode.WetRoutePressure
                     };
                 case 2:
                     return new List<ArcHunterMovementMode>
                     {
+                        ArcHunterMovementMode.Chase,
                         ArcHunterMovementMode.WetRoutePressure
                     };
                 case 3:
                     return new List<ArcHunterMovementMode>
                     {
                         ArcHunterMovementMode.Strafe,
-                        ArcHunterMovementMode.WetRoutePressure
+                        ArcHunterMovementMode.Chase
                     };
                 case 4:
                     return new List<ArcHunterMovementMode>
