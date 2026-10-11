@@ -319,6 +319,7 @@ namespace Glassfall.Presentation
 
             glassOverlay.Configure(
                 worldBounds,
+                targetCamera,
                 sortingOrder + 1,
                 worldZ - 0.01f);
         }

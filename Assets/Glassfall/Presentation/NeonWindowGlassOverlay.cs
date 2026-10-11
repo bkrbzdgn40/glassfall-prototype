@@ -8,6 +8,7 @@ namespace Glassfall.Presentation
     /// this is a wet/frosted window cue, not a post-processing blur.
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(1000)]
     public sealed class NeonWindowGlassOverlay : MonoBehaviour
     {
         private const int TextureWidth = 112;
@@ -15,16 +16,16 @@ namespace Glassfall.Presentation
 
         [Header("Pixel Glass")]
         [Range(0f, 1f)]
-        [SerializeField] private float glassOpacity = 0.16f;
+        [SerializeField] private float glassOpacity = 0.28f;
 
         [Range(0f, 1f)]
-        [SerializeField] private float condensationOpacity = 0.20f;
+        [SerializeField] private float condensationOpacity = 0.38f;
 
         [Range(0f, 1f)]
-        [SerializeField] private float rainOpacity = 0.16f;
+        [SerializeField] private float rainOpacity = 0.42f;
 
         [Range(0f, 1f)]
-        [SerializeField] private float dropletOpacity = 0.10f;
+        [SerializeField] private float dropletOpacity = 0.28f;
 
         [SerializeField] private Color glassTint =
             new Color(0.64f, 0.82f, 0.88f, 1f);
@@ -33,6 +34,7 @@ namespace Glassfall.Presentation
         [SerializeField] private float worldZ = 5.95f;
 
         private Collider2D _worldBounds;
+        private Camera _targetCamera;
         private Texture2D _texture;
         private Sprite _sprite;
         private SpriteRenderer _renderer;
@@ -45,7 +47,21 @@ namespace Glassfall.Presentation
             int overlaySortingOrder = -1090,
             float overlayWorldZ = 5.95f)
         {
+            Configure(
+                bounds,
+                null,
+                overlaySortingOrder,
+                overlayWorldZ);
+        }
+
+        public void Configure(
+            Collider2D bounds,
+            Camera camera,
+            int overlaySortingOrder = -1090,
+            float overlayWorldZ = 5.95f)
+        {
             _worldBounds = bounds;
+            _targetCamera = camera;
             sortingOrder = overlaySortingOrder;
             worldZ = overlayWorldZ;
             _configured = true;
@@ -77,6 +93,12 @@ namespace Glassfall.Presentation
         }
 
         private void OnEnable()
+        {
+            if (_configured)
+                FitToBounds();
+        }
+
+        private void LateUpdate()
         {
             if (_configured)
                 FitToBounds();
@@ -126,9 +148,28 @@ namespace Glassfall.Presentation
             if (_renderer == null)
                 return;
 
-            Bounds bounds = _worldBounds != null
-                ? _worldBounds.bounds
-                : new Bounds(Vector3.zero, new Vector3(42f, 24f, 0f));
+            Bounds bounds;
+            if (_targetCamera != null && _targetCamera.orthographic)
+            {
+                float height = Mathf.Max(
+                    0.01f,
+                    _targetCamera.orthographicSize * 2f);
+                float aspect = Mathf.Max(0.01f, _targetCamera.aspect);
+                bounds = new Bounds(
+                    _targetCamera.transform.position,
+                    new Vector3(
+                        height * aspect * 1.02f,
+                        height * 1.02f,
+                        0f));
+            }
+            else
+            {
+                bounds = _worldBounds != null
+                    ? _worldBounds.bounds
+                    : new Bounds(
+                        Vector3.zero,
+                        new Vector3(42f, 24f, 0f));
+            }
             Transform surface = _renderer.transform;
             surface.position = new Vector3(
                 bounds.center.x,
@@ -185,22 +226,22 @@ namespace Glassfall.Presentation
                     float cloudB = 0.5f + 0.5f * Mathf.Sin(
                         u * 17f - v * 31f + 1.4f);
                     float softCluster = Mathf.SmoothStep(
-                        0.58f,
-                        0.92f,
+                        0.35f,
+                        0.78f,
                         cloudA * cloudB);
 
                     float alpha = glassOpacity * (
-                        edge * 0.72f +
+                        edge * 0.90f +
                         softCluster * condensationOpacity *
-                        (0.22f + edge * 0.78f));
+                        (0.30f + edge * 0.70f));
 
                     for (int i = 0; i < rainColumns.Length; i++)
                     {
                         float columnDistance = Mathf.Abs(
                             u - rainColumns[i]);
                         float segment = Mathf.SmoothStep(
-                            0.18f,
-                            0.02f,
+                            0.30f,
+                            0.015f,
                             Mathf.Abs(v - (0.16f + i * 0.11f)));
                         float streak = Mathf.Exp(
                             -columnDistance * columnDistance * 900f) *
@@ -214,9 +255,9 @@ namespace Glassfall.Presentation
                             new Vector2(u, v),
                             dropletCenters[i]);
                         float ring = Mathf.SmoothStep(
-                            0.035f,
-                            0.018f,
-                            Mathf.Abs(distance - 0.026f));
+                            0.040f,
+                            0.014f,
+                            Mathf.Abs(distance - 0.032f));
                         alpha += glassOpacity * ring * dropletOpacity;
                     }
 

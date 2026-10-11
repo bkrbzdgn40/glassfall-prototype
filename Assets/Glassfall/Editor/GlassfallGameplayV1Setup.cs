@@ -3169,6 +3169,7 @@ Doğrulama:
                 "Configure Neon Pixel Glass Overlay");
             glassOverlay.Configure(
                 worldBounds,
+                mainCamera,
                 overlaySortingOrder: -1090,
                 overlayWorldZ: 5.99f);
 
