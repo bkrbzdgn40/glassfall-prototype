@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.Video;
 
 namespace Glassfall.Tests.PlayMode
 {
@@ -28,6 +29,10 @@ namespace Glassfall.Tests.PlayMode
             "Glassfall.Gameplay.Rewards.MidRunReward, Assembly-CSharp";
         private const string RouterTypeName =
             "Glassfall.Presentation.WorldPresentationRouter, Assembly-CSharp";
+        private const string NeonVideoTypeName =
+            "Glassfall.Presentation.NeonWindowVideoBackground, Assembly-CSharp";
+        private const string FoggedBackgroundTypeName =
+            "Glassfall.Presentation.FoggedWindowWorldBackground, Assembly-CSharp";
 
         [UnityTest]
         public IEnumerator SixEncounterRunHandsOffWorldAndKeepsRunState()
@@ -133,14 +138,25 @@ namespace Glassfall.Tests.PlayMode
                 Type.GetType(ControllerTypeName, true));
             Component router = runObject.GetComponent(
                 Type.GetType(RouterTypeName, true));
+            Component neonVideo = neon.GetComponent(
+                Type.GetType(NeonVideoTypeName, true));
+            VideoPlayer neonPlayer = neon.GetComponent<VideoPlayer>();
+            Component foggedBackground = fogged.GetComponent(
+                Type.GetType(FoggedBackgroundTypeName, true));
+            VideoPlayer foggedPlayer = fogged.GetComponent<VideoPlayer>();
             Assert.That(controller, Is.Not.Null);
             Assert.That(router, Is.Not.Null);
+            Assert.That(neonVideo, Is.Not.Null);
+            Assert.That(neonPlayer, Is.Not.Null);
+            Assert.That(foggedBackground, Is.Not.Null);
+            Assert.That(foggedPlayer, Is.Not.Null);
             Assert.That((int)GetProperty(controller, "WorldSegmentCount"),
                 Is.EqualTo(2));
             Assert.That((int)GetProperty(controller, "EncounterCount"),
                 Is.EqualTo(6));
             Assert.That(fogged.activeSelf, Is.True);
             Assert.That(neon.activeSelf, Is.False);
+            Assert.That(neonPlayer.isPlaying, Is.False);
 
             object progress = GetPrivateField(controller, "_progress");
             Component wetness = (Component)GetPrivateField(
@@ -182,6 +198,14 @@ namespace Glassfall.Tests.PlayMode
                 Is.EqualTo("NEON_WINDOW"));
             Assert.That(fogged.activeSelf, Is.False);
             Assert.That(neon.activeSelf, Is.True);
+            Assert.That(foggedPlayer.isPlaying, Is.False);
+            Assert.That(foggedPlayer.enabled, Is.False);
+            Assert.That(
+                (int)GetProperty(foggedBackground, "CurrentBlurPhase"),
+                Is.EqualTo(0));
+            Assert.That(
+                (bool)GetProperty(neonVideo, "IsPlaybackRequested"),
+                Is.True);
             Assert.That((float)Invoke(wetness, "SampleWorld", Vector2.zero),
                 Is.EqualTo(0f));
             Assert.That((float)GetProperty(contamination, "Value01"),
@@ -197,6 +221,15 @@ namespace Glassfall.Tests.PlayMode
                 Is.EqualTo(3));
             Assert.That((int)GetProperty(controller, "WorldHandoffCount"),
                 Is.EqualTo(1));
+
+            ((Behaviour)router).enabled = false;
+            neon.SetActive(false);
+            yield return null;
+            Assert.That(
+                (bool)GetProperty(neonVideo, "IsPlaybackRequested"),
+                Is.False);
+            Assert.That(neonPlayer.isPlaying, Is.False);
+            Assert.That(neonPlayer.enabled, Is.False);
         }
 
         private static void ConfigureM26Segments(object controller)

@@ -2997,6 +2997,180 @@ Doğrulama:
             }
         }
 
+        [MenuItem(
+            "Tools/Glassfall/Gameplay V1/27.1 - Apply Neon Video Background")]
+        public static void ApplyNeonVideoBackground()
+        {
+            if (!TryApplyNeonVideoBackground(showDialogs: true))
+                return;
+
+            if (!Application.isBatchMode)
+            {
+                EditorUtility.DisplayDialog(
+                    "Glassfall - Neon Video Background",
+                    "Neon Window video background bağlandı.\n\n" +
+                    "- Video yalnız NEON_WINDOW aktifken hazırlanır ve oynar.\n" +
+                    "- İlk decoded frame gelene kadar video yüzeyi gizlidir.\n" +
+                    "- Decode/prepare hatasında mevcut procedural Neon görünümü korunur.\n" +
+                    "- Kaynak oranı 16:9 korunur; blur uygulanmaz.\n" +
+                    "- Video sesi kapalı ve loop açıktır.\n\n" +
+                    "Ctrl+S ile sahneyi kaydet ve Fogged → Neon geçişini Play Mode'da doğrula.",
+                    "Tamam");
+            }
+        }
+
+        public static void ApplyNeonVideoBackgroundBatch()
+        {
+            const string scenePath =
+                "Assets/Glassfall/Scenes/Prototype.unity";
+            if (!IsPrototypeSceneOpen())
+                EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+
+            if (!TryApplyNeonVideoBackground(showDialogs: false))
+            {
+                throw new System.InvalidOperationException(
+                    "Neon video background setup could not resolve required dependencies.");
+            }
+
+            if (!EditorSceneManager.SaveOpenScenes())
+            {
+                throw new System.InvalidOperationException(
+                    "Neon video background setup could not save Prototype.unity.");
+            }
+        }
+
+        private static bool TryApplyNeonVideoBackground(bool showDialogs)
+        {
+            if (!IsPrototypeSceneOpen())
+            {
+                if (showDialogs)
+                {
+                    EditorUtility.DisplayDialog(
+                        "Glassfall - Neon Video Background kurulamadı",
+                        "Önce Assets/Glassfall/Scenes/Prototype.unity sahnesini aç.",
+                        "Tamam");
+                }
+                return false;
+            }
+
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            const string videoPath =
+                "Assets/Glassfall/Art/NeonWindow/NeonWindowBackgroundLoop.mp4";
+            const string shaderPath =
+                "Assets/Glassfall/Presentation/NeonVideoBackground.shader";
+
+            VideoClip videoClip =
+                AssetDatabase.LoadAssetAtPath<VideoClip>(videoPath);
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
+            GameObject arena = GameObject.Find("Arena");
+            Transform neonTransform = arena != null
+                ? arena.transform.Find("NeonWindowWorldV1")
+                : null;
+            GameObject neonRoot = neonTransform != null
+                ? neonTransform.gameObject
+                : null;
+            Camera mainCamera = Camera.main;
+            MicroRunController run =
+                Object.FindAnyObjectByType<MicroRunController>();
+            GameObject boundsObject = GameObject.Find("NeurtalSpawnArea") ??
+                GameObject.Find("NeutralSpawnArea");
+            Collider2D worldBounds = boundsObject != null
+                ? boundsObject.GetComponent<Collider2D>()
+                : null;
+
+            if (videoClip == null || shader == null || arena == null ||
+                neonRoot == null || mainCamera == null || run == null ||
+                worldBounds == null)
+            {
+                if (showDialogs)
+                {
+                    EditorUtility.DisplayDialog(
+                        "Glassfall - Neon Video Background kurulamadı",
+                        "NeonWindowBackgroundLoop.mp4, NeonVideoBackground shader, " +
+                        "Arena/NeonWindowWorldV1, Main Camera, canonical world bounds " +
+                        "veya MicroRunController bulunamadı.",
+                        "Tamam");
+                }
+                return false;
+            }
+
+            NeonWindowWorldPresentation proceduralPresentation =
+                neonRoot.GetComponent<NeonWindowWorldPresentation>();
+            if (proceduralPresentation == null)
+            {
+                if (showDialogs)
+                {
+                    EditorUtility.DisplayDialog(
+                        "Glassfall - Neon Video Background kurulamadı",
+                        "Mevcut NeonWindowWorldPresentation bulunamadı. " +
+                        "Önce Setup 26'yı çalıştır.",
+                        "Tamam");
+                }
+                return false;
+            }
+
+            GameObject surface = EnsureChild(
+                neonRoot,
+                "NeonWindowVideoSurface");
+            Undo.RecordObject(
+                surface.transform,
+                "Configure Neon Video Surface");
+            surface.transform.localPosition = Vector3.zero;
+            surface.transform.localRotation = Quaternion.identity;
+            surface.transform.localScale = Vector3.one;
+
+            MeshFilter meshFilter = GetOrAddComponent<MeshFilter>(surface);
+            MeshRenderer meshRenderer =
+                GetOrAddComponent<MeshRenderer>(surface);
+            NeonWindowVideoBackground videoBackground =
+                GetOrAddComponent<NeonWindowVideoBackground>(neonRoot);
+            VideoPlayer videoPlayer = GetOrAddComponent<VideoPlayer>(neonRoot);
+
+            Undo.RecordObject(
+                videoBackground,
+                "Configure Neon Video Background");
+            videoBackground.Configure(
+                videoClip,
+                mainCamera,
+                worldBounds,
+                run,
+                meshRenderer,
+                meshFilter,
+                shader,
+                videoOpacity: 0.70f,
+                videoBrightness: 0.86f,
+                videoSaturation: 0.90f,
+                videoTint: new Color(0.90f, 0.96f, 1f, 1f),
+                videoSortingOrder: -1091,
+                videoWorldZ: 6.0f,
+                coverage: 0.995f);
+
+            Undo.RecordObject(videoPlayer, "Configure Neon Video Player");
+            videoPlayer.source = VideoSource.VideoClip;
+            videoPlayer.clip = videoClip;
+            videoPlayer.renderMode = VideoRenderMode.MaterialOverride;
+            videoPlayer.targetMaterialRenderer = meshRenderer;
+            videoPlayer.targetMaterialProperty = "_MainTex";
+            videoPlayer.targetCamera = null;
+            videoPlayer.aspectRatio = VideoAspectRatio.FitInside;
+            videoPlayer.isLooping = true;
+            videoPlayer.playOnAwake = false;
+            videoPlayer.waitForFirstFrame = true;
+            videoPlayer.skipOnDrop = true;
+            videoPlayer.audioOutputMode = VideoAudioOutputMode.None;
+            videoPlayer.enabled = true;
+
+            meshRenderer.enabled = false;
+            EditorUtility.SetDirty(videoBackground);
+            EditorUtility.SetDirty(videoPlayer);
+            EditorUtility.SetDirty(meshFilter);
+            EditorUtility.SetDirty(meshRenderer);
+            EditorUtility.SetDirty(neonRoot);
+            MarkDirtyAndSelect(neonRoot);
+            return true;
+        }
+
         public static void SetupNeonWindowWorldV1Batch()
         {
             const string scenePath =

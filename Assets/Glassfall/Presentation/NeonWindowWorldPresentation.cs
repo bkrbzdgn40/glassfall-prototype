@@ -43,8 +43,21 @@ namespace Glassfall.Presentation
         private AudioClip _transitionClip;
         private Color _previousCameraColor;
         private bool _cameraColorCaptured;
+        private bool _videoBackgroundActive;
 
         public bool IsRuntimePresentationReady => _runtimeRoot != null;
+        public bool AreProceduralVisualsVisible =>
+            _runtimeRoot != null && _runtimeRoot.gameObject.activeSelf;
+
+        public void SetVideoBackgroundActive(bool active)
+        {
+            _videoBackgroundActive = active;
+            if (_runtimeRoot != null &&
+                _runtimeRoot.gameObject.activeSelf == active)
+            {
+                _runtimeRoot.gameObject.SetActive(!active);
+            }
+        }
 
         public void Configure(
             Camera camera,
@@ -79,7 +92,9 @@ namespace Glassfall.Presentation
 
         private void Update()
         {
-            if (!Application.isPlaying || _animatedRenderers.Count == 0)
+            if (!Application.isPlaying ||
+                _videoBackgroundActive ||
+                _animatedRenderers.Count == 0)
                 return;
 
             float time = Time.unscaledTime * reflectionPulseSpeed;
@@ -99,6 +114,8 @@ namespace Glassfall.Presentation
 
         private void OnDisable()
         {
+            SetVideoBackgroundActive(false);
+
             if (ambienceSource != null && ambienceSource.isPlaying)
                 ambienceSource.Stop();
 
@@ -165,6 +182,7 @@ namespace Glassfall.Presentation
             GameObject runtimeObject = new GameObject(RuntimeRootName);
             runtimeObject.transform.SetParent(transform, false);
             _runtimeRoot = runtimeObject.transform;
+            _runtimeRoot.gameObject.SetActive(!_videoBackgroundActive);
 
             _pixelTexture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
             {
