@@ -284,6 +284,14 @@ namespace Glassfall.Tests
             for (int i = 0; i < 6; i++)
             {
                 Vector2 basePosition = candidatePositions[i];
+                Vector2 lateral = i % 2 == 0
+                    ? new Vector2(1.5f, 0f)
+                    : new Vector2(-1.5f, 0f);
+                Vector2 vertical = i < 3
+                    ? new Vector2(0f, 1.25f)
+                    : new Vector2(0f, -1.25f);
+                // Keep this fast plan test aligned with the controller's
+                // authored-anchor fallback candidate construction.
                 object pool = Activator.CreateInstance(
                     poolType,
                     new object[]
@@ -293,8 +301,8 @@ namespace Glassfall.Tests
                             : new[]
                             {
                                 basePosition,
-                                basePosition + new Vector2(1.2f, 0f),
-                                basePosition + new Vector2(0f, 1.2f)
+                                basePosition + lateral,
+                                basePosition + vertical
                             }
                     });
                 pools.SetValue(pool, i);
