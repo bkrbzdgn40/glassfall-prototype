@@ -3028,7 +3028,7 @@ Doğrulama:
                     "- Video yalnız NEON_WINDOW aktifken hazırlanır ve oynar.\n" +
                     "- İlk decoded frame gelene kadar video yüzeyi gizlidir.\n" +
                     "- Decode/prepare hatasında mevcut procedural Neon görünümü korunur.\n" +
-                    "- Kaynak oranı 16:9 korunur; blur uygulanmaz.\n" +
+                    "- Fogged Window ile aynı VideoBackgroundBlur shader/tuning zinciri kullanılır.\n" +
                     "- Video sesi kapalı ve loop açıktır.\n\n" +
                     "Ctrl+S ile sahneyi kaydet ve Fogged → Neon geçişini Play Mode'da doğrula.",
                     "Tamam");
@@ -3074,7 +3074,7 @@ Doğrulama:
             const string videoPath =
                 "Assets/Glassfall/Art/NeonWindow/NeonWindowBackgroundLoop.mp4";
             const string shaderPath =
-                "Assets/Glassfall/Presentation/NeonVideoBackground.shader";
+                "Assets/Glassfall/Presentation/VideoBackgroundBlur.shader";
 
             VideoClip videoClip =
                 AssetDatabase.LoadAssetAtPath<VideoClip>(videoPath);
@@ -3103,7 +3103,7 @@ Doğrulama:
                 {
                     EditorUtility.DisplayDialog(
                         "Glassfall - Neon Video Background kurulamadı",
-                        "NeonWindowBackgroundLoop.mp4, NeonVideoBackground shader, " +
+                        "NeonWindowBackgroundLoop.mp4, VideoBackgroundBlur shader, " +
                         "Arena/NeonWindowWorldV1, Main Camera, canonical world bounds " +
                         "veya MicroRunController bulunamadı.",
                         "Tamam");
@@ -3141,8 +3141,14 @@ Doğrulama:
                 GetOrAddComponent<MeshRenderer>(surface);
             NeonWindowVideoBackground videoBackground =
                 GetOrAddComponent<NeonWindowVideoBackground>(neonRoot);
-            NeonWindowGlassOverlay glassOverlay =
-                GetOrAddComponent<NeonWindowGlassOverlay>(neonRoot);
+            NeonWindowGlassOverlay legacyGlassOverlay =
+                neonRoot.GetComponent<NeonWindowGlassOverlay>();
+            if (legacyGlassOverlay != null)
+                Undo.DestroyObjectImmediate(legacyGlassOverlay);
+            Transform legacyGlassSurface = neonRoot.transform.Find(
+                "NeonWindowPixelGlassOverlaySurface");
+            if (legacyGlassSurface != null)
+                Undo.DestroyObjectImmediate(legacyGlassSurface.gameObject);
             VideoPlayer videoPlayer = GetOrAddComponent<VideoPlayer>(neonRoot);
 
             Undo.RecordObject(
@@ -3163,15 +3169,9 @@ Doğrulama:
                 videoSortingOrder: -1091,
                 videoWorldZ: 6.0f,
                 coverage: 0.995f);
-
-            Undo.RecordObject(
-                glassOverlay,
-                "Configure Neon Pixel Glass Overlay");
-            glassOverlay.Configure(
-                worldBounds,
-                mainCamera,
-                overlaySortingOrder: -1090,
-                overlayWorldZ: 5.99f);
+            videoBackground.ConfigureFoggedGlassTreatment(
+                enabled: true,
+                worldSegmentIndex: 1);
 
             Undo.RecordObject(videoPlayer, "Configure Neon Video Player");
             videoPlayer.source = VideoSource.VideoClip;
@@ -3180,7 +3180,7 @@ Doğrulama:
             videoPlayer.targetMaterialRenderer = meshRenderer;
             videoPlayer.targetMaterialProperty = "_MainTex";
             videoPlayer.targetCamera = null;
-            videoPlayer.aspectRatio = VideoAspectRatio.FitInside;
+            videoPlayer.aspectRatio = VideoAspectRatio.FitOutside;
             videoPlayer.isLooping = true;
             videoPlayer.playOnAwake = false;
             videoPlayer.waitForFirstFrame = true;
@@ -3190,7 +3190,6 @@ Doğrulama:
 
             meshRenderer.enabled = false;
             EditorUtility.SetDirty(videoBackground);
-            EditorUtility.SetDirty(glassOverlay);
             EditorUtility.SetDirty(videoPlayer);
             EditorUtility.SetDirty(meshFilter);
             EditorUtility.SetDirty(meshRenderer);

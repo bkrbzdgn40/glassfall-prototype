@@ -207,6 +207,52 @@ namespace Glassfall.Tests
             }
         }
 
+        [Test]
+        public void FoggedFinaleAtmosphereOnlyShowsDuringFoggedFinalEncounter()
+        {
+            Type type = Type.GetType(
+                "Glassfall.Presentation.FoggedWindowWorldBackground, Assembly-CSharp",
+                true);
+            Type phaseType = Type.GetType(
+                "Glassfall.Gameplay.Run.MicroRunPhase, Assembly-CSharp",
+                true);
+            object encounterPhase = Enum.Parse(phaseType, "Encounter");
+            object rewardChoicePhase = Enum.Parse(phaseType, "RewardChoice");
+            Assert.That(
+                (bool)InvokeStatic(
+                    type,
+                    "ShouldShowFinaleAtmosphere",
+                    "FOGGED_WINDOW",
+                    0,
+                    encounterPhase,
+                    true,
+                    false,
+                    true),
+                Is.True);
+            Assert.That(
+                (bool)InvokeStatic(
+                    type,
+                    "ShouldShowFinaleAtmosphere",
+                    "NEON_WINDOW",
+                    1,
+                    encounterPhase,
+                    true,
+                    false,
+                    true),
+                Is.False);
+            Assert.That(
+                (bool)InvokeStatic(
+                    type,
+                    "ShouldShowFinaleAtmosphere",
+                    "FOGGED_WINDOW",
+                    0,
+                    rewardChoicePhase,
+                    true,
+                    false,
+                    true),
+                Is.False);
+        }
+
         private static object InvokeStatic(
             Type type,
             string methodName,
