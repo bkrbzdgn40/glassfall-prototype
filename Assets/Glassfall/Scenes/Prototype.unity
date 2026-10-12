@@ -2824,6 +2824,10 @@ MonoBehaviour:
   visualRefreshInterval: 0.033
   videoPrepareTimeoutSeconds: 5
   videoFailureFallbackColor: {r: 0.1, g: 0.18, b: 0.2, a: 1}
+  finaleTint: {r: 0.72, g: 0.08, b: 0.045, a: 1}
+  finaleTintOpacity: 0.16
+  finaleTintSortingOrder: -1090
+  finaleTintWorldZ: 6.1
 --- !u!328 &1174966828
 VideoPlayer:
   m_ObjectHideFlags: 0
@@ -2947,6 +2951,8 @@ MonoBehaviour:
   - {x: 6.8, y: -6.4}
   - {x: 14.2, y: 5.5}
   encounterMovementModes: 000000000100000002000000010000000200000000000000i
+  encounterCandidatePools: []
+  developmentFixedSeedOverride: 0
   worldSegments:
   - worldId: FOGGED_WINDOW
     encounterPositions:
@@ -4278,7 +4284,7 @@ MonoBehaviour:
   runController: {fileID: 1207178819}
   videoRenderer: {fileID: 72126724}
   videoMeshFilter: {fileID: 72126722}
-  videoShader: {fileID: 4800000, guid: 72ee300197ab4034bb5d6de49783848e, type: 3}
+  videoShader: {fileID: 4800000, guid: 8ebcc36bc18d4a1ea089dd30d090bf2b, type: 3}
   opacity: 0.7
   brightness: 0.86
   saturation: 0.9
@@ -4286,6 +4292,15 @@ MonoBehaviour:
   sortingOrder: -1091
   worldZ: 6
   boundsCoverage: 0.995
+  useFoggedGlassTreatment: 1
+  initialBlurRadiusPixels: 8
+  initialBlurMix: 0.98
+  middleBlurRadiusPixels: 4
+  middleBlurMix: 0.78
+  lateBlurRadiusPixels: 1.2
+  lateBlurMix: 0.3
+  blurTransitionSpeed: 2.6
+  progressWorldSegmentIndex: 1
   prepareTimeoutSeconds: 5
 --- !u!328 &1539715656
 VideoPlayer:
@@ -4304,7 +4319,7 @@ VideoPlayer:
   m_TargetMaterialRenderer: {fileID: 72126724}
   m_TargetMaterialProperty: _MainTex
   m_RenderMode: 3
-  m_AspectRatio: 3
+  m_AspectRatio: 4
   m_DataSource: 0
   m_TimeUpdateMode: 2
   m_PlaybackSpeed: 1
@@ -5360,6 +5375,8 @@ MonoBehaviour:
   blockingLayers:
     serializedVersion: 2
     m_Bits: 8
+  separationResistanceStartDistance: 8
+  maximumSeparationDistance: 10
   debugIsSplit: 0
   debugPrimaryMass: 0
   debugMirrorMass: 0
@@ -5368,6 +5385,8 @@ MonoBehaviour:
   debugCurrentSeparation: 0
   debugRemergeThreshold: 0
   debugRemergeLockRemaining: 0
+  debugSeparationResistance01: 0
+  debugMaximumSeparationDistance: 0
   debugPrimaryInputPolarity: 1
   debugMirrorInputPolarity: 0
 --- !u!114 &1990271372
