@@ -46,6 +46,11 @@ namespace Glassfall.Gameplay.Wetness
             _grid?.Deposit(worldPosition, radius, amount);
         }
 
+        public void EvaporateWorld(Vector2 worldPosition, float radius, float amount)
+        {
+            _grid?.Evaporate(worldPosition, radius, amount);
+        }
+
         public void Clear()
         {
             _grid?.Clear();

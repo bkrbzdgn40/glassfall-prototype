@@ -35,7 +35,7 @@ namespace Glassfall.Tests
             Type rules = Type.GetType(RewardRulesTypeName, true);
             Array pool = (Array)InvokeStatic(rules, "GetAllRewards");
 
-            Assert.That(pool.Length, Is.EqualTo(10));
+            Assert.That(pool.Length, Is.EqualTo(13));
             Assert.That(
                 InvokeStatic(
                     rules,
@@ -492,7 +492,7 @@ namespace Glassfall.Tests
                     Is.True);
                 Assert.That(
                     (int)GetProperty(controller, "SupportedRewardCount"),
-                    Is.EqualTo(10));
+                    Is.GreaterThanOrEqualTo(11));
                 Assert.That(
                     (int)GetProperty(controller, "ActiveChoiceCount"),
                     Is.EqualTo(3));

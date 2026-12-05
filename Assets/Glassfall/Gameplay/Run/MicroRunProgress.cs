@@ -110,5 +110,18 @@ namespace Glassfall.Gameplay.Run
             Phase = MicroRunPhase.Failed;
             return true;
         }
+
+        /// <summary>
+        /// Part 3 Step 7 (The Retry): Resumes directly back into the active Boss Encounter
+        /// from a saved checkpoint rather than forcing the player back to the start of the run.
+        /// </summary>
+        public bool RetryCurrentEncounterFromCheckpoint()
+        {
+            if (Phase != MicroRunPhase.Failed || CurrentEncounter < 1)
+                return false;
+
+            Phase = MicroRunPhase.Encounter;
+            return true;
+        }
     }
 }

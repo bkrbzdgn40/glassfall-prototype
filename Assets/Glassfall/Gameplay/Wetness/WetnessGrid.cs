@@ -75,6 +75,37 @@ namespace Glassfall.Gameplay.Wetness
             }
         }
 
+        public void Evaporate(Vector2 worldPosition, float radius, float amount)
+        {
+            if (amount <= 0f || radius <= 0f)
+                return;
+
+            Vector2 minimum = _worldCenter - _worldSize * 0.5f;
+            float cellWidth = _worldSize.x / _width;
+            float cellHeight = _worldSize.y / _height;
+            int minX = Mathf.Max(0, Mathf.FloorToInt((worldPosition.x - radius - minimum.x) / cellWidth));
+            int maxX = Mathf.Min(_width - 1, Mathf.CeilToInt((worldPosition.x + radius - minimum.x) / cellWidth));
+            int minY = Mathf.Max(0, Mathf.FloorToInt((worldPosition.y - radius - minimum.y) / cellHeight));
+            int maxY = Mathf.Min(_height - 1, Mathf.CeilToInt((worldPosition.y + radius - minimum.y) / cellHeight));
+            float radiusSquared = radius * radius;
+
+            for (int y = minY; y <= maxY; y++)
+            {
+                float cellCenterY = minimum.y + (y + 0.5f) * cellHeight;
+                for (int x = minX; x <= maxX; x++)
+                {
+                    float cellCenterX = minimum.x + (x + 0.5f) * cellWidth;
+                    float dx = cellCenterX - worldPosition.x;
+                    float dy = cellCenterY - worldPosition.y;
+                    if (dx * dx + dy * dy > radiusSquared)
+                        continue;
+
+                    int index = y * _width + x;
+                    _values[index] = Mathf.Clamp01(_values[index] - amount);
+                }
+            }
+        }
+
         public void Decay(float decayRate, float deltaTime)
         {
             if (decayRate <= 0f || deltaTime <= 0f)

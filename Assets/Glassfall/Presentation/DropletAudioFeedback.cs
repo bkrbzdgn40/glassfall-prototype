@@ -72,17 +72,26 @@ namespace Glassfall.Presentation
         private void HandleCollect(DropletMergeResult result)
         {
             float pitch = GetCollectPitch(result.ConsumedMass);
-            PlayOneShot(collectClip, collectVolume, pitch);
+            if (!GlassfallAudioDirector.PlayCollectPlip(pitch))
+                PlayOneShot(collectClip, collectVolume, pitch);
         }
 
         private void HandleSplit(SplitResult result)
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.splitZap != null)
+            {
+                GlassfallAudioDirector.PlaySplitZap();
+                return;
+            }
+
             PlayOneShot(splitClip, splitVolume, _authoredPitch);
         }
 
         private void HandleReMerge(ReMergeResult result)
         {
-            PlayOneShot(remergeClip, remergeVolume, _authoredPitch);
+            if (!GlassfallAudioDirector.PlayRemergeBlob())
+                PlayOneShot(remergeClip, remergeVolume, _authoredPitch);
         }
 
         private void PlayOneShot(
@@ -93,8 +102,9 @@ namespace Glassfall.Presentation
             if (_audioSource == null || clip == null || volume <= 0f)
                 return;
 
+            float sfxScale = Application.isPlaying ? GlassfallAudioDirector.SfxVolume : 1f;
             _audioSource.pitch = Mathf.Clamp(pitch, 0.5f, 1.5f);
-            _audioSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+            _audioSource.PlayOneShot(clip, Mathf.Clamp01(volume * sfxScale));
         }
 
         private float GetCollectPitch(float mass)

@@ -50,6 +50,7 @@ namespace Glassfall.Diagnostics
 
         [Header("Developer Controls")]
         [SerializeField] private bool showOverlayAtStartup;
+        [SerializeField] private bool logReportPathsToConsole;
 
         private static string _processCaptureId;
         private static int _sceneRunCounter;
@@ -508,9 +509,12 @@ namespace Glassfall.Diagnostics
                     qualityPath,
                     _qualitySession.WriteCsv);
                 _qualityReportWritten = true;
-                Debug.Log(
-                    "[Glassfall M27] Run quality telemetry written to: " +
-                    qualityPath);
+                if (logReportPathsToConsole)
+                {
+                    Debug.Log(
+                        "[Glassfall M27] Run quality telemetry written to: " +
+                        qualityPath);
+                }
             }
             catch (Exception exception)
             {
@@ -854,9 +858,12 @@ namespace Glassfall.Diagnostics
                         $"binary_profiler_path={_binaryProfilerPath ?? string.Empty}");
                 });
 
-                Debug.Log(
-                    "[Glassfall M25.5E] Runtime evidence written to: " +
-                    _sessionDirectory);
+                if (logReportPathsToConsole)
+                {
+                    Debug.Log(
+                        "[Glassfall M25.5E] Runtime evidence written to: " +
+                        _sessionDirectory);
+                }
             }
             catch (Exception exception)
             {

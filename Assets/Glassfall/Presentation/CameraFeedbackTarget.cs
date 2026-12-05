@@ -41,6 +41,13 @@ namespace Glassfall.Presentation
         private float _activeDuration;
         private float _elapsed;
 
+        private float _bossShakeAmplitude;
+        private float _bossShakeDuration;
+        private float _bossShakeElapsed;
+        private float _bossShakeFrequency = 34f;
+        private float _continuousRumbleAmplitude;
+        private float _rumblePhase;
+
         private void Awake()
         {
             CacheCamera();
@@ -61,7 +68,8 @@ namespace Glassfall.Presentation
             Vector3 currentPosition = _camera.transform.position;
             _basePosition = currentPosition - _appliedOffset;
 
-            Vector2 offset = EvaluateOffset(Time.deltaTime);
+            Vector2 offset = EvaluateOffset(Time.deltaTime) +
+                             EvaluateBossShake(Time.unscaledDeltaTime);
             _appliedOffset = new Vector3(offset.x, offset.y, 0f);
             _camera.transform.position = _basePosition + _appliedOffset;
         }
@@ -83,6 +91,44 @@ namespace Glassfall.Presentation
         public void PlayReMerge()
         {
             StartImpulse(remergeAmplitude, remergeDuration);
+        }
+
+        public void PlayCombatImpact(float intensity01 = 1f)
+        {
+            float clamped = Mathf.Clamp01(intensity01);
+            float amp = Mathf.Lerp(splitAmplitude, maxCombinedAmplitude, clamped);
+            float dur = Mathf.Lerp(0.11f, 0.22f, clamped);
+            StartImpulse(amp, dur);
+        }
+
+        public void PlayBossShake(
+            float amplitude,
+            float duration,
+            float frequency = 34f)
+        {
+            if (_camera == null)
+                return;
+
+            float safeAmp = Mathf.Clamp(amplitude, 0f, 0.45f);
+            if (safeAmp <= 0f)
+                return;
+
+            // Keep strongest active shake if a bigger roar/slam is already playing.
+            if (_bossShakeAmplitude > safeAmp &&
+                _bossShakeElapsed < _bossShakeDuration * 0.5f)
+            {
+                return;
+            }
+
+            _bossShakeAmplitude = safeAmp;
+            _bossShakeDuration = Mathf.Max(0.04f, duration);
+            _bossShakeElapsed = 0f;
+            _bossShakeFrequency = Mathf.Clamp(frequency, 8f, 90f);
+        }
+
+        public void SetContinuousRumble(float amplitude)
+        {
+            _continuousRumbleAmplitude = Mathf.Clamp(amplitude, 0f, 0.14f);
         }
 
         private void StartImpulse(float amplitude, float duration)
@@ -131,6 +177,46 @@ namespace Glassfall.Presentation
             return offset;
         }
 
+        private Vector2 EvaluateBossShake(float unscaledDeltaTime)
+        {
+            float dt = Mathf.Max(0f, unscaledDeltaTime);
+            Vector2 total = Vector2.zero;
+
+            if (_continuousRumbleAmplitude > 0.0001f)
+            {
+                _rumblePhase += dt * 48f;
+                float rx = Mathf.Sin(_rumblePhase * 1.13f) * 0.72f +
+                           Mathf.Cos(_rumblePhase * 2.41f) * 0.28f;
+                float ry = Mathf.Cos(_rumblePhase * 1.37f) * 0.72f +
+                           Mathf.Sin(_rumblePhase * 2.17f) * 0.28f;
+                total += new Vector2(rx, ry) * _continuousRumbleAmplitude;
+            }
+
+            if (_bossShakeAmplitude > 0.0001f && _bossShakeDuration > 0f)
+            {
+                _bossShakeElapsed += dt;
+                float u = Mathf.Clamp01(_bossShakeElapsed / _bossShakeDuration);
+                if (u >= 1f)
+                {
+                    _bossShakeAmplitude = 0f;
+                    _bossShakeDuration = 0f;
+                    _bossShakeElapsed = 0f;
+                }
+                else
+                {
+                    float decay = (1f - u) * (1f - u);
+                    float t = _bossShakeElapsed * _bossShakeFrequency;
+                    float sx = Mathf.Sin(t * 1.07f) * 0.65f +
+                               Mathf.Cos(t * 2.63f) * 0.35f;
+                    float sy = Mathf.Cos(t * 1.29f) * 0.65f +
+                               Mathf.Sin(t * 2.11f) * 0.35f;
+                    total += new Vector2(sx, sy) * (_bossShakeAmplitude * decay);
+                }
+            }
+
+            return total;
+        }
+
         private Vector2 NextDirection()
         {
             if (_random == null)
@@ -169,6 +255,10 @@ namespace Glassfall.Presentation
             _activeAmplitude = 0f;
             _activeDuration = 0f;
             _elapsed = 0f;
+            _bossShakeAmplitude = 0f;
+            _bossShakeDuration = 0f;
+            _bossShakeElapsed = 0f;
+            _continuousRumbleAmplitude = 0f;
         }
 
         private void OnValidate()
