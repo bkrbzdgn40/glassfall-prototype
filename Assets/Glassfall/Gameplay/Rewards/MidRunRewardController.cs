@@ -27,6 +27,7 @@ namespace Glassfall.Gameplay.Rewards
         [SerializeField] private MassShearSystem massShearSystem;
         [SerializeField] private WetnessField wetnessField;
         [SerializeField] private ContaminationSystem contaminationSystem;
+        [SerializeField] private SnapMergeBurstSystem snapMergeBurst;
 
         [Header("Decision Freeze")]
         [SerializeField] private bool freezeGameplayDuringChoice = true;
@@ -98,6 +99,19 @@ namespace Glassfall.Gameplay.Rewards
                 : MidRunReward.None;
         }
 
+        public MidRunReward[] CopyCollectedRewards()
+        {
+            if (_completedRewardsByStep.Count == 0)
+                return Array.Empty<MidRunReward>();
+
+            List<int> steps = new List<int>(_completedRewardsByStep.Keys);
+            steps.Sort();
+            MidRunReward[] result = new MidRunReward[steps.Count];
+            for (int i = 0; i < steps.Count; i++)
+                result[i] = _completedRewardsByStep[steps[i]];
+            return result;
+        }
+
         public void Configure(
             DropletSplitSystem playerSplitSystem,
             DropletMergeSystem playerMergeSystem,
@@ -147,7 +161,7 @@ namespace Glassfall.Gameplay.Rewards
 
         private void Update()
         {
-            if (!IsChoosing || Keyboard.current == null)
+            if (!IsChoosing || Keyboard.current == null || Glassfall.Presentation.PauseMenuOverlay.IsPaused)
                 return;
 
             if (Keyboard.current.digit1Key.wasPressedThisFrame ||
@@ -294,6 +308,7 @@ namespace Glassfall.Gameplay.Rewards
             massShearSystem?.ResetRuntimeRewardTuning();
             wetnessField?.ResetRuntimeRewardTuning();
             contaminationSystem?.ResetRuntimeRewardTuning();
+            snapMergeBurst?.ResetRuntimeRewardTuning();
 
             UpdateDiagnostics();
         }
@@ -308,8 +323,9 @@ namespace Glassfall.Gameplay.Rewards
             if (!freezeGameplayDuringChoice || _ownsGameplayFreeze)
                 return;
 
-            _timeScaleBeforeFreeze = Time.timeScale;
-            Time.timeScale = 0f;
+            Glassfall.Gameplay.Run.TimeScaleArbiter.SetLayer(
+                Glassfall.Gameplay.Run.TimeScaleLayer.ModalReward,
+                0f);
             _ownsGameplayFreeze = true;
         }
 
@@ -318,7 +334,8 @@ namespace Glassfall.Gameplay.Rewards
             if (!_ownsGameplayFreeze)
                 return;
 
-            Time.timeScale = _timeScaleBeforeFreeze;
+            Glassfall.Gameplay.Run.TimeScaleArbiter.ClearLayer(
+                Glassfall.Gameplay.Run.TimeScaleLayer.ModalReward);
             _ownsGameplayFreeze = false;
         }
 
@@ -406,6 +423,28 @@ namespace Glassfall.Gameplay.Rewards
                             .PurifyingResonanceRecoveryCleanseMultiplier);
                     return true;
 
+                case MidRunReward.HydroSnap:
+                    if (snapMergeBurst == null)
+                        return false;
+                    snapMergeBurst.ApplyHydroSnapReward(
+                        MidRunRewardRules.HydroSnapRadiusMultiplier,
+                        MidRunRewardRules.HydroSnapPushMultiplier);
+                    return true;
+
+                case MidRunReward.ArcSpill:
+                    if (combat == null)
+                        return false;
+                    combat.ApplyArcSpillReward(
+                        MidRunRewardRules.ArcSpillRadius,
+                        MidRunRewardRules.ArcSpillDamageRatio);
+                    return true;
+
+                case MidRunReward.TidalRecoil:
+                    if (snapMergeBurst == null)
+                        return false;
+                    snapMergeBurst.ApplyTidalRecoilReward();
+                    return true;
+
                 default:
                     return false;
             }
@@ -443,6 +482,9 @@ namespace Glassfall.Gameplay.Rewards
 
             if (contaminationSystem == null)
                 contaminationSystem = FindSceneObject<ContaminationSystem>();
+
+            if (snapMergeBurst == null)
+                snapMergeBurst = FindSceneObject<SnapMergeBurstSystem>();
         }
 
         private void EnsureChoiceRandom()
@@ -491,7 +533,11 @@ namespace Glassfall.Gameplay.Rewards
                 case MidRunReward.StableLink:
                 case MidRunReward.ConductiveResidue:
                 case MidRunReward.ElasticMembrane:
+                case MidRunReward.ArcSpill:
                     return combat != null;
+                case MidRunReward.HydroSnap:
+                case MidRunReward.TidalRecoil:
+                    return snapMergeBurst != null;
                 case MidRunReward.GravitationalDrop:
                 case MidRunReward.DenseCore:
                     return mergedFormIdentity != null;

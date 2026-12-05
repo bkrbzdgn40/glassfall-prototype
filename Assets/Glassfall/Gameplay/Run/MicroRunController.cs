@@ -4,7 +4,9 @@ using Glassfall.Gameplay.Combat;
 using Glassfall.Gameplay.Encounter;
 using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Rewards;
+using Glassfall.Gameplay.Surface;
 using Glassfall.Gameplay.Wetness;
+using Glassfall.Presentation;
 using UnityEngine;
 
 namespace Glassfall.Gameplay.Run
@@ -41,6 +43,7 @@ namespace Glassfall.Gameplay.Run
         [SerializeField] private SeededEncounterCandidatePool[] encounterCandidatePools =
             Array.Empty<SeededEncounterCandidatePool>();
         [SerializeField] private int developmentFixedSeedOverride;
+        [SerializeField] private bool logEncounterPlanToConsole;
 
         [Header("World Segments")]
         [SerializeField] private MicroRunWorldSegment[] worldSegments =
@@ -98,6 +101,7 @@ namespace Glassfall.Gameplay.Run
         private float _runStartedAt = -1f;
         private float _completedElapsedSeconds;
         private float _intermissionRemaining;
+        private float _awaitingArrivalElapsed;
         private float _preparationRemaining;
         private float _recoveryRemaining;
         private float _phaseStartMass;
@@ -121,9 +125,17 @@ namespace Glassfall.Gameplay.Run
         private SeededEncounterPlan _encounterPlan;
         private int _runSeed;
         private bool _encounterPlanGenerated;
+        private EncounterSupportDirector _supportDirector;
+        private SnapMergeBurstSystem _snapMergeBurst;
+        private GlassEnvironmentDirector _environmentDirector;
+        private BossEncounterDirector _bossDirector;
+        private BossFailureSnapshot _lastBossFailureSnapshot;
 
         public MicroRunPhase Phase =>
             _progress != null ? _progress.Phase : MicroRunPhase.ChooseBuild;
+        public BossFailureSnapshot LastBossFailureSnapshot => _lastBossFailureSnapshot;
+        public bool CanRetryBossFromCheckpoint =>
+            Phase == MicroRunPhase.Failed && _lastBossFailureSnapshot.WasWorldBossFight;
         public int CurrentEncounter =>
             _progress != null ? _progress.CurrentEncounter : 0;
         public int EncounterCount =>
@@ -707,6 +719,8 @@ namespace Glassfall.Gameplay.Run
             if (wetnessField == null)
                 wetnessField = FindAnyObjectByType<WetnessField>();
 
+            EnsurePhase2CombatSystems();
+
             // Migrate the original 0.28s serialized value without requiring
             // users to recreate or manually edit the existing scene setup.
             if (encounterCompletionBeatSeconds < 0.50f)
@@ -741,13 +755,16 @@ namespace Glassfall.Gameplay.Run
             if (_progress == null)
                 return;
 
-            _encounterCompletionBeatRemaining = Mathf.Max(
-                0f,
-                _encounterCompletionBeatRemaining -
-                Time.unscaledDeltaTime);
-            _failureBeatRemaining = Mathf.Max(
-                0f,
-                _failureBeatRemaining - Time.unscaledDeltaTime);
+            if (!PauseMenuOverlay.IsPaused)
+            {
+                _encounterCompletionBeatRemaining = Mathf.Max(
+                    0f,
+                    _encounterCompletionBeatRemaining -
+                    Time.unscaledDeltaTime);
+                _failureBeatRemaining = Mathf.Max(
+                    0f,
+                    _failureBeatRemaining - Time.unscaledDeltaTime);
+            }
 
             if (Phase == MicroRunPhase.Failed)
             {
@@ -801,7 +818,8 @@ namespace Glassfall.Gameplay.Run
                 case MicroRunPhase.Encounter:
                     if (_awaitingEncounterArrival)
                     {
-                        if (IsPlayerNearEncounterTarget())
+                        _awaitingArrivalElapsed += Time.deltaTime;
+                        if (IsPlayerNearEncounterTarget() || _awaitingArrivalElapsed >= 3.2f)
                             ActivateCurrentEncounter();
                         break;
                     }
@@ -810,6 +828,8 @@ namespace Glassfall.Gameplay.Run
                         arcHunter.IsDefeated &&
                         _progress.DefeatEncounter())
                     {
+                        _bossDirector?.EndBossEncounter(bossDefeated: true);
+                        _supportDirector?.ClearSupport(combat);
                         combat?.SetEncounterActive(false);
                         _encounterCompletionBeatRemaining =
                             Mathf.Max(0f, encounterCompletionBeatSeconds);
@@ -863,11 +883,15 @@ namespace Glassfall.Gameplay.Run
                     bool reachedRecoveryTarget = HasReachedPhaseMassGainTarget(
                         _phaseBestMassGain,
                         _phaseTargetMass - _phaseStartMass);
+                    bool arrivedEarlyAtNextBeacon =
+                        _recoveryRemaining <= Mathf.Max(0f, recoveryMaxSeconds - 0.8f) &&
+                        IsPlayerAtNextBeacon(2.6f);
                     if ((reachedRecoveryTarget ||
+                         arrivedEarlyAtNextBeacon ||
                          _recoveryRemaining <= 0f) &&
                         _progress.CompleteRecovery())
                     {
-                        if (reachedRecoveryTarget)
+                        if (reachedRecoveryTarget || arrivedEarlyAtNextBeacon)
                             contaminationSystem?.ApplyRecoveryCleanse();
                         BeginIntermission();
                     }
@@ -891,6 +915,8 @@ namespace Glassfall.Gameplay.Run
 
         private void PrepareChooseBuildState()
         {
+            _bossDirector?.EndBossEncounter(bossDefeated: false);
+            _supportDirector?.ClearSupport(combat);
             combat?.SetEncounterActive(false);
             rewardController?.ResetRewardsForSession();
             ApplyNeutralPopulationPolicy();
@@ -916,10 +942,20 @@ namespace Glassfall.Gameplay.Run
             _worldHandoffCount = 0;
             contaminationSystem?.ResetForNewRun();
             GenerateEncounterPlanForNewRun();
+            _environmentDirector?.InitializeForRun(
+                _runSeed,
+                this,
+                splitSystem,
+                FindAnyObjectByType<Glassfall.Gameplay.Link.SplitLinkSystem>(),
+                combat,
+                wetnessField,
+                contaminationSystem,
+                arcHunter != null ? arcHunter.PlayableBounds : null);
         }
 
         private void BeginPreparationPhase()
         {
+            _bossDirector?.EndBossEncounter(bossDefeated: false);
             combat?.SetEncounterActive(false);
             neutralSpawner?.BeginRun();
             ApplyNeutralPopulationPolicy(true);
@@ -939,6 +975,7 @@ namespace Glassfall.Gameplay.Run
         private void BeginResonanceObjective()
         {
             _awaitingEncounterArrival = false;
+            _bossDirector?.EndBossEncounter(bossDefeated: false);
             combat?.SetEncounterActive(false);
             ApplyNeutralPopulationPolicy();
 
@@ -947,6 +984,7 @@ namespace Glassfall.Gameplay.Run
 
             if (resonanceNode != null)
             {
+                PositionResonanceNodeRandomly();
                 resonanceNode.gameObject.SetActive(true);
                 resonanceNode.ResetNode();
             }
@@ -963,6 +1001,7 @@ namespace Glassfall.Gameplay.Run
                 return;
             }
 
+            _bossDirector?.EndBossEncounter(bossDefeated: false);
             combat?.SetEncounterActive(false);
             _awaitingEncounterArrival = false;
 
@@ -1010,14 +1049,48 @@ namespace Glassfall.Gameplay.Run
             arcHunter.gameObject.SetActive(false);
             arcHunter.transform.position = encounterPosition;
             arcHunter.ResetHunter();
+            bool isWorldBoss = IsCurrentWorldFinalEncounter || IsRunFinalEncounter || CurrentEncounter >= EncounterCount;
+            if (isWorldBoss)
+            {
+                int worldIdx = CurrentWorldSegmentIndex;
+                string bossTitle = worldIdx == 0
+                    ? "☠ BUĞU KORUYUCUSU  ·  BÖLÜM BOSSU"
+                    : worldIdx == 1
+                        ? "☠ NEON HÜKÜMDARI  ·  BÖLÜM BOSSU"
+                        : "☠ FIRTINA ÇEKİRDEĞİ  ·  FİNAL BOSSU";
+                float hpScale = BossFairFightRules.GetWorldBossHpMultiplier(worldIdx);
+                float sizeScale = worldIdx == 0 ? 1.38f : worldIdx == 1 ? 1.44f : 1.50f;
+                arcHunter.ConfigureBossTier(true, bossTitle, hpScale, sizeScale, worldIdx);
+
+                arcHunter.ConfigureCombatCycle(
+                    preferredDistance: 2.55f,
+                    telegraphDuration: 0.48f,
+                    attackDashSpeed: 6.6f,
+                    attackMaxDistance: 3.45f,
+                    recoverDuration: 0.55f,
+                    repositionDuration: 0.60f,
+                    attackCooldown: 0.82f,
+                    avoidanceRadius: 0.55f);
+            }
+            else
+            {
+                arcHunter.ConfigureBossTier(false);
+                arcHunter.ConfigureCombatCycle();
+            }
             arcHunter.ConfigureMovementMode(
                 ResolveMovementModeForEncounter(CurrentEncounter));
 
             _awaitingEncounterArrival = true;
+            _awaitingArrivalElapsed = 0f;
             if (IsPlayerNearEncounterTarget())
+            {
                 ActivateCurrentEncounter();
+            }
             else
+            {
+                _bossDirector?.EndBossEncounter(bossDefeated: false);
                 combat?.SetEncounterActive(false);
+            }
             _intermissionRemaining = 0f;
         }
 
@@ -1036,6 +1109,14 @@ namespace Glassfall.Gameplay.Run
             wetnessField?.Clear();
             _activeWorldSegmentIndex = segmentIndex;
             _worldHandoffCount++;
+            // Replenish neutral droplet budget per new world so World 2 & World 3 never starve!
+            neutralSpawner?.AddWorldSpawnBudget(20);
+            _environmentDirector?.ApplyWorldTheme(
+                segmentIndex,
+                _runSeed + segmentIndex * 997,
+                arcHunter != null ? arcHunter.PlayableBounds : null,
+                wetnessField,
+                playHandoffPulse: true);
         }
 
         private void ActivateCurrentEncounter()
@@ -1045,7 +1126,138 @@ namespace Glassfall.Gameplay.Run
 
             _awaitingEncounterArrival = false;
             arcHunter.gameObject.SetActive(true);
+
+            if (arcHunter.IsWorldBoss)
+            {
+                if (_bossDirector == null)
+                    _bossDirector = BossEncounterDirector.EnsureInstalled(this);
+
+                combat?.SetEncounterActive(false);
+                int encounterSnapshot = CurrentEncounter;
+                _bossDirector.BeginBossEntrance(
+                    arcHunter,
+                    splitSystem,
+                    arcHunter.PlayableBounds,
+                    CurrentWorldSegmentIndex,
+                    onIntroComplete: () =>
+                    {
+                        if (Phase != MicroRunPhase.Encounter ||
+                            CurrentEncounter != encounterSnapshot ||
+                            arcHunter == null ||
+                            arcHunter.IsDefeated)
+                        {
+                            return;
+                        }
+
+                        // Pure Boss duel: boss summons its own Phase 2 minions so first attempt & checkpoint retry stay fair!
+                        _supportDirector?.ClearSupport(combat);
+                        combat?.SetEncounterActive(true);
+                    });
+                return;
+            }
+
             combat?.SetEncounterActive(true);
+            _supportDirector?.SpawnSupportForEncounter(
+                CurrentEncounter,
+                arcHunter.transform.position,
+                GetPlayerFocusPosition(),
+                combat,
+                FindAnyObjectByType<Glassfall.Gameplay.Link.SplitLinkSystem>(),
+                wetnessField,
+                contaminationSystem,
+                arcHunter.PlayableBounds);
+        }
+
+        private Vector2 GetPlayerFocusPosition()
+        {
+            if (splitSystem == null || splitSystem.PrimaryTransform == null)
+                return Vector2.zero;
+
+            Vector2 focus = splitSystem.PrimaryTransform.position;
+            if (splitSystem.IsSplit && splitSystem.MirrorTransform != null)
+                focus = Vector2.Lerp(focus, splitSystem.MirrorTransform.position, 0.5f);
+            return focus;
+        }
+
+        private void PositionResonanceNodeRandomly()
+        {
+            if (resonanceNode == null)
+                return;
+
+            Collider2D boundsCollider = arcHunter != null ? arcHunter.PlayableBounds : null;
+            if (boundsCollider == null)
+                return;
+
+            Bounds b = boundsCollider.bounds;
+            const float edgeMargin = 1.6f;
+            float minX = b.min.x + edgeMargin;
+            float maxX = b.max.x - edgeMargin;
+            float minY = b.min.y + edgeMargin;
+            float maxY = b.max.y - edgeMargin;
+            if (minX >= maxX || minY >= maxY)
+                return;
+
+            Vector2 playerPos = GetPlayerFocusPosition();
+            System.Random rng = new System.Random(
+                unchecked(_runSeed ^ (Environment.TickCount * 397)));
+
+            Vector2 best = b.center;
+            float bestDist = -1f;
+            const float preferredMinDist = 3.6f;
+            const float preferredMaxDist = 9.5f;
+
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                float x = Mathf.Lerp(minX, maxX, (float)rng.NextDouble());
+                float y = Mathf.Lerp(minY, maxY, (float)rng.NextDouble());
+                Vector2 candidate = new Vector2(x, y);
+                float dist = Vector2.Distance(candidate, playerPos);
+
+                if (dist >= preferredMinDist && dist <= preferredMaxDist)
+                {
+                    best = candidate;
+                    break;
+                }
+
+                if (dist > bestDist)
+                {
+                    bestDist = dist;
+                    best = candidate;
+                }
+            }
+
+            resonanceNode.transform.position = new Vector3(
+                best.x,
+                best.y,
+                resonanceNode.transform.position.z);
+        }
+
+        private void EnsurePhase2CombatSystems()
+        {
+            _supportDirector = GetComponent<EncounterSupportDirector>();
+            if (_supportDirector == null)
+                _supportDirector = gameObject.AddComponent<EncounterSupportDirector>();
+
+            _snapMergeBurst = FindAnyObjectByType<SnapMergeBurstSystem>();
+            if (_snapMergeBurst == null)
+            {
+                _snapMergeBurst = gameObject.AddComponent<SnapMergeBurstSystem>();
+                _snapMergeBurst.Configure(splitSystem, combat, wetnessField);
+            }
+
+            SnapMergeShockwaveVisual shockwaveVisual =
+                FindAnyObjectByType<SnapMergeShockwaveVisual>();
+            if (shockwaveVisual == null)
+            {
+                shockwaveVisual = gameObject.AddComponent<SnapMergeShockwaveVisual>();
+                shockwaveVisual.Configure(_snapMergeBurst);
+            }
+
+            _environmentDirector = GetComponent<GlassEnvironmentDirector>();
+            if (_environmentDirector == null)
+                _environmentDirector = gameObject.AddComponent<GlassEnvironmentDirector>();
+
+            _bossDirector = BossEncounterDirector.EnsureInstalled(this);
         }
 
         private bool IsPlayerNearEncounterTarget()
@@ -1054,19 +1266,39 @@ namespace Glassfall.Gameplay.Run
                 splitSystem.PrimaryTransform == null)
                 return false;
 
-            Vector2 focus = splitSystem.PrimaryTransform.position;
+            Vector2 targetPos = CurrentEncounterTargetPosition;
+            float radius = Mathf.Max(EncounterActivationRadius, 4.4f);
+            Vector2 primaryPos = splitSystem.PrimaryTransform.position;
+            if (Vector2.Distance(primaryPos, targetPos) <= radius)
+                return true;
+
             if (splitSystem.IsSplit && splitSystem.MirrorTransform != null)
             {
-                focus = Vector2.Lerp(
-                    focus,
-                    splitSystem.MirrorTransform.position,
-                    0.5f);
+                Vector2 mirrorPos = splitSystem.MirrorTransform.position;
+                if (Vector2.Distance(mirrorPos, targetPos) <= radius)
+                    return true;
+                Vector2 mid = Vector2.Lerp(primaryPos, mirrorPos, 0.5f);
+                if (Vector2.Distance(mid, targetPos) <= radius)
+                    return true;
             }
 
-            return Vector2.Distance(
-                       focus,
-                       CurrentEncounterTargetPosition) <=
-                EncounterActivationRadius;
+            return false;
+        }
+
+        private bool IsPlayerAtNextBeacon(float radius)
+        {
+            if (splitSystem == null || splitSystem.PrimaryTransform == null)
+                return false;
+            if (!TryGetNextEncounterTargetPosition(out Vector2 nextTarget))
+                return false;
+
+            if (Vector2.Distance(splitSystem.PrimaryTransform.position, nextTarget) <= radius)
+                return true;
+            if (splitSystem.IsSplit && splitSystem.MirrorTransform != null &&
+                Vector2.Distance(splitSystem.MirrorTransform.position, nextTarget) <= radius)
+                return true;
+
+            return false;
         }
 
         private void StartMassPhase(
@@ -1164,6 +1396,26 @@ namespace Glassfall.Gameplay.Run
             _failureBeatRemaining = Mathf.Max(0f, failureBeatSeconds);
             _awaitingEncounterArrival = false;
 
+            // Part 3 Step 7 (The Retry): Snapshot boss remaining HP ("6% LEFT!") & Phase 2 Checkpoint!
+            if (phaseBeforeFailure == MicroRunPhase.Encounter &&
+                arcHunter != null &&
+                arcHunter.IsWorldBoss &&
+                !arcHunter.IsDefeated)
+            {
+                BossThemePalette pal = BossEntranceTimeline.GetPalette(arcHunter.BossWorldIndex);
+                _lastBossFailureSnapshot = new BossFailureSnapshot(
+                    wasWorldBossFight: true,
+                    bossDisplayName: pal.DisplayName,
+                    remainingHp01: arcHunter.Health01,
+                    phase2CheckpointReached: arcHunter.IsPhase2CheckpointSaved,
+                    worldIndex: arcHunter.BossWorldIndex);
+            }
+            else
+            {
+                _lastBossFailureSnapshot = default;
+            }
+
+            _bossDirector?.EndBossEncounter(bossDefeated: false);
             combat?.SetEncounterActive(false);
             neutralSpawner?.SetPopulationRefillActive(false);
 
@@ -1173,6 +1425,103 @@ namespace Glassfall.Gameplay.Run
             if (arcHunter != null)
                 arcHunter.gameObject.SetActive(false);
 
+            return true;
+        }
+
+        /// <summary>
+        /// Part 3 Step 7 (The Retry): Puts the player straight back into the World Boss
+        /// fight at the Phase 2 (50% HP) checkpoint if reached, or cleanly at the Boss start
+        /// without losing run progress or replaying the entrance cutscene.
+        /// </summary>
+        public bool TryRetryBossFromCheckpoint()
+        {
+            if (!CanRetryBossFromCheckpoint || _progress == null || arcHunter == null)
+                return false;
+
+            if (!_progress.RetryCurrentEncounterFromCheckpoint())
+                return false;
+
+            _failureBeatRemaining = 0f;
+            _awaitingEncounterArrival = false;
+
+            // Cleanse player contamination WITHOUT wiping earned mid-run rewards (e.g. PurifyingResonance)!
+            contaminationSystem?.ClearContamination();
+            if (splitSystem != null)
+            {
+                if (splitSystem.IsSplit)
+                    splitSystem.TryForceMerge();
+                if (splitSystem.PrimaryController != null)
+                {
+                    if (splitSystem.PrimaryController.CurrentMass < 12f)
+                        splitSystem.PrimaryController.SetMass(12f);
+                }
+            }
+
+            int worldIdx = _lastBossFailureSnapshot.WorldIndex;
+            Vector2 bossPos = arcHunter.transform.position;
+            Vector2 playerSpot = bossPos + new Vector2(-2.4f, -1.8f);
+            if (arcHunter.PlayableBounds != null)
+            {
+                Bounds b = arcHunter.PlayableBounds.bounds;
+                playerSpot.x = Mathf.Clamp(playerSpot.x, b.min.x + 1.0f, b.max.x - 1.0f);
+                playerSpot.y = Mathf.Clamp(playerSpot.y, b.min.y + 1.0f, b.max.y - 1.0f);
+            }
+            if (splitSystem != null && splitSystem.PrimaryController != null)
+            {
+                splitSystem.PrimaryController.transform.position = playerSpot;
+                Rigidbody2D rb = splitSystem.PrimaryController.GetComponent<Rigidbody2D>();
+                if (rb != null)
+                {
+                    rb.position = playerSpot;
+                    rb.linearVelocity = Vector2.zero;
+                }
+            }
+
+            _supportDirector?.ClearSupport(combat);
+            arcHunter.gameObject.SetActive(true);
+
+            if (_bossDirector == null)
+                _bossDirector = BossEncounterDirector.EnsureInstalled(this);
+
+            BossEncounterDirector.ComputeArenaSealGeometry(
+                bossPos,
+                playerSpot,
+                arcHunter.PlayableBounds,
+                out Vector2 arenaCenter,
+                out float arenaRadius);
+
+            if (_lastBossFailureSnapshot.Phase2CheckpointReached)
+            {
+                arcHunter.RestoreBossToPhase2Checkpoint(arenaCenter, arenaRadius - 0.95f);
+            }
+            else
+            {
+                float hpScale = BossFairFightRules.GetWorldBossHpMultiplier(worldIdx);
+                float sizeScale = worldIdx == 0 ? 1.38f : worldIdx == 1 ? 1.44f : 1.50f;
+                arcHunter.ResetHunter();
+                arcHunter.ConfigureBossTier(true, _lastBossFailureSnapshot.BossDisplayName, hpScale, sizeScale, worldIdx);
+                arcHunter.ConfigureCombatCycle(
+                    preferredDistance: 2.55f,
+                    telegraphDuration: 0.48f,
+                    attackDashSpeed: 6.6f,
+                    attackMaxDistance: 3.45f,
+                    recoverDuration: 0.55f,
+                    repositionDuration: 0.60f,
+                    attackCooldown: 0.82f,
+                    avoidanceRadius: 0.55f);
+                arcHunter.ConfigureMovementMode(ResolveMovementModeForEncounter(CurrentEncounter));
+            }
+
+            _bossDirector.ResumeBossFromCheckpoint(
+                arcHunter,
+                splitSystem,
+                arcHunter.PlayableBounds,
+                worldIdx,
+                phase2BrokenArena: _lastBossFailureSnapshot.Phase2CheckpointReached);
+
+            combat?.SetEncounterActive(true);
+            neutralSpawner?.SetPopulationRefillActive(true);
+            RunSummaryOverlay.DismissForCheckpointRetry();
             return true;
         }
 
@@ -1309,45 +1658,55 @@ namespace Glassfall.Gameplay.Run
                 playableBounds);
             _encounterPlanGenerated = true;
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log(
-                "[Glassfall M28A] Run seed=" +
-                _runSeed +
-                " plan=" +
-                _encounterPlan.Signature);
-            SeededEncounterPlanEntry[] entries =
-                _encounterPlan.CopyEntries();
-            for (int i = 0; i < entries.Length; i++)
+            if (Application.isEditor || Debug.isDebugBuild)
             {
-                Debug.Log(
-                    "[Glassfall M28A] E" +
-                    entries[i].EncounterIndex +
-                    " " +
-                    entries[i].WorldId +
-                    " mode=" +
-                    entries[i].MovementMode +
-                    " target=" +
-                    entries[i].TargetPosition +
-                    (entries[i].UsedFallback ? " fallback" : string.Empty));
-                if (entries[i].UsedFallback)
+                if (logEncounterPlanToConsole)
                 {
-                    Debug.LogWarning(
-                        "[Glassfall M28A] Spawn fallback for E" +
-                        entries[i].EncounterIndex +
-                        " at " +
-                        entries[i].TargetPosition +
-                        ". Authored candidate pool was invalid or empty.");
+                    Debug.Log(
+                        "[Glassfall M28A] Run seed=" +
+                        _runSeed +
+                        " plan=" +
+                        _encounterPlan.Signature);
+                }
+
+                SeededEncounterPlanEntry[] entries =
+                    _encounterPlan.CopyEntries();
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    if (logEncounterPlanToConsole)
+                    {
+                        Debug.Log(
+                            "[Glassfall M28A] E" +
+                            entries[i].EncounterIndex +
+                            " " +
+                            entries[i].WorldId +
+                            " mode=" +
+                            entries[i].MovementMode +
+                            " target=" +
+                            entries[i].TargetPosition +
+                            (entries[i].UsedFallback ? " fallback" : string.Empty));
+                    }
+
+                    if (entries[i].UsedFallback)
+                    {
+                        Debug.LogWarning(
+                            "[Glassfall M28A] Spawn fallback for E" +
+                            entries[i].EncounterIndex +
+                            " at " +
+                            entries[i].TargetPosition +
+                            ". Authored candidate pool was invalid or empty.");
+                    }
                 }
             }
-#endif
         }
 
         private int ResolveRunSeed()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (developmentFixedSeedOverride != 0)
+            if ((Application.isEditor || Debug.isDebugBuild) &&
+                developmentFixedSeedOverride != 0)
+            {
                 return developmentFixedSeedOverride;
-#endif
+            }
 
             long ticks = DateTime.UtcNow.Ticks;
             return unchecked((int)(ticks ^ (ticks >> 32) ^ Environment.TickCount));
@@ -1355,9 +1714,11 @@ namespace Glassfall.Gameplay.Run
 
         private SeededEncounterCandidatePool[] BuildDefaultCandidatePools()
         {
+            int slotCount = Mathf.Max(
+                SeededEncounterPlanBuilder.RequiredSlotCount,
+                GetEncounterCount());
             SeededEncounterCandidatePool[] pools =
-                new SeededEncounterCandidatePool[
-                    SeededEncounterPlanBuilder.RequiredSlotCount];
+                new SeededEncounterCandidatePool[slotCount];
             for (int slot = 0; slot < pools.Length; slot++)
             {
                 Vector2 authoredPosition =

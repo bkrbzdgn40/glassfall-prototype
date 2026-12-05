@@ -41,6 +41,9 @@ TagManager:
   - name: Default
     uniqueID: 0
     locked: 0
+  - name: Droplets
+    uniqueID: 1742910851
+    locked: 0
   m_RenderingLayers:
   - Default
   m_MigratedRenderPipelines: []

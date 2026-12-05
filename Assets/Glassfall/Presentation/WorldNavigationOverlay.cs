@@ -39,6 +39,7 @@ namespace Glassfall.Presentation
         private GUIStyle _indicatorStyle;
         private GUIStyle _indicatorBoxStyle;
         private GUIStyle _indicatorShadowStyle;
+        private float _nextResolveTime;
 
         public void Configure(
             Camera camera,
@@ -108,9 +109,11 @@ namespace Glassfall.Presentation
             if (targetCamera == null ||
                 runController == null ||
                 runController.Phase == MicroRunPhase.ChooseBuild ||
+                runController.Phase == MicroRunPhase.RewardChoice ||
                 runController.Phase == MicroRunPhase.Complete ||
                 runController.Phase == MicroRunPhase.Failed ||
-                runController.IsFailureBeat)
+                runController.IsFailureBeat ||
+                BossEncounterDirector.IsBossIntroActive)
             {
                 return;
             }
@@ -144,6 +147,19 @@ namespace Glassfall.Presentation
 
         private void ResolveReferences()
         {
+            if (targetCamera != null &&
+                runController != null &&
+                splitSystem != null &&
+                arcHunter != null &&
+                resonanceNode != null)
+            {
+                return;
+            }
+
+            if (Time.unscaledTime < _nextResolveTime)
+                return;
+            _nextResolveTime = Time.unscaledTime + 0.5f;
+
             if (targetCamera == null)
                 targetCamera = Camera.main;
             if (runController == null)
@@ -256,42 +272,45 @@ namespace Glassfall.Presentation
             if (!TryGetOffscreenPosition(worldPosition, out Vector2 screenPosition))
                 return;
 
+            if (PauseMenuOverlay.IsPaused || RunSummaryOverlay.IsSummaryOpen)
+                return;
+
             screenPosition.y += indicatorIndex * indicatorSpacing;
-            screenPosition = ClampIndicatorToScreen(screenPosition);
+            float pillW = Mathf.Max(140f, indicatorWidth);
+            float pillH = Mathf.Max(28f, indicatorHeight);
+            screenPosition = ClampIndicatorToScreen(screenPosition, pillW, pillH);
             Rect rect = new Rect(
-                screenPosition.x - indicatorWidth * 0.5f,
-                screenPosition.y - indicatorHeight * 0.5f,
-                indicatorWidth,
-                indicatorHeight);
-            Rect outlineRect = new Rect(
-                rect.x - 1f,
-                rect.y - 1f,
-                rect.width + 2f,
-                rect.height + 2f);
+                screenPosition.x - pillW * 0.5f,
+                screenPosition.y - pillH * 0.5f,
+                pillW,
+                pillH);
+
+            string localized = label switch
+            {
+                "RESONANCE" => "REZONANS",
+                "NEXT AREA" => "SONRAKİ ALAN",
+                "NEXT HUNT" => "SONRAKİ AV",
+                "ENEMY" => "DÜŞMAN",
+                "PRIMARY" => "ANA DAMLA",
+                "MIRROR" => "AYNA DAMLA",
+                _ => label
+            };
+            string text = GetDirectionGlyph(worldPosition) + " " + localized;
+
+            _indicatorStyle.wordWrap = false;
+            _indicatorStyle.fontSize = 11;
+            _indicatorShadowStyle.wordWrap = false;
+            _indicatorShadowStyle.fontSize = 11;
 
             Color previousColor = GUI.color;
-            GUI.color = new Color(
-                color.r,
-                color.g,
-                color.b,
-                0.34f);
-            GUI.Box(outlineRect, GUIContent.none, _indicatorBoxStyle);
-            GUI.color = new Color(
-                0.01f,
-                0.04f,
-                0.07f,
-                backgroundAlpha);
-            GUI.Box(rect, GUIContent.none, _indicatorBoxStyle);
-            GUI.color = new Color(0f, 0f, 0f, 0.78f);
+            GlassUiTheme.DrawGlassPill(rect, color, 0.95f, 0.14f);
+            GUI.color = new Color(0f, 0f, 0f, 0.72f);
             GUI.Label(
                 new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height),
-                GetDirectionGlyph(worldPosition) + "  " + label,
+                text,
                 _indicatorShadowStyle);
             GUI.color = color;
-            GUI.Label(
-                rect,
-                GetDirectionGlyph(worldPosition) + "  " + label,
-                _indicatorStyle);
+            GUI.Label(rect, text, _indicatorStyle);
             GUI.color = previousColor;
             indicatorIndex++;
         }
@@ -338,10 +357,10 @@ namespace Glassfall.Presentation
             return true;
         }
 
-        private Vector2 ClampIndicatorToScreen(Vector2 position)
+        private Vector2 ClampIndicatorToScreen(Vector2 position, float pillW, float pillH)
         {
-            float halfWidth = indicatorWidth * 0.5f;
-            float halfHeight = indicatorHeight * 0.5f;
+            float halfWidth = pillW * 0.5f;
+            float halfHeight = pillH * 0.5f;
             position.x = Mathf.Clamp(
                 position.x,
                 edgePadding + halfWidth,
@@ -351,26 +370,29 @@ namespace Glassfall.Presentation
                 edgePadding + halfHeight,
                 Screen.height - edgePadding - halfHeight);
 
-            // Keep navigation prompts out of the two persistent HUD cards.
-            Rect massCard = new Rect(16f, 108f, 310f, 112f);
-            Rect objectiveCard = new Rect(
-                Screen.width - 406f,
-                16f,
-                390f,
-                132f);
+            // Keep navigation prompts clear of active Boss Bar, Bottom Avalanche Bar, and Micro-HUD pill.
             Rect indicatorRect = new Rect(
                 position.x - halfWidth,
                 position.y - halfHeight,
-                indicatorWidth,
-                indicatorHeight);
-            if (indicatorRect.Overlaps(massCard))
-                position.y = massCard.yMax + halfHeight + 8f;
-            if (indicatorRect.Overlaps(objectiveCard))
-                position.y = objectiveCard.yMax + halfHeight + 8f;
+                pillW,
+                pillH);
+
+            float topBarW = Mathf.Min(680f, Screen.width * 0.62f);
+            float topBarH = arcHunter != null && arcHunter.IsWorldBoss && arcHunter.gameObject.activeInHierarchy
+                ? 158f
+                : 74f;
+            Rect topHudZone = new Rect((Screen.width - topBarW) * 0.5f, 0f, topBarW, topBarH);
+            if (indicatorRect.Overlaps(topHudZone))
+                position.y = topHudZone.yMax + halfHeight + 8f;
+
+            Rect bottomBarZone = new Rect(0f, Screen.height - 62f, Screen.width, 62f);
+            indicatorRect.y = position.y - halfHeight;
+            if (indicatorRect.Overlaps(bottomBarZone))
+                position.y = bottomBarZone.yMin - halfHeight - 8f;
 
             return new Vector2(
-                Mathf.Clamp(position.x, halfWidth, Screen.width - halfWidth),
-                Mathf.Clamp(position.y, halfHeight, Screen.height - halfHeight));
+                Mathf.Clamp(position.x, halfWidth + 8f, Screen.width - halfWidth - 8f),
+                Mathf.Clamp(position.y, halfHeight + 8f, Screen.height - halfHeight - 8f));
         }
 
         private string GetDirectionGlyph(Vector2 worldPosition)

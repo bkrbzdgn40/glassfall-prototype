@@ -14,7 +14,10 @@ namespace Glassfall.Gameplay.Rewards
         HighCohesion = 7,
         ElasticMembrane = 8,
         SlowEvaporation = 9,
-        PurifyingResonance = 10
+        PurifyingResonance = 10,
+        HydroSnap = 11,
+        ArcSpill = 12,
+        TidalRecoil = 13
     }
 
     public enum MidRunRewardCategory
@@ -47,6 +50,10 @@ namespace Glassfall.Gameplay.Rewards
         public const float ElasticMembraneStableDistanceMultiplier = 1.20f;
         public const float SlowEvaporationDecayMultiplier = 0.75f;
         public const float PurifyingResonanceRecoveryCleanseMultiplier = 1.15f;
+        public const float HydroSnapRadiusMultiplier = 1.45f;
+        public const float HydroSnapPushMultiplier = 1.65f;
+        public const float ArcSpillRadius = 3.6f;
+        public const float ArcSpillDamageRatio = 0.45f;
 
         private static readonly MidRunReward[] Pool =
         {
@@ -59,7 +66,10 @@ namespace Glassfall.Gameplay.Rewards
             MidRunReward.HighCohesion,
             MidRunReward.ElasticMembrane,
             MidRunReward.SlowEvaporation,
-            MidRunReward.PurifyingResonance
+            MidRunReward.PurifyingResonance,
+            MidRunReward.HydroSnap,
+            MidRunReward.ArcSpill,
+            MidRunReward.TidalRecoil
         };
 
         public static int PoolSize => Pool.Length;
@@ -77,14 +87,17 @@ namespace Glassfall.Gameplay.Rewards
                 case MidRunReward.EfficientDivision:
                 case MidRunReward.StableLink:
                 case MidRunReward.ElasticMembrane:
+                case MidRunReward.TidalRecoil:
                     return MidRunRewardCategory.LinkSplit;
                 case MidRunReward.AbsorbentCore:
                 case MidRunReward.GravitationalDrop:
                 case MidRunReward.DenseCore:
                 case MidRunReward.HighCohesion:
+                case MidRunReward.HydroSnap:
                     return MidRunRewardCategory.MergedMass;
                 case MidRunReward.ConductiveResidue:
                 case MidRunReward.SlowEvaporation:
+                case MidRunReward.ArcSpill:
                     return MidRunRewardCategory.WetnessConductivity;
                 case MidRunReward.PurifyingResonance:
                     return MidRunRewardCategory.RecoveryResonance;

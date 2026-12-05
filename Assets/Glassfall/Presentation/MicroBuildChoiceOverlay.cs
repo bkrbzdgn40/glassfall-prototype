@@ -1,5 +1,7 @@
 using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Combat;
+using Glassfall.Gameplay.Rewards;
+using Glassfall.Gameplay.Run;
 using UnityEngine;
 
 namespace Glassfall.Presentation
@@ -9,18 +11,23 @@ namespace Glassfall.Presentation
     {
         [SerializeField] private MicroBuildChoiceController controller;
 
+        private MicroRunController _runController;
+        private MidRunRewardController _rewardController;
+
         [Min(0.5f)]
         [SerializeField] private float selectionFeedbackSeconds = 2.5f;
 
         private GUIStyle _headerStyle;
         private GUIStyle _hintStyle;
-        private GUIStyle _cardStyle;
-        private GUIStyle _keyStyle;
-        private GUIStyle _cardTitleStyle;
-        private GUIStyle _cardBodyStyle;
         private GUIStyle _feedbackStyle;
         private GUIStyle _statusTitleStyle;
         private GUIStyle _statusBodyStyle;
+
+        private float _choiceElapsed;
+        private float _lastGuiTime = -1f;
+        private float _hover0;
+        private float _hover1;
+        private float _hover2;
 
         public void Configure(MicroBuildChoiceController source)
         {
@@ -31,6 +38,10 @@ namespace Glassfall.Presentation
         {
             if (controller == null)
                 controller = GetComponent<MicroBuildChoiceController>();
+            _runController = GetComponent<MicroRunController>() ?? FindAnyObjectByType<MicroRunController>();
+            _rewardController = GetComponent<MidRunRewardController>() ?? FindAnyObjectByType<MidRunRewardController>();
+            PauseMenuOverlay.EnsureInstalled(controller);
+            RunSummaryOverlay.EnsureInstalled(controller);
         }
 
         private void OnGUI()
@@ -38,41 +49,57 @@ namespace Glassfall.Presentation
             if (controller == null)
                 return;
 
+            if (MainMenuCanvasController.IsMenuOpen ||
+                MainMenuOverlay.IsMenuOpen ||
+                PauseMenuOverlay.IsPaused)
+            {
+                _choiceElapsed = 0f;
+                _lastGuiTime = -1f;
+                return;
+            }
+
             EnsureStyles();
 
             if (!controller.HasChoice)
             {
+                GUI.depth = -100;
                 DrawChoiceOverlay();
                 return;
             }
 
-            DrawPersistentBuildStatus();
-
-            if (Time.unscaledTime <=
-                controller.SelectedAtUnscaledTime + selectionFeedbackSeconds)
-            {
-                DrawSelectionFeedback();
-            }
+            // Active build & collected upgrades are now shown cleanly inside the ESC Pause Menu
+            // so gameplay stays uncluttered and immersive.
         }
 
         private void DrawChoiceOverlay()
         {
+            float now = Time.unscaledTime;
+            float dt = _lastGuiTime < 0f ? 0.016f : Mathf.Clamp(now - _lastGuiTime, 0f, 0.05f);
+            _lastGuiTime = now;
+            _choiceElapsed += dt;
+
+            // Subtle atmospheric dark glass veil
+            Color prev = GUI.color;
+            GUI.color = new Color(0.01f, 0.03f, 0.06f, 0.56f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = prev;
+
             const float sideMargin = 36f;
-            const float cardGap = 18f;
-            const float headerHeight = 78f;
-            const float footerHeight = 42f;
+            const float cardGap = 20f;
+            const float headerHeight = 82f;
+            const float footerHeight = 44f;
 
             float availableWidth = Mathf.Max(
-                720f,
+                300f,
                 Screen.width - sideMargin * 2f);
 
-            float totalWidth = Mathf.Min(1180f, availableWidth);
+            float totalWidth = Mathf.Min(1120f, availableWidth);
             float cardWidth = (totalWidth - cardGap * 2f) / 3f;
 
             float desiredCardHeight = Mathf.Clamp(
-                Screen.height * 0.50f,
-                280f,
-                390f);
+                Screen.height * 0.52f,
+                356f,
+                404f);
 
             float totalHeight =
                 headerHeight + desiredCardHeight + footerHeight;
@@ -81,129 +108,94 @@ namespace Glassfall.Presentation
             float top = (Screen.height - totalHeight) * 0.5f;
 
             GUI.Label(
-                new Rect(left, top, totalWidth, 48f),
-                "CHOOSE A BUILD",
+                new Rect(left, top, totalWidth, 44f),
+                "REZONANSINI SEÇ",
                 _headerStyle);
 
             GUI.Label(
-                new Rect(left, top + 46f, totalWidth, 28f),
-                "Click a card or press 1 / 2 / 3",
+                new Rect(left, top + 44f, totalWidth, 26f),
+                "Bir prizma kartına tıkla veya  1  ·  2  ·  3  tuşlarına bas",
                 _hintStyle);
 
             float cardsTop = top + headerHeight;
 
-            DrawBuildCard(
-                new Rect(
-                    left,
-                    cardsTop,
-                    cardWidth,
-                    desiredCardHeight),
-                MicroBuildChoice.ConductiveFocus,
-                "1",
-                "CONDUCTIVE FOCUS",
-                "Wet targets conduct earlier\nand hit harder.",
-                "Best for route planning and\nwet-trail setup.",
-                new Color(0.18f, 1f, 0.86f, 1f));
+            GlassCardSpec card1 = new GlassCardSpec(
+                "[1]",
+                "ISLAK DALGA",
+                isSynergyBadge: false,
+                "İLETKEN ODAK",
+                "2.4x Islak Bağ Gücü\nErken İletkenlik",
+                "Cama ıslak rotalar çiz ve sırılsıklam tehditleri erit.",
+                new Color(0.18f, 1f, 0.86f, 1f),
+                GlassCardIconKind.ConductiveArc);
 
-            DrawBuildCard(
-                new Rect(
-                    left + cardWidth + cardGap,
-                    cardsTop,
-                    cardWidth,
-                    desiredCardHeight),
-                MicroBuildChoice.BroadArc,
-                "2",
-                "BROAD ARC",
-                "Wider effective link,\nlower base damage.",
-                "More forgiving aim with\na clear DPS tradeoff.",
-                new Color(0.35f, 0.78f, 1f, 1f));
+            GlassCardSpec card2 = new GlassCardSpec(
+                "[2]",
+                "GENİŞ SÜPÜRME",
+                isSynergyBadge: false,
+                "GENİŞ ARK",
+                "Genişletilmiş Kesme Halesi\n+15% Boss Patlama Hasarı",
+                "Kıvılcım böceklerini ve avcıları geniş bağla temizle.",
+                new Color(0.35f, 0.78f, 1f, 1f),
+                GlassCardIconKind.BroadBeam);
 
-            DrawBuildCard(
-                new Rect(
-                    left + (cardWidth + cardGap) * 2f,
-                    cardsTop,
-                    cardWidth,
-                    desiredCardHeight),
-                MicroBuildChoice.Capacitor,
-                "3",
-                "CAPACITOR",
-                "Stay split longer to\ncharge link damage.",
-                "Rewards commitment and\nlonger split control.",
-                new Color(1f, 0.82f, 0.28f, 1f));
+            GlassCardSpec card3 = new GlassCardSpec(
+                "[3]",
+                "AŞIRI YÜK",
+                isSynergyBadge: false,
+                "KAPASİTÖR",
+                "1.6x DPS'e Kadar Şarj\nSnap-Merge Şok Deşarjı",
+                "Bölünmüş kalarak bağı altın lazere dönüştür ve şokla boşalt.",
+                new Color(1f, 0.82f, 0.28f, 1f),
+                GlassCardIconKind.CapacitorCore);
+
+            if (GlassCardRenderer.DrawPrismCard(
+                    new Rect(left, cardsTop, cardWidth, desiredCardHeight),
+                    in card1,
+                    Mathf.Clamp01(_choiceElapsed / 0.28f),
+                    ref _hover0,
+                    dt))
+            {
+                controller.TryChoose(MicroBuildChoice.ConductiveFocus);
+            }
+
+            if (GlassCardRenderer.DrawPrismCard(
+                    new Rect(left + cardWidth + cardGap, cardsTop, cardWidth, desiredCardHeight),
+                    in card2,
+                    Mathf.Clamp01((_choiceElapsed - 0.07f) / 0.28f),
+                    ref _hover1,
+                    dt))
+            {
+                controller.TryChoose(MicroBuildChoice.BroadArc);
+            }
+
+            if (GlassCardRenderer.DrawPrismCard(
+                    new Rect(left + (cardWidth + cardGap) * 2f, cardsTop, cardWidth, desiredCardHeight),
+                    in card3,
+                    Mathf.Clamp01((_choiceElapsed - 0.14f) / 0.28f),
+                    ref _hover2,
+                    dt))
+            {
+                controller.TryChoose(MicroBuildChoice.Capacitor);
+            }
 
             GUI.Label(
                 new Rect(
                     left,
-                    cardsTop + desiredCardHeight + 10f,
+                    cardsTop + desiredCardHeight + 14f,
                     totalWidth,
-                    30f),
-                "One build per run. This choice stays locked in.",
+                    28f),
+                "Çekirdek rezonansın tüm koşu boyunca sinerjilerini şekillendirir.",
                 _hintStyle);
-        }
-
-        private void DrawBuildCard(
-            Rect rect,
-            MicroBuildChoice choice,
-            string key,
-            string title,
-            string description,
-            string playstyle,
-            Color accent)
-        {
-            if (GUI.Button(rect, GUIContent.none, _cardStyle))
-                controller.TryChoose(choice);
-
-            Color previousColor = GUI.color;
-            GUI.color = accent;
-            GUI.DrawTexture(
-                new Rect(rect.x, rect.y, rect.width, 5f),
-                Texture2D.whiteTexture);
-            GUI.color = previousColor;
-
-            const float horizontalPadding = 22f;
-
-            _keyStyle.normal.textColor = accent;
-            GUI.Label(
-                new Rect(
-                    rect.x + horizontalPadding,
-                    rect.y + 20f,
-                    rect.width - horizontalPadding * 2f,
-                    48f),
-                "[" + key + "]",
-                _keyStyle);
-
-            GUI.Label(
-                new Rect(
-                    rect.x + horizontalPadding,
-                    rect.y + 72f,
-                    rect.width - horizontalPadding * 2f,
-                    64f),
-                title,
-                _cardTitleStyle);
-
-            GUI.Label(
-                new Rect(
-                    rect.x + horizontalPadding,
-                    rect.y + 150f,
-                    rect.width - horizontalPadding * 2f,
-                    82f),
-                description,
-                _cardBodyStyle);
-
-            GUI.Label(
-                new Rect(
-                    rect.x + horizontalPadding,
-                    rect.y + rect.height - 88f,
-                    rect.width - horizontalPadding * 2f,
-                    64f),
-                playstyle,
-                _cardBodyStyle);
         }
 
         private void DrawPersistentBuildStatus()
         {
-            const float width = 360f;
-            const float height = 82f;
+            if (PauseMenuOverlay.IsPaused || RunSummaryOverlay.IsSummaryOpen)
+                return;
+
+            const float width = 228f;
+            const float height = 56f;
             const float margin = 16f;
 
             Rect box = new Rect(
@@ -212,45 +204,40 @@ namespace Glassfall.Presentation
                 width,
                 height);
 
-            GUI.Box(box, GUIContent.none);
-
             MicroBuildChoice build = controller.SelectedBuild;
             Color accent = GetBuildAccent(build);
             string status = GetBuildStatus(build, controller.Combat);
 
-            Color previousColor = GUI.color;
-            GUI.color = accent;
-            GUI.DrawTexture(
-                new Rect(box.x, box.y, 6f, box.height),
-                Texture2D.whiteTexture);
-            GUI.color = previousColor;
+            GlassUiTheme.DrawGlassPanel(box, accent, topAccent: true);
 
+            _statusTitleStyle.fontSize = 14;
             _statusTitleStyle.normal.textColor = accent;
             GUI.Label(
                 new Rect(
-                    box.x + 18f,
-                    box.y + 8f,
+                    box.x + 14f,
+                    box.y + 7f,
                     box.width - 28f,
-                    30f),
+                    20f),
                 GetBuildName(build),
                 _statusTitleStyle);
 
+            _statusBodyStyle.fontSize = 11;
             GUI.Label(
                 new Rect(
-                    box.x + 18f,
-                    box.y + 39f,
+                    box.x + 14f,
+                    box.y + 26f,
                     box.width - 28f,
-                    28f),
+                    18f),
                 status,
                 _statusBodyStyle);
 
             if (build == MicroBuildChoice.Capacitor)
             {
-                DrawCapacitorBar(
+                GlassUiTheme.DrawGlassBar(
                     new Rect(
-                        box.x + 18f,
-                        box.y + box.height - 11f,
-                        box.width - 36f,
+                        box.x + 14f,
+                        box.y + box.height - 10f,
+                        box.width - 28f,
                         5f),
                     controller.Combat != null
                         ? controller.Combat.CapacitorCharge01
@@ -270,18 +257,18 @@ namespace Glassfall.Presentation
                     float conductivity =
                         combat != null ? combat.Conductivity01 : 0f;
                     return conductivity > 0.01f
-                        ? $"TARGET CONDUCTIVE  {conductivity * 100f:0}%"
-                        : "SEEK WET TARGET";
+                        ? $"HEDEF İLETKENLİĞİ  %{conductivity * 100f:0}"
+                        : "ISLAK HEDEF ARA";
                 }
 
                 case MicroBuildChoice.BroadArc:
-                    return "WIDE DAMAGE BAND ACTIVE";
+                    return "GENİŞ HASAR BANDI AKTİF";
 
                 case MicroBuildChoice.Capacitor:
                 {
                     float charge =
                         combat != null ? combat.CapacitorCharge01 : 0f;
-                    return $"LINK CHARGE  {charge * 100f:0}%";
+                    return $"BAĞ ŞARJI  %{charge * 100f:0}";
                 }
 
                 default:
@@ -316,13 +303,15 @@ namespace Glassfall.Presentation
         {
             float width = Mathf.Min(620f, Screen.width - 40f);
 
-            GUI.Box(
-                new Rect(
-                    (Screen.width - width) * 0.5f,
-                    20f,
-                    width,
-                    62f),
-                GUIContent.none);
+            Rect feedbackBox = new Rect(
+                (Screen.width - width) * 0.5f,
+                20f,
+                width,
+                62f);
+            GlassUiTheme.DrawGlassPanel(
+                feedbackBox,
+                GetBuildAccent(controller.SelectedBuild),
+                topAccent: true);
 
             GUI.Label(
                 new Rect(
@@ -349,42 +338,11 @@ namespace Glassfall.Presentation
 
             _hintStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 17,
+                fontSize = 15,
                 alignment = TextAnchor.MiddleCenter
             };
             _hintStyle.normal.textColor =
-                new Color(0.86f, 0.92f, 1f, 1f);
-
-            _cardStyle = new GUIStyle(GUI.skin.button)
-            {
-                alignment = TextAnchor.UpperCenter,
-                wordWrap = true
-            };
-
-            _keyStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 30,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter
-            };
-
-            _cardTitleStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 23,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = true
-            };
-            _cardTitleStyle.normal.textColor = Color.white;
-
-            _cardBodyStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 18,
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = true
-            };
-            _cardBodyStyle.normal.textColor =
-                new Color(0.92f, 0.95f, 1f, 1f);
+                new Color(0.82f, 0.92f, 1f, 0.92f);
 
             _feedbackStyle = new GUIStyle(GUI.skin.label)
             {
@@ -430,13 +388,13 @@ namespace Glassfall.Presentation
             switch (choice)
             {
                 case MicroBuildChoice.ConductiveFocus:
-                    return "CONDUCTIVE FOCUS";
+                    return "İLETKEN ODAK";
                 case MicroBuildChoice.BroadArc:
-                    return "BROAD ARC";
+                    return "GENİŞ ARK";
                 case MicroBuildChoice.Capacitor:
-                    return "CAPACITOR";
+                    return "KAPASİTÖR";
                 default:
-                    return "NONE";
+                    return "YOK";
             }
         }
 

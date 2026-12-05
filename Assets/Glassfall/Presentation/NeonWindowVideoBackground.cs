@@ -27,31 +27,31 @@ namespace Glassfall.Presentation
 
         [Header("Presentation")]
         [Range(0f, 1f)]
-        [SerializeField] private float opacity = 0.70f;
+        [SerializeField] private float opacity = 0.94f;
         [Range(0.5f, 1.1f)]
-        [SerializeField] private float brightness = 0.86f;
+        [SerializeField] private float brightness = 0.96f;
         [Range(0f, 1.2f)]
-        [SerializeField] private float saturation = 0.90f;
-        [SerializeField] private Color tint = Color.white;
+        [SerializeField] private float saturation = 1.12f;
+        [SerializeField] private Color tint = new Color(0.96f, 0.94f, 1f, 1f);
         [SerializeField] private int sortingOrder = -1091;
         [SerializeField] private float worldZ = 6.0f;
-        [Range(0.90f, 1f)]
-        [SerializeField] private float boundsCoverage = 0.995f;
+        [Range(0.90f, 1.15f)]
+        [SerializeField] private float boundsCoverage = 1.04f;
 
         [Header("Shared Fogged Glass Treatment")]
         [SerializeField] private bool useFoggedGlassTreatment = true;
         [Range(0f, 12f)]
-        [SerializeField] private float initialBlurRadiusPixels = 8f;
+        [SerializeField] private float initialBlurRadiusPixels = 5.0f;
         [Range(0f, 1f)]
-        [SerializeField] private float initialBlurMix = 0.98f;
+        [SerializeField] private float initialBlurMix = 0.85f;
         [Range(0f, 12f)]
-        [SerializeField] private float middleBlurRadiusPixels = 4f;
+        [SerializeField] private float middleBlurRadiusPixels = 2.4f;
         [Range(0f, 1f)]
-        [SerializeField] private float middleBlurMix = 0.78f;
+        [SerializeField] private float middleBlurMix = 0.56f;
         [Range(0f, 12f)]
-        [SerializeField] private float lateBlurRadiusPixels = 1.2f;
+        [SerializeField] private float lateBlurRadiusPixels = 0.8f;
         [Range(0f, 1f)]
-        [SerializeField] private float lateBlurMix = 0.30f;
+        [SerializeField] private float lateBlurMix = 0.22f;
         [Min(0.01f)]
         [SerializeField] private float blurTransitionSpeed = 2.6f;
         [Min(0)]
@@ -198,6 +198,8 @@ namespace Glassfall.Presentation
 
             CheckPrepareTimeout();
             TryRevealPreparedSurface();
+            if (_surfaceReady)
+                FitSurfacePreservingAspect();
         }
 
         private void OnDisable()
@@ -659,20 +661,40 @@ namespace Glassfall.Presentation
             Bounds bounds = worldBounds != null
                 ? worldBounds.bounds
                 : new Bounds(Vector3.zero, new Vector3(42f, 24f, 0f));
-            float availableWidth = Mathf.Max(0.01f, bounds.size.x * boundsCoverage);
-            float availableHeight = Mathf.Max(0.01f, bounds.size.y * boundsCoverage);
-            float width = availableWidth;
-            float height = width / SourceAspect;
-            if (height > availableHeight)
+
+            float padX = bounds.size.x * Mathf.Max(0f, boundsCoverage - 1f) * 0.5f;
+            float padY = bounds.size.y * Mathf.Max(0f, boundsCoverage - 1f) * 0.5f;
+            float minX = bounds.min.x - padX;
+            float maxX = bounds.max.x + padX;
+            float minY = bounds.min.y - padY;
+            float maxY = bounds.max.y + padY;
+
+            if (targetCamera != null && targetCamera.orthographic)
             {
-                height = availableHeight;
+                float halfH = targetCamera.orthographicSize * 1.05f;
+                float halfW = halfH * targetCamera.aspect;
+                Vector3 camPos = targetCamera.transform.position;
+                minX = Mathf.Min(minX, camPos.x - halfW);
+                maxX = Mathf.Max(maxX, camPos.x + halfW);
+                minY = Mathf.Min(minY, camPos.y - halfH);
+                maxY = Mathf.Max(maxY, camPos.y + halfH);
+            }
+
+            // Cover the full required area while preserving 16:9 video aspect (FitOutside)
+            float reqWidth = Mathf.Max(0.01f, maxX - minX);
+            float reqHeight = Mathf.Max(0.01f, maxY - minY);
+            float width = reqWidth;
+            float height = width / SourceAspect;
+            if (height < reqHeight)
+            {
+                height = reqHeight;
                 width = height * SourceAspect;
             }
 
             Transform surface = videoRenderer.transform;
             surface.position = new Vector3(
-                bounds.center.x,
-                bounds.center.y,
+                (minX + maxX) * 0.5f,
+                (minY + maxY) * 0.5f,
                 worldZ);
             surface.rotation = Quaternion.identity;
             surface.localScale = new Vector3(width, height, 1f);

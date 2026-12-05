@@ -424,6 +424,25 @@ namespace Glassfall.Tests
                 Is.EqualTo(1));
         }
 
+        [Test]
+        public void AddWorldSpawnBudgetExtendsRemainingBudgetForLaterWorlds()
+        {
+            GameObject go = new GameObject("NeutralBudgetRefillTest");
+            try
+            {
+                Type spawnerType = Type.GetType("Glassfall.Gameplay.Droplet.NeutralDropletSpawner, Assembly-CSharp", true);
+                Component spawner = go.AddComponent(spawnerType);
+                int before = (int)spawnerType.GetProperty("RunSpawnBudget").GetValue(spawner);
+                spawnerType.GetMethod("AddWorldSpawnBudget").Invoke(spawner, new object[] { 20 });
+                int after = (int)spawnerType.GetProperty("RunSpawnBudget").GetValue(spawner);
+                Assert.That(after, Is.EqualTo(before + 20));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         private static float[] CreateMassSequence(int seed, int count)
         {
             System.Random random = new System.Random(seed);

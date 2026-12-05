@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Glassfall.Gameplay.Run
@@ -14,6 +15,8 @@ namespace Glassfall.Gameplay.Run
     [DisallowMultipleComponent]
     public sealed class ContaminationSystem : MonoBehaviour
     {
+        public event Action<float, float, ContaminationState> ContaminationHitApplied;
+
         [Header("Arc Hunter Exposure")]
         [Range(0f, 1f)]
         [SerializeField] private float mergedHitGain = 0.18f;
@@ -47,7 +50,7 @@ namespace Glassfall.Gameplay.Run
 
         [Header("Presentation Beats")]
         [Min(0.01f)]
-        [SerializeField] private float hitFlashSeconds = 0.18f;
+        [SerializeField] private float hitFlashSeconds = 0.42f;
 
         [Min(0.01f)]
         [SerializeField] private float cleansePulseSeconds = 0.38f;
@@ -59,8 +62,17 @@ namespace Glassfall.Gameplay.Run
         private float _contamination01;
         private float _hitFlashRemaining;
         private float _cleansePulseRemaining;
+        private float _dodgeSafeFramesRemaining;
+        private float _dodgeSafeFramesTotal;
+        private bool _bossMercyActive;
 
         public float Value01 => Mathf.Clamp01(_contamination01);
+        public bool IsBossMercyActive => _bossMercyActive;
+        public bool IsInMercyZone => _bossMercyActive && Value01 >= 0.80f;
+        public bool IsInDodgeSafeFrames => _dodgeSafeFramesRemaining > 0.001f;
+        public float DodgeSafeFrames01 => _dodgeSafeFramesTotal > 0.001f
+            ? Mathf.Clamp01(_dodgeSafeFramesRemaining / _dodgeSafeFramesTotal)
+            : 0f;
         public ContaminationState State => GetStateFor(
             Value01,
             taintedThreshold,
@@ -98,17 +110,51 @@ namespace Glassfall.Gameplay.Run
             UpdateDiagnostics();
         }
 
+        public bool IsShielded { get; set; }
+
+        /// <summary>
+        /// Part 3 Step 8 (The Mercy): When active during World Boss fights, the player's
+        /// last 20% health (contamination >= 0.80) counts double so clutch survivals feel epic!
+        /// </summary>
+        public void SetBossMercyActive(bool active)
+        {
+            _bossMercyActive = active;
+        }
+
+        public void GrantDodgeSafeFrames(float durationSeconds)
+        {
+            float safeDur = Mathf.Max(0f, durationSeconds);
+            if (safeDur <= _dodgeSafeFramesRemaining)
+                return;
+
+            _dodgeSafeFramesRemaining = safeDur;
+            _dodgeSafeFramesTotal = safeDur;
+        }
+
         public float ApplyArcHunterHit(bool splitEndpointHit)
         {
             float gain = splitEndpointHit
                 ? splitHitGain
                 : mergedHitGain;
-            _contamination01 = CalculateAfterGain(
-                _contamination01,
-                gain);
+            return ApplyMinorContaminationHit(gain);
+        }
+
+        public float ApplyMinorContaminationHit(float gain)
+        {
+            if (IsShielded || IsInDodgeSafeFrames)
+                return Value01;
+
+            float safeGain = Mathf.Clamp01(gain);
+            if (safeGain <= 0f)
+                return Value01;
+
+            _contamination01 = _bossMercyActive
+                ? CalculateAfterGainWithMercy(_contamination01, safeGain)
+                : CalculateAfterGain(_contamination01, safeGain);
             _hitFlashRemaining = hitFlashSeconds;
             _cleansePulseRemaining = 0f;
             UpdateDiagnostics();
+            ContaminationHitApplied?.Invoke(safeGain, Value01, State);
             return Value01;
         }
 
@@ -146,12 +192,28 @@ namespace Glassfall.Gameplay.Run
             cleansePulseSeconds = Mathf.Max(0.01f, cleansePulseDuration);
         }
 
+        /// <summary>
+        /// Cleanses contamination back to 0% without erasing mid-run reward tuning
+        /// (such as PurifyingResonance). Use on Boss Victory and Checkpoint Retry.
+        /// </summary>
+        public void ClearContamination()
+        {
+            _contamination01 = 0f;
+            _hitFlashRemaining = 0f;
+            _cleansePulseRemaining = cleansePulseSeconds;
+            UpdateDiagnostics();
+        }
+
         public void ResetForNewRun()
         {
             ResetRuntimeRewardTuning();
             _contamination01 = 0f;
             _hitFlashRemaining = 0f;
             _cleansePulseRemaining = 0f;
+            _dodgeSafeFramesRemaining = 0f;
+            _dodgeSafeFramesTotal = 0f;
+            IsShielded = false;
+            _bossMercyActive = false;
             UpdateDiagnostics();
         }
 
@@ -161,6 +223,33 @@ namespace Glassfall.Gameplay.Run
         {
             return Mathf.Clamp01(
                 Mathf.Clamp01(current) + Mathf.Max(0f, gain));
+        }
+
+        /// <summary>
+        /// Part 3 Step 8 (The Mercy): Any incoming damage pushing into or inside the
+        /// final 20% health zone (contamination >= 0.80) is halved, making the last
+        /// 20% health effectively worth 2x.
+        /// </summary>
+        public static float CalculateAfterGainWithMercy(
+            float current,
+            float gain,
+            float mercyThreshold = 0.80f,
+            float mercyScale = 0.50f)
+        {
+            float c = Mathf.Clamp01(current);
+            float g = Mathf.Max(0f, gain);
+            float thresh = Mathf.Clamp(mercyThreshold, 0.50f, 0.99f);
+            float scale = Mathf.Clamp(mercyScale, 0.10f, 1.0f);
+
+            if (c >= thresh)
+                return Mathf.Clamp01(c + g * scale);
+
+            float roomBeforeMercy = thresh - c;
+            if (g <= roomBeforeMercy)
+                return Mathf.Clamp01(c + g);
+
+            float overflow = g - roomBeforeMercy;
+            return Mathf.Clamp01(thresh + overflow * scale);
         }
 
         public static float CalculateAfterCleanse(
@@ -216,6 +305,9 @@ namespace Glassfall.Gameplay.Run
             _cleansePulseRemaining = Mathf.Max(
                 0f,
                 _cleansePulseRemaining - deltaTime);
+            _dodgeSafeFramesRemaining = Mathf.Max(
+                0f,
+                _dodgeSafeFramesRemaining - Time.deltaTime);
             UpdateDiagnostics();
         }
 

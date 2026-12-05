@@ -66,6 +66,9 @@ namespace Glassfall.Gameplay.Droplet
         private DropletController _mirrorController;
         private Rigidbody2D _mirrorBody;
         private CircleCollider2D _mirrorCollider;
+        private Glassfall.Gameplay.Run.ContaminationSystem _cachedContamination;
+        private Glassfall.Gameplay.Combat.ArcHunter _cachedHunter;
+        private float _snapRecallRemaining;
 
         public event Action<SplitResult> SplitPerformed;
         public event Action<ReMergeResult> ReMergePerformed;
@@ -259,7 +262,23 @@ namespace Glassfall.Gameplay.Droplet
             }
 
             if (!IsSplit)
+            {
+                _snapRecallRemaining = 0f;
                 return;
+            }
+
+            if (_snapRecallRemaining > 0f && _primaryBody != null && _mirrorBody != null)
+            {
+                _snapRecallRemaining = Mathf.Max(0f, _snapRecallRemaining - Time.fixedDeltaTime);
+                Vector2 toMirror = _mirrorBody.position - _primaryBody.position;
+                if (toMirror.sqrMagnitude > 0.0001f)
+                {
+                    Vector2 dir = toMirror.normalized;
+                    const float recallSpeed = 7.4f;
+                    _primaryBody.linearVelocity = Vector2.Lerp(_primaryBody.linearVelocity, dir * recallSpeed, Time.fixedDeltaTime * 18f);
+                    _mirrorBody.linearVelocity = Vector2.Lerp(_mirrorBody.linearVelocity, -dir * recallSpeed, Time.fixedDeltaTime * 18f);
+                }
+            }
 
             ConstrainSeparation(Time.fixedDeltaTime);
 
@@ -298,10 +317,34 @@ namespace Glassfall.Gameplay.Droplet
                 return true;
             }
 
-            if (command.SplitPressed && !IsSplit)
-                TrySplit(command.MoveDirection);
+            if (command.SplitPressed)
+            {
+                if (!IsSplit)
+                    TrySplit(command.MoveDirection);
+                else if (Time.fixedTime >= _remergeUnlockTime)
+                    TriggerManualSnapRecall();
+            }
 
             return false;
+        }
+
+        /// <summary>
+        /// Active Manual Snap-Recall: pressing Space / Left-Click while split rapidly
+        /// pulls Primary and Mirror together into a crisp high-speed Snap-Merge Burst!
+        /// </summary>
+        public bool TriggerManualSnapRecall()
+        {
+            if (!IsSplit || _primaryBody == null || _mirrorBody == null)
+                return false;
+
+            _snapRecallRemaining = 0.42f;
+            Vector2 toMirror = _mirrorBody.position - _primaryBody.position;
+            Vector2 dir = toMirror.sqrMagnitude > 0.0001f ? toMirror.normalized : Vector2.right;
+            _primaryBody.linearVelocity = dir * 7.6f;
+            _mirrorBody.linearVelocity = -dir * 7.6f;
+            _primaryBody.WakeUp();
+            _mirrorBody.WakeUp();
+            return true;
         }
 
         public static bool TryCalculateChildMass(
@@ -431,11 +474,15 @@ namespace Glassfall.Gameplay.Droplet
             _splitActive = true;
             debugLastSplitCost = splitCost;
 
+            GetContaminationSystem()?.GrantDodgeSafeFrames(
+                Glassfall.Gameplay.Combat.BossFairFightRules.SplitDodgeSafeFramesSeconds);
+
             SplitPerformed?.Invoke(
                 new SplitResult(
                     _primaryController.CurrentMass,
                     childMass,
-                    splitCost));
+                    splitCost,
+                    (primaryPosition + mirrorPosition) * 0.5f));
             return true;
         }
 
@@ -575,6 +622,43 @@ namespace Glassfall.Gameplay.Droplet
                 return false;
             }
 
+            // Also keep split spawn positions inside any active Boss Arena Seal and outside Boss Cover Pillars!
+            BossEncounterDirector bossDir = BossEncounterDirector.Instance;
+            if (bossDir != null && bossDir.IsSealActive)
+            {
+                float maxDist = Mathf.Max(1.2f, bossDir.ArenaRadius - Mathf.Max(0.35f, radius + 0.15f));
+                if (Vector2.Distance(position, bossDir.ArenaCenter) > maxDist)
+                    return false;
+            }
+
+            if (_cachedHunter == null)
+                _cachedHunter = FindAnyObjectByType<Glassfall.Gameplay.Combat.ArcHunter>();
+            if (_cachedHunter != null && _cachedHunter.IsWorldBoss && _cachedHunter.CoverPillarCount > 0)
+            {
+                for (int i = 0; i < _cachedHunter.CoverPillarCount; i++)
+                {
+                    Glassfall.Gameplay.Combat.BossCoverPillar p = _cachedHunter.GetCoverPillar(i);
+                    if (Vector2.Distance(position, p.Position) < p.Radius + radius + 0.05f)
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
+        private Glassfall.Gameplay.Run.ContaminationSystem GetContaminationSystem()
+        {
+            if (_cachedContamination == null)
+                _cachedContamination = FindAnyObjectByType<Glassfall.Gameplay.Run.ContaminationSystem>();
+            return _cachedContamination;
+        }
+
+        public bool TryForceMerge()
+        {
+            if (!IsSplit)
+                return false;
+
+            ReMergeInternal();
             return true;
         }
 
@@ -601,6 +685,15 @@ namespace Glassfall.Gameplay.Droplet
                 primaryMass * _primaryBody.linearVelocity +
                 mirrorMass * _mirrorBody.linearVelocity) /
                 combinedMass;
+            Vector2 deltaPos = _mirrorBody.position - _primaryBody.position;
+            Vector2 closingAxis = deltaPos.sqrMagnitude > 0.0001f
+                ? deltaPos.normalized
+                : Vector2.right;
+            float closingSpeed = Mathf.Max(
+                0f,
+                Vector2.Dot(
+                    _primaryBody.linearVelocity - _mirrorBody.linearVelocity,
+                    closingAxis));
 
             Physics2D.IgnoreCollision(
                 _primaryCollider,
@@ -623,11 +716,20 @@ namespace Glassfall.Gameplay.Droplet
             _primaryController.ConfigureSplitRole(1f, true, true, false);
             _primaryDepositor?.ResetDepositAnchor(combinedPosition);
 
+            _snapRecallRemaining = 0f;
+            if (closingSpeed >= 1.25f)
+            {
+                GetContaminationSystem()?.GrantDodgeSafeFrames(
+                    Glassfall.Gameplay.Combat.BossFairFightRules.SnapMergeDodgeSafeFramesSeconds);
+            }
+
             ReMergePerformed?.Invoke(
                 new ReMergeResult(
                     primaryMass,
                     mirrorMass,
-                    combinedMass));
+                    combinedMass,
+                    combinedPosition,
+                    closingSpeed));
         }
 
         private void RecoverFromMissingMirror()
@@ -729,15 +831,26 @@ namespace Glassfall.Gameplay.Droplet
             float primaryMass,
             float mirrorMass,
             float splitCost)
+            : this(primaryMass, mirrorMass, splitCost, Vector2.zero)
+        {
+        }
+
+        public SplitResult(
+            float primaryMass,
+            float mirrorMass,
+            float splitCost,
+            Vector2 splitPosition)
         {
             PrimaryMass = primaryMass;
             MirrorMass = mirrorMass;
             SplitCost = splitCost;
+            SplitPosition = splitPosition;
         }
 
         public float PrimaryMass { get; }
         public float MirrorMass { get; }
         public float SplitCost { get; }
+        public Vector2 SplitPosition { get; }
     }
 
     public readonly struct ReMergeResult
@@ -746,14 +859,28 @@ namespace Glassfall.Gameplay.Droplet
             float primaryMass,
             float mirrorMass,
             float combinedMass)
+            : this(primaryMass, mirrorMass, combinedMass, Vector2.zero, 0f)
+        {
+        }
+
+        public ReMergeResult(
+            float primaryMass,
+            float mirrorMass,
+            float combinedMass,
+            Vector2 mergePosition,
+            float closingSpeed)
         {
             PrimaryMass = primaryMass;
             MirrorMass = mirrorMass;
             CombinedMass = combinedMass;
+            MergePosition = mergePosition;
+            ClosingSpeed = Mathf.Max(0f, closingSpeed);
         }
 
         public float PrimaryMass { get; }
         public float MirrorMass { get; }
         public float CombinedMass { get; }
+        public Vector2 MergePosition { get; }
+        public float ClosingSpeed { get; }
     }
 }

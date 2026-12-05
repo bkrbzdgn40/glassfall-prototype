@@ -93,6 +93,8 @@ namespace Glassfall.Gameplay.Droplet
 
         private readonly List<NeutralDroplet> _trackedDroplets =
             new List<NeutralDroplet>();
+        private readonly List<Collider2D> _spawnOverlapBuffer =
+            new List<Collider2D>(16);
 
         private SystemRandom _random;
         private bool _hasPopulated;
@@ -130,7 +132,7 @@ namespace Glassfall.Gameplay.Droplet
 
         private void Update()
         {
-            if (!_hasPopulated || !populationRefillActive)
+            if (!_hasPopulated || !populationRefillActive || Time.timeScale <= 0.001f)
                 return;
 
             int request = NeutralSpawnPlanner.GetPopulationRefillRequest(
@@ -149,7 +151,7 @@ namespace Glassfall.Gameplay.Droplet
 
             refillCountdown = Mathf.Max(
                 0f,
-                refillCountdown - Time.unscaledDeltaTime);
+                refillCountdown - Time.deltaTime);
 
             if (refillCountdown > 0f)
             {
@@ -196,6 +198,15 @@ namespace Glassfall.Gameplay.Droplet
         public void ConfigureSpawnArea(Collider2D area)
         {
             spawnArea = area;
+        }
+
+        public void AddWorldSpawnBudget(int extraBudget)
+        {
+            if (extraBudget <= 0)
+                return;
+
+            runSpawnBudget += extraBudget;
+            UpdateRuntimeDiagnostics();
         }
 
         // Small tuning surface for future run modifiers such as Heavy Rain.
@@ -530,14 +541,22 @@ namespace Glassfall.Gameplay.Droplet
             if (!IsFarEnoughFromPlayer(position, radius))
                 return false;
 
-            Collider2D[] overlaps = Physics2D.OverlapCircleAll(
+            _spawnOverlapBuffer.Clear();
+            ContactFilter2D filter = new ContactFilter2D
+            {
+                useLayerMask = true,
+                layerMask = blockingLayers,
+                useTriggers = true
+            };
+            int overlapCount = Physics2D.OverlapCircle(
                 position,
                 radius,
-                blockingLayers);
+                filter,
+                _spawnOverlapBuffer);
 
-            for (int i = 0; i < overlaps.Length; i++)
+            for (int i = 0; i < overlapCount; i++)
             {
-                Collider2D overlap = overlaps[i];
+                Collider2D overlap = _spawnOverlapBuffer[i];
                 if (overlap == null ||
                     overlap == spawnArea ||
                     overlap.isTrigger)
