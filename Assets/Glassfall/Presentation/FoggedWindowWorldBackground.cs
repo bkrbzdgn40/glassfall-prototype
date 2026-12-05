@@ -108,7 +108,7 @@ namespace Glassfall.Presentation
         [SerializeField] private Color finaleTint =
             new Color(0.72f, 0.08f, 0.045f, 1f);
         [Range(0f, 1f)]
-        [SerializeField] private float finaleTintOpacity = 0.16f;
+        [SerializeField] private float finaleTintOpacity = 0.0f;
         [SerializeField] private int finaleTintSortingOrder = -1090;
         [SerializeField] private float finaleTintWorldZ = 6.1f;
 
@@ -1073,15 +1073,31 @@ namespace Glassfall.Presentation
             if (bounds.size.x <= 0.001f || bounds.size.y <= 0.001f)
                 return false;
 
+            float minX = bounds.min.x - bounds.size.x * (videoCoverage - 1f) * 0.5f;
+            float maxX = bounds.max.x + bounds.size.x * (videoCoverage - 1f) * 0.5f;
+            float minY = bounds.min.y - bounds.size.y * (videoCoverage - 1f) * 0.5f;
+            float maxY = bounds.max.y + bounds.size.y * (videoCoverage - 1f) * 0.5f;
+
+            if (targetCamera != null && targetCamera.orthographic)
+            {
+                float halfH = targetCamera.orthographicSize * 1.04f;
+                float halfW = halfH * targetCamera.aspect;
+                Vector3 camPos = targetCamera.transform.position;
+                minX = Mathf.Min(minX, camPos.x - halfW);
+                maxX = Mathf.Max(maxX, camPos.x + halfW);
+                minY = Mathf.Min(minY, camPos.y - halfH);
+                maxY = Mathf.Max(maxY, camPos.y + halfH);
+            }
+
             Transform surfaceTransform = videoBackgroundRenderer.transform;
             surfaceTransform.position = new Vector3(
-                bounds.center.x,
-                bounds.center.y,
+                (minX + maxX) * 0.5f,
+                (minY + maxY) * 0.5f,
                 videoWorldZ);
             surfaceTransform.rotation = Quaternion.identity;
             surfaceTransform.localScale = new Vector3(
-                bounds.size.x * videoCoverage,
-                bounds.size.y * videoCoverage,
+                Mathf.Max(0.01f, maxX - minX),
+                Mathf.Max(0.01f, maxY - minY),
                 1f);
             return true;
         }

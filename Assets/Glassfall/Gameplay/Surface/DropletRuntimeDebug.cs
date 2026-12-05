@@ -48,6 +48,7 @@ namespace Glassfall.Gameplay.Surface
 
         private void Update()
         {
+#if UNITY_EDITOR
             if (_controller == null)
                 return;
 
@@ -75,6 +76,7 @@ namespace Glassfall.Gameplay.Surface
             trailDepositCount = _trailDepositor != null
                 ? _trailDepositor.DepositCount
                 : 0;
+#endif
         }
     }
 }

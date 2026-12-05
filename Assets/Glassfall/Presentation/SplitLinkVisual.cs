@@ -9,6 +9,14 @@ namespace Glassfall.Presentation
     [RequireComponent(typeof(LineRenderer))]
     public sealed class SplitLinkVisual : MonoBehaviour
     {
+        private const string SplitLinkShaderName = "Glassfall/SplitLinkArc";
+        private const string DropletsSortingLayerName = "Droplets";
+        private const int LinkSegmentCount = 18;
+
+        private static readonly int Conductivity01Id = Shader.PropertyToID("_Conductivity01");
+        private static readonly int Charge01Id = Shader.PropertyToID("_Charge01");
+        private static readonly int Tension01Id = Shader.PropertyToID("_Tension01");
+
         [Header("References")]
         [SerializeField] private SplitLinkSystem linkSystem;
         [SerializeField] private MicroBuildChoiceController buildController;
@@ -210,8 +218,18 @@ namespace Glassfall.Presentation
 
             _line.startWidth = currentWidth;
             _line.endWidth = currentWidth;
+            _line.widthMultiplier = currentWidth;
             _line.startColor = color;
             _line.endColor = color;
+
+            if (_runtimeMaterial != null)
+            {
+                float conductivity = combat != null ? combat.Conductivity01 : 0f;
+                float charge = combat != null ? combat.CapacitorCharge01 : 0f;
+                _runtimeMaterial.SetFloat(Conductivity01Id, conductivity);
+                _runtimeMaterial.SetFloat(Charge01Id, charge);
+                _runtimeMaterial.SetFloat(Tension01Id, tension);
+            }
         }
 
         private void UpdateMainLinkGeometry(
@@ -219,26 +237,33 @@ namespace Glassfall.Presentation
             Vector2 end,
             float tension)
         {
-            if (tension <= 0.001f || overstretchedWobbleAmplitude <= 0f)
-            {
-                _line.positionCount = 2;
-                _line.SetPosition(0, start);
-                _line.SetPosition(1, end);
-                return;
-            }
-
             Vector2 delta = end - start;
             Vector2 perpendicular = delta.sqrMagnitude > 0.0001f
                 ? new Vector2(-delta.y, delta.x).normalized
                 : Vector2.up;
-            float wobble = Mathf.Sin(Time.time * overstretchedWobbleSpeed) *
-                overstretchedWobbleAmplitude * tension;
-            Vector2 midpoint = (start + end) * 0.5f + perpendicular * wobble;
 
-            _line.positionCount = 3;
-            _line.SetPosition(0, start);
-            _line.SetPosition(1, midpoint);
-            _line.SetPosition(2, end);
+            float conductivity = combat != null ? combat.Conductivity01 : 0f;
+            float baseWaveAmp = 0.012f + conductivity * 0.022f;
+            float tensionAmp = overstretchedWobbleAmplitude * tension;
+            float time = Time.time;
+
+            if (_line.positionCount != LinkSegmentCount)
+                _line.positionCount = LinkSegmentCount;
+
+            for (int i = 0; i < LinkSegmentCount; i++)
+            {
+                float t = i / (float)(LinkSegmentCount - 1);
+                float envelope = Mathf.Sin(t * Mathf.PI);
+                float organicWave =
+                    Mathf.Sin(t * Mathf.PI * 3f - time * 9f) * baseWaveAmp;
+                float tensionWave = tension > 0.001f
+                    ? Mathf.Sin(t * Mathf.PI * 2f + time * overstretchedWobbleSpeed) * tensionAmp
+                    : 0f;
+
+                Vector2 point = Vector2.Lerp(start, end, t) +
+                    perpendicular * ((organicWave + tensionWave) * envelope);
+                _line.SetPosition(i, point);
+            }
         }
 
         private void UpdateBroadArcHalo(
@@ -284,15 +309,31 @@ namespace Glassfall.Presentation
         private void ConfigureRenderer()
         {
             _line.useWorldSpace = true;
-            _line.positionCount = 2;
-            _line.startWidth = width;
-            _line.endWidth = width;
+            _line.positionCount = LinkSegmentCount;
+            _line.widthCurve = new AnimationCurve(
+                new Keyframe(0f, 1.45f),
+                new Keyframe(0.18f, 0.92f),
+                new Keyframe(0.50f, 0.80f),
+                new Keyframe(0.82f, 0.92f),
+                new Keyframe(1f, 1.45f));
+            _line.widthMultiplier = width;
             _line.startColor = linkColor;
             _line.endColor = linkColor;
             _line.numCapVertices = 4;
-            _line.sortingOrder = 6;
+            _line.textureMode = LineTextureMode.Stretch;
+            if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
+            {
+                _line.sortingLayerName = DropletsSortingLayerName;
+                _line.sortingOrder = 0;
+            }
+            else
+            {
+                _line.sortingOrder = 6;
+            }
 
-            Shader shader = FindLineShader();
+            Shader shader = Shader.Find(SplitLinkShaderName);
+            if (shader == null)
+                shader = FindLineShader();
             if (shader != null)
             {
                 _runtimeMaterial = new Material(shader)

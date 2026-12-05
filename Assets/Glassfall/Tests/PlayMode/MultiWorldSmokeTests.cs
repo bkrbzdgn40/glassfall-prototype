@@ -151,9 +151,9 @@ namespace Glassfall.Tests.PlayMode
             Assert.That(foggedBackground, Is.Not.Null);
             Assert.That(foggedPlayer, Is.Not.Null);
             Assert.That((int)GetProperty(controller, "WorldSegmentCount"),
-                Is.EqualTo(2));
+                Is.EqualTo(3));
             Assert.That((int)GetProperty(controller, "EncounterCount"),
-                Is.EqualTo(6));
+                Is.EqualTo(9));
             Assert.That(fogged.activeSelf, Is.True);
             Assert.That(neon.activeSelf, Is.False);
             Assert.That(neonPlayer.isPlaying, Is.False);
@@ -214,13 +214,24 @@ namespace Glassfall.Tests.PlayMode
 
             CompleteEncounterCycle(progress);
             CompleteEncounterCycle(progress);
+            CompleteEncounterCycle(progress);
+            InvokeNonPublic(controller, "ApplyWorldHandoffIfNeeded");
+            InvokeNonPublic(router, "Update");
+
+            Assert.That(GetProperty(controller, "CurrentWorldId").ToString(),
+                Is.EqualTo("STORM_WINDOW"));
+            Assert.That((int)GetProperty(controller, "WorldHandoffCount"),
+                Is.EqualTo(2));
+
+            CompleteEncounterCycle(progress);
+            CompleteEncounterCycle(progress);
             Assert.That((bool)Invoke(progress, "DefeatEncounter"), Is.True);
             Assert.That(GetProperty(progress, "Phase").ToString(),
                 Is.EqualTo("Complete"));
             Assert.That((int)GetProperty(controller, "CurrentWorldEncounter"),
                 Is.EqualTo(3));
             Assert.That((int)GetProperty(controller, "WorldHandoffCount"),
-                Is.EqualTo(1));
+                Is.EqualTo(2));
 
             ((Behaviour)router).enabled = false;
             neon.SetActive(false);

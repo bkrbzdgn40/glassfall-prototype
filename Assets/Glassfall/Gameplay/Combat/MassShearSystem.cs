@@ -57,6 +57,7 @@ namespace Glassfall.Gameplay.Combat
         private ArcHunter _hunter;
         private float _nextAllowedHitTime;
         private float _runtimeMergedShearMultiplier = 1f;
+        private float _nextRefLookupTime;
 
         public event Action<MassShearResult> MassSheared;
 
@@ -87,10 +88,15 @@ namespace Glassfall.Gameplay.Combat
         {
             if (_hunter == null)
                 _hunter = GetComponent<ArcHunter>();
-            if (playerSplitSystem == null)
-                playerSplitSystem = FindAnyObjectByType<DropletSplitSystem>();
-            if (contaminationSystem == null)
-                contaminationSystem = FindAnyObjectByType<ContaminationSystem>();
+            if ((playerSplitSystem == null || contaminationSystem == null) &&
+                Time.unscaledTime >= _nextRefLookupTime)
+            {
+                _nextRefLookupTime = Time.unscaledTime + 0.5f;
+                if (playerSplitSystem == null)
+                    playerSplitSystem = FindAnyObjectByType<DropletSplitSystem>();
+                if (contaminationSystem == null)
+                    contaminationSystem = FindAnyObjectByType<ContaminationSystem>();
+            }
 
             float now = Time.fixedTime;
             debugCooldownRemaining = Mathf.Max(
@@ -133,7 +139,8 @@ namespace Glassfall.Gameplay.Combat
                 _hunter.IsDefeated ||
                 playerSplitSystem == null ||
                 massFragmentPrefab == null ||
-                now < _nextAllowedHitTime)
+                now < _nextAllowedHitTime ||
+                (contaminationSystem != null && (contaminationSystem.IsShielded || contaminationSystem.IsInDodgeSafeFrames)))
             {
                 return false;
             }

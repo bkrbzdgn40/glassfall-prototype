@@ -169,14 +169,40 @@ namespace Glassfall.Presentation
 
         private void Awake()
         {
+            ApplyBankClipOverrides();
             ConfigureAudioSourceDefaults();
             CaptureRuntimeBaseline();
         }
 
         private void OnEnable()
         {
+            ApplyBankClipOverrides();
             ConfigureAudioSourceDefaults();
             CaptureRuntimeBaseline();
+        }
+
+        private void ApplyBankClipOverrides()
+        {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank == null)
+                return;
+
+            if (bank.linkConductionLoop != null)
+                conductionLoopClip = bank.linkConductionLoop;
+            if (bank.hunterTelegraph != null)
+                hunterTelegraphClip = bank.hunterTelegraph;
+            if (bank.hunterCommit != null)
+                hunterCommitClip = bank.hunterCommit;
+            if (bank.contaminationHit != null)
+                contaminationHitClip = bank.contaminationHit;
+            if (bank.cleanseResonance != null)
+                cleanseClip = bank.cleanseResonance;
+            if (bank.encounterClear != null)
+                encounterClearClip = bank.encounterClear;
+            if (bank.cardSelect != null)
+                rewardSelectClip = bank.cardSelect;
+            if (bank.windowStabilized != null)
+                windowStabilizedClip = bank.windowStabilized;
         }
 
         private void OnDisable()
@@ -196,7 +222,9 @@ namespace Glassfall.Presentation
 
         private void UpdateConductionLoop(float unscaledDeltaTime)
         {
-            bool applyingDamage = linkCombat != null &&
+            bool gameplayHalted = PauseMenuOverlay.IsPaused || RunSummaryOverlay.IsSummaryOpen;
+            bool applyingDamage = !gameplayHalted &&
+                linkCombat != null &&
                 linkCombat.IsApplyingLinkDamage &&
                 linkCombat.CurrentAppliedOutputPerSecond > 0.001f;
 
@@ -222,8 +250,9 @@ namespace Glassfall.Presentation
                 ? linkCombat.Conductivity01
                 : 0f;
             float intensity = CalculateConductionIntensity(conductivity01);
+            float sfxScale = Application.isPlaying ? GlassfallAudioDirector.SfxVolume : 1f;
             conductionLoopSource.volume =
-                conductionVolume * intensity * _conductionEnvelope;
+                conductionVolume * intensity * _conductionEnvelope * sfxScale;
             conductionLoopSource.pitch = CalculateConductionPitch(
                 conductivity01,
                 conductionPitchLow,
@@ -376,7 +405,8 @@ namespace Glassfall.Presentation
             if (source == null || clip == null || volume <= 0f)
                 return;
 
-            source.PlayOneShot(clip, Mathf.Clamp01(volume));
+            float sfxScale = Application.isPlaying ? GlassfallAudioDirector.SfxVolume : 1f;
+            source.PlayOneShot(clip, Mathf.Clamp01(volume * sfxScale));
         }
 
         private void ConfigureAudioSourceDefaults()

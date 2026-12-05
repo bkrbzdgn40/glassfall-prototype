@@ -23,9 +23,11 @@ namespace Glassfall.Presentation
 
         private float _lastAngle;
         private Vector3 _baseVisualScale;
+        private Vector3 _baseVisualLocalPos;
         private Quaternion _baseVisualRotation;
         private DropletPresentationFeedback _presentationFeedback;
         private float _presentationScaleMultiplier = 1f;
+        private Vector2 _presentationOffset;
         private bool _hasCanonicalState;
 
         private void Awake()
@@ -53,7 +55,9 @@ namespace Glassfall.Presentation
 
             _presentationFeedback?.ResetForClone();
             _presentationScaleMultiplier = 1f;
+            _presentationOffset = Vector2.zero;
             _lastAngle = 0f;
+            visualRoot.localPosition = _baseVisualLocalPos;
             visualRoot.localScale = _baseVisualScale;
             visualRoot.localRotation = _baseVisualRotation;
         }
@@ -90,6 +94,16 @@ namespace Glassfall.Presentation
                 multiplier,
                 0.01f,
                 3f);
+        }
+
+        public void SetPresentationOffset(Vector2 localOffset)
+        {
+            _presentationOffset = localOffset;
+            if (visualRoot != null && _hasCanonicalState)
+            {
+                visualRoot.localPosition = _baseVisualLocalPos +
+                    new Vector3(_presentationOffset.x, _presentationOffset.y, 0f);
+            }
         }
 
         private void Update()
@@ -184,6 +198,7 @@ namespace Glassfall.Presentation
             if (visualRoot == null)
                 return false;
 
+            _baseVisualLocalPos = visualRoot.localPosition;
             _baseVisualScale = visualRoot.localScale;
             _baseVisualRotation = visualRoot.localRotation;
             _hasCanonicalState = true;

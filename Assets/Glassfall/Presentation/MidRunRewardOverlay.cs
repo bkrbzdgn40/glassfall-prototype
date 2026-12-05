@@ -1,3 +1,4 @@
+using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Rewards;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
@@ -9,24 +10,22 @@ namespace Glassfall.Presentation
     {
         [SerializeField] private MicroRunController runController;
         [SerializeField] private MidRunRewardController rewardController;
+        [SerializeField] private MicroBuildChoiceController buildController;
 
         private GUIStyle _headerStyle;
         private GUIStyle _hintStyle;
-        private GUIStyle _cardStyle;
-        private GUIStyle _keyStyle;
-        private GUIStyle _categoryStyle;
-        private GUIStyle _titleStyle;
-        private GUIStyle _effectStyle;
-        private GUIStyle _bodyStyle;
-        private GUIStyle _detailStyle;
 
         [Header("Reward Presentation")]
         [Min(0.01f)]
-        [SerializeField] private float entryFadeSeconds = 0.22f;
+        [SerializeField] private float entryFadeSeconds = 0.28f;
 
         private float _entryElapsed;
         private bool _wasVisible;
         private float _lastPresentationUpdateTime = -1f;
+        private float _lastDeltaTime = 0.016f;
+        private float _hover0;
+        private float _hover1;
+        private float _hover2;
 
         public void Configure(
             MicroRunController run,
@@ -51,10 +50,16 @@ namespace Glassfall.Presentation
             if (rewardController == null)
                 rewardController =
                     FindAnyObjectByType<MidRunRewardController>();
+            if (buildController == null)
+                buildController =
+                    FindAnyObjectByType<MicroBuildChoiceController>();
         }
 
         private void OnGUI()
         {
+            if (PauseMenuOverlay.IsPaused)
+                return;
+
             bool visible = runController != null &&
                 rewardController != null &&
                 runController.Phase == MicroRunPhase.RewardChoice &&
@@ -70,15 +75,19 @@ namespace Glassfall.Presentation
             if (!_wasVisible)
             {
                 _entryElapsed = 0f;
+                _hover0 = 0f;
+                _hover1 = 0f;
+                _hover2 = 0f;
                 _wasVisible = true;
             }
 
             float now = Time.unscaledTime;
             float delta = _lastPresentationUpdateTime < 0f
-                ? 0f
-                : Mathf.Max(0f, now - _lastPresentationUpdateTime);
+                ? 0.016f
+                : Mathf.Clamp(now - _lastPresentationUpdateTime, 0f, 0.05f);
             _lastPresentationUpdateTime = now;
-            _entryElapsed = Mathf.Min(entryFadeSeconds, _entryElapsed + delta);
+            _lastDeltaTime = delta;
+            _entryElapsed += delta;
 
             if (runController == null ||
                 rewardController == null ||
@@ -89,6 +98,7 @@ namespace Glassfall.Presentation
             }
 
             EnsureStyles();
+            GUI.depth = -100;
             float entryAlpha = Mathf.Clamp01(
                 _entryElapsed / Mathf.Max(entryFadeSeconds, 0.01f));
             Color previousColor = GUI.color;
@@ -109,13 +119,13 @@ namespace Glassfall.Presentation
             GUI.color = previousColor;
 
             float availableWidth = Mathf.Max(300f, Screen.width - 36f);
-            float totalWidth = Mathf.Min(1160f, availableWidth);
-            const float gap = 14f;
+            float totalWidth = Mathf.Min(1120f, availableWidth);
+            const float gap = 20f;
             float cardWidth = (totalWidth - gap * 2f) / 3f;
             float cardHeight = Mathf.Clamp(
-                Screen.height * 0.43f,
-                270f,
-                340f);
+                Screen.height * 0.52f,
+                356f,
+                404f);
 
             float left = (Screen.width - totalWidth) * 0.5f;
             float top = Mathf.Max(
@@ -123,113 +133,85 @@ namespace Glassfall.Presentation
                 (Screen.height - cardHeight) * 0.5f - 58f);
 
             GUI.Label(
-                new Rect(left, top, totalWidth, 46f),
-                $"CHOOSE A REWARD · STEP {rewardStep}",
+                new Rect(left, top, totalWidth, 44f),
+                $"BİR YÜKSELTME SEÇ  ·  ADIM {rewardStep}",
                 _headerStyle);
 
             GUI.Label(
                 new Rect(left, top + 44f, totalWidth, 26f),
                 rewardController.IsGameplayFrozen
-                    ? "GAMEPLAY PAUSED · Click a card or press 1 / 2 / 3"
-                    : "Click a card or press 1 / 2 / 3",
+                    ? "DURAKLATILDI  ·  Bir prizma kartına tıkla veya  1  ·  2  ·  3  tuşlarına bas"
+                    : "Bir prizma kartına tıkla veya  1  ·  2  ·  3  tuşlarına bas",
                 _hintStyle);
 
             float cardsTop = top + 82f;
 
-            MidRunReward first =
-                rewardController.GetActiveChoice(0);
-            MidRunReward second =
-                rewardController.GetActiveChoice(1);
-            MidRunReward third =
-                rewardController.GetActiveChoice(2);
+            MidRunReward first = rewardController.GetActiveChoice(0);
+            MidRunReward second = rewardController.GetActiveChoice(1);
+            MidRunReward third = rewardController.GetActiveChoice(2);
 
-            DrawCard(
+            DrawPrismRewardCard(
                 new Rect(left, cardsTop, cardWidth, cardHeight),
                 first,
-                "1");
+                "1",
+                0f,
+                ref _hover0);
 
-            DrawCard(
-                new Rect(
-                    left + cardWidth + gap,
-                    cardsTop,
-                    cardWidth,
-                    cardHeight),
+            DrawPrismRewardCard(
+                new Rect(left + cardWidth + gap, cardsTop, cardWidth, cardHeight),
                 second,
-                "2");
+                "2",
+                0.07f,
+                ref _hover1);
 
-            DrawCard(
-                new Rect(
-                    left + (cardWidth + gap) * 2f,
-                    cardsTop,
-                    cardWidth,
-                    cardHeight),
+            DrawPrismRewardCard(
+                new Rect(left + (cardWidth + gap) * 2f, cardsTop, cardWidth, cardHeight),
                 third,
-                "3");
+                "3",
+                0.14f,
+                ref _hover2);
         }
 
-        private void DrawCard(
+        private void DrawPrismRewardCard(
             Rect rect,
             MidRunReward reward,
-            string key)
+            string key,
+            float staggerDelay,
+            ref float hoverState)
         {
-            if (GUI.Button(rect, GUIContent.none, _cardStyle))
-                rewardController.TryChoose(reward);
+            MicroBuildChoice selectedBuild = buildController != null
+                ? buildController.SelectedBuild
+                : MicroBuildChoice.None;
+            bool isSynergy = IsSynergyWithBuild(reward, selectedBuild);
+            bool isSignature = IsSignatureBehaviorReward(reward);
+            string badge = isSynergy
+                ? "★ BUILD SİNERJİSİ"
+                : isSignature
+                    ? "★ İMZA"
+                    : GetCategoryLabel(reward);
 
-            Color accent = GetAccent(reward);
-            Color previousColor = GUI.color;
-            GUI.color = accent;
-            GUI.DrawTexture(
-                new Rect(rect.x, rect.y, rect.width, 5f),
-                Texture2D.whiteTexture);
-            GUI.color = previousColor;
-
-            const float padding = 18f;
-
-            _keyStyle.normal.textColor = accent;
-            GUI.Label(
-                new Rect(
-                    rect.x + padding,
-                    rect.y + 14f,
-                    rect.width - padding * 2f,
-                    40f),
+            GlassCardSpec spec = new GlassCardSpec(
                 $"[{key}]",
-                _keyStyle);
-
-            GUI.Label(
-                new Rect(
-                    rect.x + padding,
-                    rect.y + 60f,
-                    rect.width - padding * 2f,
-                    54f),
+                badge,
+                isSynergy || isSignature,
                 GetTitle(reward),
-                _titleStyle);
-
-            GUI.Label(
-                new Rect(
-                    rect.x + padding,
-                    rect.y + 40f,
-                    rect.width - padding * 2f,
-                    18f),
-                GetCategoryLabel(reward),
-                _categoryStyle);
-
-            GUI.Label(
-                new Rect(
-                    rect.x + padding,
-                    rect.y + 126f,
-                    rect.width - padding * 2f,
-                    78f),
                 GetEffect(reward),
-                _effectStyle);
-
-            GUI.Label(
-                new Rect(
-                    rect.x + padding,
-                    rect.y + rect.height - 88f,
-                    rect.width - padding * 2f,
-                    68f),
                 GetDetail(reward),
-                _detailStyle);
+                GetAccent(reward),
+                GetIcon(reward));
+
+            float progress = Mathf.Clamp01(
+                (_entryElapsed - staggerDelay) / Mathf.Max(entryFadeSeconds, 0.05f));
+
+            if (GlassCardRenderer.DrawPrismCard(
+                    rect,
+                    in spec,
+                    progress,
+                    ref hoverState,
+                    _lastDeltaTime))
+            {
+                rewardController.TryChoose(reward);
+            }
         }
 
         private void EnsureStyles()
@@ -251,59 +233,58 @@ namespace Glassfall.Presentation
                 alignment = TextAnchor.MiddleCenter
             };
             _hintStyle.normal.textColor =
-                new Color(0.82f, 0.90f, 1f, 1f);
+                new Color(0.82f, 0.90f, 1f, 0.92f);
+        }
 
-            _cardStyle = new GUIStyle(GUI.skin.button);
+        private static bool IsSignatureBehaviorReward(MidRunReward reward)
+        {
+            return reward == MidRunReward.HydroSnap ||
+                   reward == MidRunReward.ArcSpill ||
+                   reward == MidRunReward.TidalRecoil;
+        }
 
-            _keyStyle = new GUIStyle(GUI.skin.label)
+        private static bool IsSynergyWithBuild(
+            MidRunReward reward,
+            MicroBuildChoice build)
+        {
+            switch (build)
             {
-                fontSize = 26,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter
-            };
+                case MicroBuildChoice.ConductiveFocus:
+                    return reward == MidRunReward.ArcSpill ||
+                           reward == MidRunReward.ConductiveResidue ||
+                           reward == MidRunReward.SlowEvaporation;
+                case MicroBuildChoice.BroadArc:
+                    return reward == MidRunReward.StableLink ||
+                           reward == MidRunReward.ElasticMembrane ||
+                           reward == MidRunReward.TidalRecoil;
+                case MicroBuildChoice.Capacitor:
+                    return reward == MidRunReward.EfficientDivision ||
+                           reward == MidRunReward.ElasticMembrane ||
+                           reward == MidRunReward.HydroSnap;
+                default:
+                    return false;
+            }
+        }
 
-            _categoryStyle = new GUIStyle(GUI.skin.label)
+        private static GlassCardIconKind GetIcon(MidRunReward reward)
+        {
+            switch (reward)
             {
-                fontSize = 12,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = false
-            };
-            _categoryStyle.normal.textColor =
-                new Color(0.68f, 0.82f, 0.94f, 1f);
-
-            _titleStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 19,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = true
-            };
-            _titleStyle.normal.textColor = Color.white;
-
-            _bodyStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 17,
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = true
-            };
-            _bodyStyle.normal.textColor =
-                new Color(0.94f, 0.97f, 1f, 1f);
-
-            _effectStyle = new GUIStyle(_bodyStyle)
-            {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold
-            };
-
-            _detailStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 13,
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = true
-            };
-            _detailStyle.normal.textColor =
-                new Color(0.75f, 0.84f, 0.94f, 1f);
+                case MidRunReward.ArcSpill:
+                case MidRunReward.ConductiveResidue:
+                    return GlassCardIconKind.ConductiveArc;
+                case MidRunReward.StableLink:
+                case MidRunReward.ElasticMembrane:
+                    return GlassCardIconKind.BroadBeam;
+                case MidRunReward.EfficientDivision:
+                    return GlassCardIconKind.CapacitorCore;
+                case MidRunReward.HydroSnap:
+                case MidRunReward.TidalRecoil:
+                case MidRunReward.DenseCore:
+                    return GlassCardIconKind.HydroShock;
+                default:
+                    return GlassCardIconKind.DropVortex;
+            }
         }
 
         private void OnValidate()
@@ -316,27 +297,33 @@ namespace Glassfall.Presentation
             switch (reward)
             {
                 case MidRunReward.EfficientDivision:
-                    return "EFFICIENT DIVISION";
+                    return "VERİMLİ BÖLÜNME";
                 case MidRunReward.AbsorbentCore:
-                    return "ABSORBENT CORE";
+                    return "EMİCİ ÇEKİRDEK";
                 case MidRunReward.StableLink:
-                    return "STABLE LINK";
+                    return "KARARLI BAĞ";
                 case MidRunReward.ConductiveResidue:
-                    return "CONDUCTIVE RESIDUE";
+                    return "İLETKEN KALINTI";
                 case MidRunReward.GravitationalDrop:
-                    return "GRAVITATIONAL DROP";
+                    return "ÇEKİM DAMLASI";
                 case MidRunReward.DenseCore:
-                    return "DENSE CORE";
+                    return "YOĞUN ÇEKİRDEK";
                 case MidRunReward.HighCohesion:
-                    return "HIGH COHESION";
+                    return "YÜKSEK KOHEZYON";
                 case MidRunReward.ElasticMembrane:
-                    return "ELASTIC MEMBRANE";
+                    return "ELASTİK ZAR";
                 case MidRunReward.SlowEvaporation:
-                    return "SLOW EVAPORATION";
+                    return "YAVAŞ BUHARLAŞMA";
                 case MidRunReward.PurifyingResonance:
-                    return "PURIFYING RESONANCE";
+                    return "ARINDIRICI REZONANS";
+                case MidRunReward.HydroSnap:
+                    return "HİDRO-ÇARPIŞMA";
+                case MidRunReward.ArcSpill:
+                    return "ARK SIÇRAMASI";
+                case MidRunReward.TidalRecoil:
+                    return "GELGİT TEPKİMESİ";
                 default:
-                    return "NO OFFER";
+                    return "TEKLİF YOK";
             }
         }
 
@@ -345,27 +332,33 @@ namespace Glassfall.Presentation
             switch (reward)
             {
                 case MidRunReward.EfficientDivision:
-                    return "Split cost\n10%  →  7%";
+                    return "Bölünme maliyeti\n%10  →  %7";
                 case MidRunReward.AbsorbentCore:
-                    return "Merged collection\n100%  →  125%";
+                    return "Birleşik toplama\n%100  →  %125";
                 case MidRunReward.StableLink:
-                    return "Longer central\nlink damage segment";
+                    return "Daha uzun merkez\nbağ hasar segmenti";
                 case MidRunReward.ConductiveResidue:
-                    return "Wet conductivity\nstarts earlier";
+                    return "Islak iletkenlik\ndaha erken başlar";
                 case MidRunReward.GravitationalDrop:
-                    return "Merged attraction\nradius +35%";
+                    return "Birleşik çekim\nyarıçapı +%35";
                 case MidRunReward.DenseCore:
-                    return "Merged body shove\n+25%";
+                    return "Birleşik çarpışma\nitmesi +%25";
                 case MidRunReward.HighCohesion:
-                    return "Merged mass shear\n-25%";
+                    return "Birleşik kütle\nkaybı -%25";
                 case MidRunReward.ElasticMembrane:
-                    return "Stable link range\n+20%";
+                    return "Kararlı bağ menzili\n+%20";
                 case MidRunReward.SlowEvaporation:
-                    return "Wet trail decay\n-25%";
+                    return "Islak iz kuruma\nhızı -%25";
                 case MidRunReward.PurifyingResonance:
-                    return "Recovery cleanse\n+15%";
+                    return "Toparlanma arınması\n+%15";
+                case MidRunReward.HydroSnap:
+                    return "Snap-Merge şok dalgası\n+%45 alan ve itme";
+                case MidRunReward.ArcSpill:
+                    return "Islak bağ vuruşları\n%45 ark sıçratır";
+                case MidRunReward.TidalRecoil:
+                    return "Her bölünme çevresel\nsu şoku yayar";
                 default:
-                    return "No compatible reward available.";
+                    return "Uygun yükseltme yok.";
             }
         }
 
@@ -374,25 +367,31 @@ namespace Glassfall.Presentation
             switch (reward)
             {
                 case MidRunReward.EfficientDivision:
-                    return "Preserve more mass when you commit to split form.";
+                    return "Bölünmüş forma geçerken daha fazla kütle koru.";
                 case MidRunReward.AbsorbentCore:
-                    return "Harvest neutral droplets more efficiently while merged.";
+                    return "Birleşik haldeyken nötr damlaları daha verimli topla.";
                 case MidRunReward.StableLink:
-                    return "More usable center link without removing endpoint exclusion.";
+                    return "Merkez kesme alanını genişleterek tutarlı hasar ver.";
                 case MidRunReward.ConductiveResidue:
-                    return "Threshold 0.15 → 0.10. Conductive Focus remains stronger.";
+                    return "Eşik 0.15 → 0.10. İletken Odak ile tam etki eşiği de düşer.";
                 case MidRunReward.GravitationalDrop:
-                    return "Pull neutral and recovery mass from farther away while merged.";
+                    return "Birleşik formda çevredeki nötr damlaları uzaktan çek.";
                 case MidRunReward.DenseCore:
-                    return "Reposition enemies more strongly before splitting for execution.";
+                    return "Bölünmeden önce düşmanları daha güçlü şekilde it.";
                 case MidRunReward.HighCohesion:
-                    return "Merged form keeps more of its body when enemy pressure lands.";
+                    return "Düşman baskısı altında birleşik kütleni daha iyi koru.";
                 case MidRunReward.ElasticMembrane:
-                    return "Hold full link efficiency across a wider separation band.";
+                    return "Daha geniş mesafe aralığında tam bağ verimini koru.";
                 case MidRunReward.SlowEvaporation:
-                    return "Prepared wet routes stay useful and conductive for longer.";
+                    return "Hazırladığın ıslak rotalar daha uzun süre iletken kalır.";
                 case MidRunReward.PurifyingResonance:
-                    return "Recovery purification removes a little more contamination without changing failure thresholds.";
+                    return "Toparlanma aşamalarında daha fazla kirlilik temizle.";
+                case MidRunReward.HydroSnap:
+                    return "Ana ve Ayna damlayı hızla birleştirip yakındaki tehditleri patlat.";
+                case MidRunReward.ArcSpill:
+                    return "Birden fazla düşmanı ıslatıp iletken elektrik arkını zincirle.";
+                case MidRunReward.TidalRecoil:
+                    return "Her bölünmede yakındaki düşmanları it ve taze su sıçrat.";
                 default:
                     return string.Empty;
             }
@@ -403,13 +402,13 @@ namespace Glassfall.Presentation
             switch (MidRunRewardRules.GetCategory(reward))
             {
                 case MidRunRewardCategory.LinkSplit:
-                    return "LINK / SPLIT";
+                    return "BAĞ / BÖLÜNME";
                 case MidRunRewardCategory.MergedMass:
-                    return "MERGED / MASS";
+                    return "BİRLEŞİK / KÜTLE";
                 case MidRunRewardCategory.WetnessConductivity:
-                    return "WETNESS / CONDUCTIVITY";
+                    return "ISLAKLIK / İLETİM";
                 case MidRunRewardCategory.RecoveryResonance:
-                    return "RECOVERY / RESONANCE";
+                    return "ARINMA / REZONANS";
                 default:
                     return "";
             }
@@ -439,6 +438,12 @@ namespace Glassfall.Presentation
                     return new Color(0.30f, 0.90f, 1f, 1f);
                 case MidRunReward.PurifyingResonance:
                     return new Color(0.78f, 0.90f, 1f, 1f);
+                case MidRunReward.HydroSnap:
+                    return new Color(0.32f, 0.95f, 1f, 1f);
+                case MidRunReward.ArcSpill:
+                    return new Color(0.28f, 1f, 0.82f, 1f);
+                case MidRunReward.TidalRecoil:
+                    return new Color(0.62f, 0.78f, 1f, 1f);
                 default:
                     return Color.white;
             }

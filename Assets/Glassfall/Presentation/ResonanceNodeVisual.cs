@@ -8,6 +8,18 @@ namespace Glassfall.Presentation
     [RequireComponent(typeof(ResonanceNode))]
     public sealed class ResonanceNodeVisual : MonoBehaviour
     {
+        private const string EntityCoreShaderName = "Glassfall/GlassEntityCore";
+        private const string DropletsSortingLayerName = "Droplets";
+
+        private static readonly int EntityModeId = Shader.PropertyToID("_EntityMode");
+        private static readonly int PrimaryColorId = Shader.PropertyToID("_PrimaryColor");
+        private static readonly int SecondaryColorId = Shader.PropertyToID("_SecondaryColor");
+        private static readonly int Health01Id = Shader.PropertyToID("_Health01");
+        private static readonly int Completed01Id = Shader.PropertyToID("_Completed01");
+
+        [Header("Atmospheric Glass Visual")]
+        [SerializeField] private bool useGlassLightVisual = true;
+
         [SerializeField] private SpriteRenderer authoredSprite;
 
         [Range(12, 96)]
@@ -35,6 +47,8 @@ namespace Glassfall.Presentation
         private ResonanceNode _node;
         private LineRenderer _line;
         private Material _runtimeMaterial;
+        private Material _coreMaterial;
+        private bool _wasCompleted;
 
         public void ConfigureWorldObjectReadability(
             SpriteRenderer sprite,
@@ -57,6 +71,7 @@ namespace Glassfall.Presentation
             _line = GetComponent<LineRenderer>();
             CacheAuthoredSprite();
             ConfigureRenderer();
+            EnsureGlassCoreVisual();
             RebuildCircle();
         }
 
@@ -70,22 +85,74 @@ namespace Glassfall.Presentation
 
             if (_node.IsCompleted)
             {
+                if (!_wasCompleted)
+                {
+                    _wasCompleted = true;
+                    CombatVfxDirector vfx = CombatVfxDirector.GetOrCreate();
+                    vfx?.PlayResonanceCompleteWave(transform.position);
+                    Glassfall.Gameplay.Droplet.DropletSplitSystem playerSplit =
+                        FindAnyObjectByType<Glassfall.Gameplay.Droplet.DropletSplitSystem>();
+                    if (playerSplit != null && playerSplit.PrimaryTransform != null)
+                        vfx?.PlayMassOrbsToTarget(transform.position, playerSplit.PrimaryTransform, 5);
+                }
+
                 color = completedColor;
                 pulse = 1.10f;
             }
             else if (_node.IsLinkAligned)
             {
+                _wasCompleted = false;
                 color = Color.Lerp(
                     chargingColor,
                     Color.white,
                     _node.Charge01 * 0.35f);
                 pulse = 1f + Mathf.Sin(Time.time * 14f) * 0.05f;
             }
+            else
+            {
+                _wasCompleted = false;
+            }
 
             color.a *= ringAlphaMultiplier;
             _line.startColor = color;
             _line.endColor = color;
             transform.localScale = Vector3.one * pulse;
+
+            if (_coreMaterial != null)
+            {
+                _coreMaterial.SetFloat(Health01Id, _node.Charge01);
+                _coreMaterial.SetFloat(Completed01Id, _node.IsCompleted ? 1f : 0f);
+            }
+        }
+
+        private void EnsureGlassCoreVisual()
+        {
+            if (!useGlassLightVisual || authoredSprite == null)
+                return;
+
+            Shader shader = Shader.Find(EntityCoreShaderName);
+            if (shader == null)
+                return;
+
+            if (_coreMaterial == null)
+            {
+                _coreMaterial = new Material(shader)
+                {
+                    name = "ResonanceNode_GlassCoreMat"
+                };
+                _coreMaterial.SetFloat(EntityModeId, 1f);
+                _coreMaterial.SetColor(PrimaryColorId, new Color(0.32f, 0.85f, 1.35f, 1f));
+                _coreMaterial.SetColor(SecondaryColorId, new Color(0.45f, 1.50f, 1.25f, 1f));
+            }
+
+            authoredSprite.sprite = DropletPixelArtPresentation.GetOrCreateSharedQuadSprite();
+            authoredSprite.sharedMaterial = _coreMaterial;
+            authoredSprite.color = Color.white;
+            if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
+            {
+                authoredSprite.sortingLayerName = DropletsSortingLayerName;
+                authoredSprite.sortingOrder = 0;
+            }
         }
 
         private void ConfigureRenderer()
@@ -159,6 +226,8 @@ namespace Glassfall.Presentation
         {
             if (_runtimeMaterial != null)
                 Destroy(_runtimeMaterial);
+            if (_coreMaterial != null)
+                Destroy(_coreMaterial);
         }
 
         private void OnValidate()

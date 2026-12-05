@@ -16,6 +16,7 @@ namespace Glassfall.Gameplay.Builds
         public MicroBuildChoice SelectedBuild => _selectedBuild;
         public bool HasChoice => _selectedBuild != MicroBuildChoice.None;
         public float SelectedAtUnscaledTime => _selectedAtUnscaledTime;
+        public bool InputBlocked { get; set; }
 
         public void Configure(SplitLinkCombat source)
         {
@@ -32,8 +33,11 @@ namespace Glassfall.Gameplay.Builds
 
         private void Update()
         {
-            if (HasChoice || Keyboard.current == null)
+            if (HasChoice || InputBlocked || Keyboard.current == null ||
+                Glassfall.Presentation.PauseMenuOverlay.IsPaused)
+            {
                 return;
+            }
 
             if (Keyboard.current.digit1Key.wasPressedThisFrame ||
                 Keyboard.current.numpad1Key.wasPressedThisFrame)

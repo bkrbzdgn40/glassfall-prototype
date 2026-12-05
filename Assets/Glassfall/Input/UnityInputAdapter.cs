@@ -1,4 +1,6 @@
+using Glassfall.Presentation;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace Glassfall.Input
@@ -11,34 +13,56 @@ namespace Glassfall.Input
 
         private void Update()
         {
+            if (MainMenuCanvasController.IsMenuOpen ||
+                MainMenuOverlay.IsMenuOpen ||
+                PauseMenuOverlay.IsPaused ||
+                RunSummaryOverlay.IsSummaryOpen ||
+                BossEncounterDirector.IsPlayerInputLocked ||
+                Time.timeScale <= 0.001f)
+            {
+                _moveDirection = Vector2.zero;
+                _resetQueued = false;
+                _splitQueued = false;
+                return;
+            }
+
             Vector2 move = Vector2.zero;
 
-            if (Keyboard.current == null)
-                return;
+            if (Keyboard.current != null)
+            {
+                if (Keyboard.current.wKey.isPressed || Keyboard.current.upArrowKey.isPressed)
+                    move.y += 1f;
 
-            if (Keyboard.current.wKey.isPressed)
-                move.y += 1f;
+                if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed)
+                    move.y -= 1f;
 
-            if (Keyboard.current.sKey.isPressed)
-                move.y -= 1f;
+                if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed)
+                    move.x -= 1f;
 
-            if (Keyboard.current.aKey.isPressed)
-                move.x -= 1f;
+                if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed)
+                    move.x += 1f;
 
-            if (Keyboard.current.dKey.isPressed)
-                move.x += 1f;
+                // Prevent accidental R teleport reset during active World Boss fights!
+                bool inBossFight = BossEncounterDirector.Instance != null &&
+                                   BossEncounterDirector.Instance.IsBossFightOrIntroActive;
+                if (!inBossFight && Keyboard.current.rKey.wasPressedThisFrame)
+                    _resetQueued = true;
+
+                if (Keyboard.current.spaceKey.wasPressedThisFrame)
+                    _splitQueued = true;
+            }
+
+            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+                if (!overUi)
+                    _splitQueued = true;
+            }
 
             if (move.sqrMagnitude > 1f)
                 move.Normalize();
 
             _moveDirection = move;
-
-            // Tek-frame input'u FixedUpdate kaçırmasın diye kuyruğa al.
-            if (Keyboard.current.rKey.wasPressedThisFrame)
-                _resetQueued = true;
-
-            if (Keyboard.current.spaceKey.wasPressedThisFrame)
-                _splitQueued = true;
         }
 
         public PlayerCommand ConsumeCommand()

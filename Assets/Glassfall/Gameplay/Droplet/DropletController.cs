@@ -141,6 +141,13 @@ namespace Glassfall.Gameplay.Droplet
             if (!EnsureRuntimeDependencies())
                 return;
 
+            if (Glassfall.Presentation.BossEncounterDirector.IsPlayerInputLocked)
+            {
+                _input.ConsumeCommand();
+                _body.linearVelocity *= Mathf.Exp(-9f * Time.fixedDeltaTime);
+                return;
+            }
+
             PlayerCommand command = _input.ConsumeCommand();
 
             if (_acceptOneShotCommands &&
@@ -319,8 +326,13 @@ namespace Glassfall.Gameplay.Droplet
 
         private void HandleMassHotkeys()
         {
-            if (!_massHotkeysEnabled)
+            if (!_massHotkeysEnabled ||
+                Glassfall.Presentation.PauseMenuOverlay.IsPaused ||
+                Glassfall.Presentation.MainMenuCanvasController.IsMenuOpen ||
+                Glassfall.Presentation.MainMenuOverlay.IsMenuOpen)
+            {
                 return;
+            }
 
             if (_splitSystem != null && _splitSystem.IsSplit)
                 return;

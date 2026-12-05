@@ -357,6 +357,46 @@ namespace Glassfall.Tests
             }
         }
 
+        [Test]
+        public void ThreeWorldNineSlotPlanIncludesStormWindowWithVariety()
+        {
+            Type builderType = Type.GetType(BuilderTypeName, true);
+            Type segmentType = Type.GetType(SegmentTypeName, true);
+            Type modeType = Type.GetType(ModeTypeName, true);
+            Type poolType = Type.GetType(PoolTypeName, true);
+
+            Array segments = Array.CreateInstance(segmentType, 3);
+            segments.SetValue(CreateSegment(segmentType, modeType, "FOGGED_WINDOW",
+                new[] { new Vector2(-11f, -5f), new Vector2(0f, 7f), new Vector2(13f, 2f) },
+                new[] { "Chase", "Strafe", "WetRoutePressure" }), 0);
+            segments.SetValue(CreateSegment(segmentType, modeType, "NEON_WINDOW",
+                new[] { new Vector2(-12f, 6f), new Vector2(6f, -6f), new Vector2(14f, 5f) },
+                new[] { "Strafe", "WetRoutePressure", "Chase" }), 1);
+            segments.SetValue(CreateSegment(segmentType, modeType, "STORM_WINDOW",
+                new[] { new Vector2(-9f, -4f), new Vector2(3f, 6f), new Vector2(11f, -2f) },
+                new[] { "Chase", "Strafe", "WetRoutePressure" }), 2);
+
+            MethodInfo createPool = builderType.GetMethod("CreateDefaultCandidatePool", BindingFlags.Public | BindingFlags.Static);
+            MethodInfo build = builderType.GetMethod("Build", BindingFlags.Public | BindingFlags.Static);
+            Array pools = Array.CreateInstance(poolType, 9);
+            Vector2[] anchors =
+            {
+                new Vector2(-11f, -5f), new Vector2(0f, 7f), new Vector2(13f, 2f),
+                new Vector2(-12f, 6f), new Vector2(6f, -6f), new Vector2(14f, 5f),
+                new Vector2(-9f, -4f), new Vector2(3f, 6f), new Vector2(11f, -2f)
+            };
+            for (int i = 0; i < 9; i++)
+                pools.SetValue(createPool.Invoke(null, new object[] { i, anchors[i] }), i);
+
+            object plan = build.Invoke(null, new object[] { 909, segments, null, null, pools, null, 0.18f, 0.75f });
+            Assert.That((int)GetProperty(plan, "Count"), Is.EqualTo(9));
+
+            Array entries = (Array)Invoke(plan, "CopyEntries");
+            Assert.That(GetEntryString(entries, 6, "WorldId"), Is.EqualTo("STORM_WINDOW"));
+            Assert.That(GetEntryString(entries, 8, "WorldId"), Is.EqualTo("STORM_WINDOW"));
+            Assert.That(GetEntryInt(entries, 8, "EncounterIndex"), Is.EqualTo(9));
+        }
+
         private static object BuildPlan(
             int seed,
             Vector2[] positions = null,

@@ -217,10 +217,8 @@ namespace Glassfall.Gameplay.Run
                 int slot,
                 Vector2 authoredPosition)
         {
-            int safeSlot = Mathf.Clamp(
-                slot,
-                0,
-                DefaultCandidateOffsets.Length - 1);
+            int len = DefaultCandidateOffsets.Length;
+            int safeSlot = ((slot % len) + len) % len;
             Vector2[] offsets = DefaultCandidateOffsets[safeSlot];
             Vector2[] positions = new Vector2[offsets.Length];
             for (int i = 0; i < offsets.Length; i++)
@@ -264,10 +262,11 @@ namespace Glassfall.Gameplay.Run
                 authoredSegments,
                 legacyPositions,
                 legacyMovementModes);
+            int targetSlotCount = Mathf.Max(RequiredSlotCount, authoredSlots.Count);
             List<SeededEncounterPlanEntry> entries =
-                new List<SeededEncounterPlanEntry>(RequiredSlotCount);
+                new List<SeededEncounterPlanEntry>(targetSlotCount);
 
-            for (int slot = 0; slot < RequiredSlotCount; slot++)
+            for (int slot = 0; slot < targetSlotCount; slot++)
             {
                 AuthoredSlot authored = slot < authoredSlots.Count
                     ? authoredSlots[slot]
@@ -343,8 +342,7 @@ namespace Glassfall.Gameplay.Run
             if (authoredSegments != null)
             {
                 for (int segmentIndex = 0;
-                     segmentIndex < authoredSegments.Length &&
-                     slots.Count < RequiredSlotCount;
+                     segmentIndex < authoredSegments.Length;
                      segmentIndex++)
                 {
                     MicroRunWorldSegment segment = authoredSegments[segmentIndex];
@@ -352,8 +350,7 @@ namespace Glassfall.Gameplay.Run
                         continue;
 
                     for (int local = 0;
-                         local < segment.EncounterCount &&
-                         slots.Count < RequiredSlotCount;
+                         local < segment.EncounterCount;
                          local++)
                     {
                         slots.Add(new AuthoredSlot(
@@ -519,7 +516,8 @@ namespace Glassfall.Gameplay.Run
         private static List<ArcHunterMovementMode> GetRoleConstrainedModes(
             int slot)
         {
-            switch (slot)
+            int roleSlot = slot < 6 ? slot : (3 + ((slot - 6) % 3));
+            switch (roleSlot)
             {
                 case 0:
                     return new List<ArcHunterMovementMode>

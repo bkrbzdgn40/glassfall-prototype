@@ -84,7 +84,7 @@ Shader "Glassfall/WetnessTrail"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                float2 texel = _MainTex_TexelSize.xy;
+                float2 texel = _MainTex_TexelSize.xy * 1.35;
                 half centerWetness = SAMPLE_TEXTURE2D(
                     _MainTex,
                     sampler_MainTex,
@@ -105,17 +105,33 @@ Shader "Glassfall/WetnessTrail"
                     _MainTex,
                     sampler_MainTex,
                     input.uv + float2(texel.x, 0.0)).a;
+                half ulWetness = SAMPLE_TEXTURE2D(
+                    _MainTex,
+                    sampler_MainTex,
+                    input.uv + float2(-texel.x, texel.y)).a;
+                half urWetness = SAMPLE_TEXTURE2D(
+                    _MainTex,
+                    sampler_MainTex,
+                    input.uv + float2(texel.x, texel.y)).a;
+                half dlWetness = SAMPLE_TEXTURE2D(
+                    _MainTex,
+                    sampler_MainTex,
+                    input.uv + float2(-texel.x, -texel.y)).a;
+                half drWetness = SAMPLE_TEXTURE2D(
+                    _MainTex,
+                    sampler_MainTex,
+                    input.uv + float2(texel.x, -texel.y)).a;
 
+                // 9-tap Gaussian-weighted neighborhood smoothing eliminates blocky
+                // cell edges on large Snap-Merge and raindrop wetness splashes.
                 half neighborAverage = (
-                    centerWetness +
-                    upWetness +
-                    downWetness +
-                    leftWetness +
-                    rightWetness) * 0.2h;
+                    centerWetness * 4.0h +
+                    (upWetness + downWetness + leftWetness + rightWetness) * 2.0h +
+                    (ulWetness + urWetness + dlWetness + drWetness) * 1.0h) * 0.0625h;
                 half sourceWetness = lerp(
                     centerWetness,
                     neighborAverage,
-                    saturate((half)_NeighborBlend));
+                    saturate((half)_NeighborBlend * 1.35h));
 
                 half visibleWetness = pow(
                     saturate(sourceWetness),
@@ -162,17 +178,31 @@ Shader "Glassfall/WetnessTrail"
                 half highlight = pow(visibleWetness, 1.35h) *
                     _HighlightStrength *
                     lifecycleHighlight;
-                half3 color = saturate(
-                    _WetTint.rgb + _HighlightColor.rgb * highlight);
+
+                // Meniscus edge specular: light catches the top-left ridge of
+                // the wet streak while the opposite edge forms a subtle dark rim.
+                half2 wetnessGrad = half2(
+                    rightWetness - leftWetness,
+                    upWetness - downWetness);
+                half2 lightDir = normalize(half2(-0.55h, 0.83h));
+                half meniscusLit = saturate(dot(wetnessGrad, lightDir) * 3.8h) *
+                    lifecycleHighlight;
+                half meniscusShade = saturate(dot(wetnessGrad, -lightDir) * 2.4h) *
+                    0.22h;
+
+                half3 color = _WetTint.rgb * (1.0h - meniscusShade) +
+                    _HighlightColor.rgb * (highlight + meniscusLit * 0.85h);
 
                 half edgeAlpha = smoothstep(
                     0.0h,
                     0.12h * max((half)_EdgeSoftness, 0.5h),
                     visibleWetness);
-                half alpha = visibleWetness *
+                half alpha = saturate(
+                    visibleWetness *
                     edgeAlpha *
                     _Opacity *
-                    lifecycleOpacity *
+                    lifecycleOpacity +
+                    meniscusLit * 0.24h) *
                     input.color.a;
                 return half4(color, alpha);
             }

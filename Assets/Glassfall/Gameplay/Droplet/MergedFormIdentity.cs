@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Glassfall.Gameplay.Combat;
 using Unity.Profiling;
 using UnityEngine;
@@ -50,6 +51,7 @@ namespace Glassfall.Gameplay.Droplet
         [SerializeField] private float debugBodyShoveSpeed;
 
         private DropletController _controller;
+        private readonly List<Collider2D> _overlapBuffer = new List<Collider2D>(32);
         private float _runtimeAttractionRadiusMultiplier = 1f;
         private float _runtimeBodyShoveMultiplier = 1f;
 
@@ -188,15 +190,22 @@ namespace Glassfall.Gameplay.Droplet
             using (AttractionQueryMarker.Auto())
             {
                 Vector2 center = transform.position;
-                Collider2D[] overlaps = Physics2D.OverlapCircleAll(
+                _overlapBuffer.Clear();
+                int overlapCount = Physics2D.OverlapCircle(
                     center,
-                    queryRadius);
+                    queryRadius,
+                    ContactFilter2D.noFilter,
+                    _overlapBuffer);
 
                 int attractedCount = 0;
-                for (int i = 0; i < overlaps.Length; i++)
+                for (int i = 0; i < overlapCount; i++)
                 {
+                    Collider2D overlap = _overlapBuffer[i];
+                    if (overlap == null)
+                        continue;
+
                     NeutralDroplet neutral =
-                        overlaps[i].GetComponentInParent<NeutralDroplet>();
+                        overlap.GetComponentInParent<NeutralDroplet>();
                     if (neutral == null || neutral.IsConsumed)
                         continue;
 

@@ -8,6 +8,21 @@ namespace Glassfall.Presentation
     [RequireComponent(typeof(DropletController))]
     public sealed class DropletPixelArtPresentation : MonoBehaviour
     {
+        private const string WaterDropletShaderName = "Glassfall/WaterDroplet";
+        private const string DropletsSortingLayerName = "Droplets";
+
+        private static readonly int FormStateId = Shader.PropertyToID("_FormState");
+        private static readonly int Speed01Id = Shader.PropertyToID("_Speed01");
+        private static readonly int Contamination01Id = Shader.PropertyToID("_Contamination01");
+        private static readonly int HitFlash01Id = Shader.PropertyToID("_HitFlash01");
+        private static readonly int CleansePulse01Id = Shader.PropertyToID("_CleansePulse01");
+
+        private static Sprite _sharedQuadSprite;
+
+        [Header("Atmospheric Glass Visual")]
+        [SerializeField] private bool useRefractionDropletVisual = true;
+        [SerializeField] private Shader dropletShader;
+
         [SerializeField] private DropletController controller;
         [SerializeField] private SpriteRenderer targetRenderer;
         [SerializeField] private Sprite mergedSprite;
@@ -29,6 +44,11 @@ namespace Glassfall.Presentation
         [SerializeField] private float criticalTintStrength = 0.72f;
 
         private Sprite _lastAppliedSprite;
+        private Material _runtimeDropletMaterial;
+        private bool _refractionActive;
+        private float _nextContaminationLookupTime;
+
+        public bool IsRefractionVisualActive => _refractionActive;
 
         private void Awake()
         {
@@ -39,6 +59,18 @@ namespace Glassfall.Presentation
         private void LateUpdate()
         {
             RefreshNow();
+        }
+
+        private void OnDestroy()
+        {
+            if (_runtimeDropletMaterial != null)
+            {
+                if (Application.isPlaying)
+                    Destroy(_runtimeDropletMaterial);
+                else
+                    DestroyImmediate(_runtimeDropletMaterial);
+                _runtimeDropletMaterial = null;
+            }
         }
 
         public void Configure(
@@ -75,6 +107,10 @@ namespace Glassfall.Presentation
             if (controller == null || targetRenderer == null)
                 return;
 
+            if (useRefractionDropletVisual && TryApplyRefractionVisual())
+                return;
+
+            _refractionActive = false;
             Sprite desired = ResolveSprite();
             if (desired != null && desired != _lastAppliedSprite)
             {
@@ -83,6 +119,92 @@ namespace Glassfall.Presentation
             }
 
             ApplyContaminationVisual();
+        }
+
+        private bool TryApplyRefractionVisual()
+        {
+            if (_runtimeDropletMaterial == null)
+            {
+                Shader shader = dropletShader != null
+                    ? dropletShader
+                    : Shader.Find(WaterDropletShaderName);
+                if (shader == null)
+                    return false;
+
+                _runtimeDropletMaterial = new Material(shader)
+                {
+                    name = $"{name}_WaterDropletMaterial"
+                };
+            }
+
+            Sprite quad = GetOrCreateSharedQuadSprite();
+            if (targetRenderer.sprite != quad)
+                targetRenderer.sprite = quad;
+            if (targetRenderer.sharedMaterial != _runtimeDropletMaterial)
+                targetRenderer.sharedMaterial = _runtimeDropletMaterial;
+
+            if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
+                targetRenderer.sortingLayerName = DropletsSortingLayerName;
+
+            targetRenderer.color = Color.white;
+            _refractionActive = true;
+
+            float formState = 0f;
+            if (controller.IsSplitForm)
+                formState = controller.MovementInputPolarity < 0f ? 2f : 1f;
+
+            float maxSpeed = Mathf.Max(controller.MaxSpeed, 0.001f);
+            float speed01 = Mathf.Clamp01(controller.CurrentSpeed / maxSpeed);
+
+            if (contaminationSystem == null && Time.unscaledTime >= _nextContaminationLookupTime)
+            {
+                _nextContaminationLookupTime = Time.unscaledTime + 0.5f;
+                contaminationSystem = FindAnyObjectByType<ContaminationSystem>();
+            }
+
+            float contam01 = contaminationSystem != null
+                ? contaminationSystem.Value01
+                : 0f;
+            float hitFlash01 = contaminationSystem != null
+                ? contaminationSystem.HitFlash01
+                : 0f;
+            float cleanse01 = contaminationSystem != null
+                ? contaminationSystem.CleansePulse01
+                : 0f;
+
+            _runtimeDropletMaterial.SetFloat(FormStateId, formState);
+            _runtimeDropletMaterial.SetFloat(Speed01Id, speed01);
+            _runtimeDropletMaterial.SetFloat(Contamination01Id, contam01);
+            _runtimeDropletMaterial.SetFloat(HitFlash01Id, hitFlash01);
+            _runtimeDropletMaterial.SetFloat(CleansePulse01Id, cleanse01);
+            return true;
+        }
+
+        internal static Sprite GetOrCreateSharedQuadSprite()
+        {
+            if (_sharedQuadSprite != null)
+                return _sharedQuadSprite;
+
+            Texture2D tex = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+            {
+                name = "Glassfall_SharedDropletQuadTex",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            tex.SetPixel(0, 0, Color.white);
+            tex.Apply(false, true);
+
+            _sharedQuadSprite = Sprite.Create(
+                tex,
+                new Rect(0f, 0f, 1f, 1f),
+                new Vector2(0.5f, 0.5f),
+                1f,
+                0,
+                SpriteMeshType.FullRect);
+            _sharedQuadSprite.name = "Glassfall_SharedDropletQuadSprite";
+            _sharedQuadSprite.hideFlags = HideFlags.HideAndDontSave;
+            return _sharedQuadSprite;
         }
 
         private Sprite ResolveSprite()
@@ -113,8 +235,11 @@ namespace Glassfall.Presentation
             if (targetRenderer == null)
                 return;
 
-            if (contaminationSystem == null)
+            if (contaminationSystem == null && Time.unscaledTime >= _nextContaminationLookupTime)
+            {
+                _nextContaminationLookupTime = Time.unscaledTime + 0.5f;
                 contaminationSystem = FindAnyObjectByType<ContaminationSystem>();
+            }
 
             if (contaminationSystem == null)
             {

@@ -8,6 +8,15 @@ namespace Glassfall.Presentation
     [RequireComponent(typeof(SpriteRenderer))]
     public sealed class PickupPixelArtPresentation : MonoBehaviour
     {
+        private const string WaterDropletShaderName = "Glassfall/WaterDroplet";
+        private const string DropletsSortingLayerName = "Droplets";
+
+        private static Material _sharedNeutralMaterial;
+        private static Material _sharedRecoveryMaterial;
+
+        [Header("Atmospheric Glass Visual")]
+        [SerializeField] private bool useRefractionDropletVisual = true;
+
         [SerializeField] private SpriteRenderer targetRenderer;
         [SerializeField] private Sprite neutralSprite;
         [SerializeField] private Sprite recoveryFragmentSprite;
@@ -22,6 +31,8 @@ namespace Glassfall.Presentation
         private Sprite _lastAppliedSprite;
         private bool _wasRecoveryFragment;
         private float _recoveryFlashRemaining;
+        private bool _appliedRefractionMode;
+        private bool _appliedRefractionRecovery;
 
         private void Awake()
         {
@@ -44,6 +55,7 @@ namespace Glassfall.Presentation
             neutralSprite = neutral;
             recoveryFragmentSprite = recoveryFragment;
             _lastAppliedSprite = null;
+            _appliedRefractionMode = false;
             RefreshNow();
         }
 
@@ -67,6 +79,10 @@ namespace Glassfall.Presentation
                 _recoveryFlashRemaining = recoverySpawnFlashDuration;
             _wasRecoveryFragment = isRecoveryFragment;
 
+            if (useRefractionDropletVisual && TryApplyRefractionVisual(isRecoveryFragment))
+                return;
+
+            _appliedRefractionMode = false;
             Sprite desired = isRecoveryFragment
                 ? recoveryFragmentSprite
                 : neutralSprite;
@@ -77,6 +93,67 @@ namespace Glassfall.Presentation
             targetRenderer.sprite = desired;
             targetRenderer.color = Color.white;
             _lastAppliedSprite = desired;
+        }
+
+        private bool TryApplyRefractionVisual(bool isRecoveryFragment)
+        {
+            Material mat = GetOrCreateSharedPickupMaterial(isRecoveryFragment);
+            if (mat == null)
+                return false;
+
+            if (!_appliedRefractionMode || _appliedRefractionRecovery != isRecoveryFragment)
+            {
+                Sprite quad = DropletPixelArtPresentation.GetOrCreateSharedQuadSprite();
+                targetRenderer.sprite = quad;
+                targetRenderer.sharedMaterial = mat;
+                if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
+                    targetRenderer.sortingLayerName = DropletsSortingLayerName;
+                targetRenderer.color = Color.white;
+                _appliedRefractionMode = true;
+                _appliedRefractionRecovery = isRecoveryFragment;
+            }
+
+            return true;
+        }
+
+        private static Material GetOrCreateSharedPickupMaterial(bool isRecovery)
+        {
+            if (isRecovery && _sharedRecoveryMaterial != null)
+                return _sharedRecoveryMaterial;
+            if (!isRecovery && _sharedNeutralMaterial != null)
+                return _sharedNeutralMaterial;
+
+            Shader shader = Shader.Find(WaterDropletShaderName);
+            if (shader == null)
+                return null;
+
+            Material mat = new Material(shader)
+            {
+                name = isRecovery
+                    ? "Glassfall_SharedRecoveryDropletMat"
+                    : "Glassfall_SharedNeutralDropletMat",
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            mat.SetFloat("_RefractionStrength", 0.018f);
+            mat.SetFloat("_ChromaticSpread", 0.002f);
+            mat.SetFloat("_BodyOpacity", isRecovery ? 0.28f : 0.16f);
+            mat.SetFloat("_SpecularIntensity", isRecovery ? 1.55f : 1.15f);
+            mat.SetFloat("_CausticIntensity", isRecovery ? 0.85f : 0.45f);
+            mat.SetFloat("_WobbleAmplitude", isRecovery ? 0.022f : 0.008f);
+            mat.SetFloat("_ShadowOpacity", 0.26f);
+            mat.SetColor(
+                "_MergedRimColor",
+                isRecovery
+                    ? new Color(0.75f, 1.45f, 1.65f, 1f)
+                    : new Color(0.55f, 1.05f, 1.25f, 1f));
+
+            if (isRecovery)
+                _sharedRecoveryMaterial = mat;
+            else
+                _sharedNeutralMaterial = mat;
+
+            return mat;
         }
 
         private void UpdateRecoverySpawnFeedback()

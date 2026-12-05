@@ -1,0 +1,561 @@
+fileFormatVersion: 2
+guid: 421a480e1272a184a9839c34ce59459f
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -6118966708362535615
+    second: Boss2_NeonSovereign_0
+  - first:
+      213: 5348044067659278387
+    second: Boss2_NeonSovereign_1
+  - first:
+      213: 6439875647020044826
+    second: Boss2_NeonSovereign_2
+  - first:
+      213: -7126240435456203433
+    second: Boss2_NeonSovereign_3
+  - first:
+      213: 8739231213441831070
+    second: Boss2_NeonSovereign_4
+  - first:
+      213: -2688475702086980867
+    second: Boss2_NeonSovereign_5
+  - first:
+      213: 8283356148491609286
+    second: Boss2_NeonSovereign_6
+  - first:
+      213: -9101689985402413650
+    second: Boss2_NeonSovereign_7
+  - first:
+      213: 5315421956802541928
+    second: Boss2_NeonSovereign_8
+  - first:
+      213: -5139096295311730480
+    second: Boss2_NeonSovereign_9
+  - first:
+      213: -9057229694893088447
+    second: Boss2_NeonSovereign_10
+  - first:
+      213: 852826638629454232
+    second: Boss2_NeonSovereign_11
+  - first:
+      213: -8990220447556662844
+    second: Boss2_NeonSovereign_12
+  - first:
+      213: -7367089126142413263
+    second: Boss2_NeonSovereign_13
+  - first:
+      213: 6755587571702081242
+    second: Boss2_NeonSovereign_14
+  - first:
+      213: -5387613643375572867
+    second: Boss2_NeonSovereign_15
+  - first:
+      213: -2713191079460586787
+    second: Boss2_NeonSovereign_16
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_0
+      rect:
+        serializedVersion: 2
+        x: 201
+        y: 396
+        width: 36
+        height: 52
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 14d1c9bc230151ba0800000000000000
+      internalID: -6118966708362535615
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_1
+      rect:
+        serializedVersion: 2
+        x: 232
+        y: 447
+        width: 12
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 33867ff8eb1183a40800000000000000
+      internalID: 5348044067659278387
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_2
+      rect:
+        serializedVersion: 2
+        x: 235
+        y: 387
+        width: 42
+        height: 83
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a129152f7c80f5950800000000000000
+      internalID: 6439875647020044826
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_3
+      rect:
+        serializedVersion: 2
+        x: 273
+        y: 422
+        width: 18
+        height: 30
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 755ab9494128a1d90800000000000000
+      internalID: -7126240435456203433
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_4
+      rect:
+        serializedVersion: 2
+        x: 287
+        y: 396
+        width: 25
+        height: 52
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e90d4377c7cf74970800000000000000
+      internalID: 8739231213441831070
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_5
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 381
+        width: 48
+        height: 42
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dfa26d5d79d90bad0800000000000000
+      internalID: -2688475702086980867
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_6
+      rect:
+        serializedVersion: 2
+        x: 170
+        y: 412
+        width: 32
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6c4e3eaa78464f270800000000000000
+      internalID: 8283356148491609286
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_7
+      rect:
+        serializedVersion: 2
+        x: 191
+        y: 401
+        width: 9
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: eaddb5c5e2d40b180800000000000000
+      internalID: -9101689985402413650
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_8
+      rect:
+        serializedVersion: 2
+        x: 311
+        y: 414
+        width: 28
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 869f68e7b1c24c940800000000000000
+      internalID: 5315421956802541928
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_9
+      rect:
+        serializedVersion: 2
+        x: 326
+        y: 381
+        width: 47
+        height: 43
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0d81b63c5234ea8b0800000000000000
+      internalID: -5139096295311730480
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_10
+      rect:
+        serializedVersion: 2
+        x: 221
+        y: 390
+        width: 19
+        height: 21
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 14127ca64914e4280800000000000000
+      internalID: -9057229694893088447
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_11
+      rect:
+        serializedVersion: 2
+        x: 271
+        y: 390
+        width: 17
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 891cf723f49d5db00800000000000000
+      internalID: 852826638629454232
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_12
+      rect:
+        serializedVersion: 2
+        x: 313
+        y: 405
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4c98eea92225c3380800000000000000
+      internalID: -8990220447556662844
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_13
+      rect:
+        serializedVersion: 2
+        x: 70
+        y: 38
+        width: 372
+        height: 343
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 13673a7e877d2c990800000000000000
+      internalID: -7367089126142413263
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_14
+      rect:
+        serializedVersion: 2
+        x: 187
+        y: 371
+        width: 23
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ad6a8549a1ba0cd50800000000000000
+      internalID: 6755587571702081242
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_15
+      rect:
+        serializedVersion: 2
+        x: 283
+        y: 381
+        width: 12
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d780d87afe95b35b0800000000000000
+      internalID: -5387613643375572867
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Boss2_NeonSovereign_16
+      rect:
+        serializedVersion: 2
+        x: 302
+        y: 371
+        width: 24
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dda3efc961fc85ad0800000000000000
+      internalID: -2713191079460586787
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      Boss2_NeonSovereign_0: -6118966708362535615
+      Boss2_NeonSovereign_1: 5348044067659278387
+      Boss2_NeonSovereign_10: -9057229694893088447
+      Boss2_NeonSovereign_11: 852826638629454232
+      Boss2_NeonSovereign_12: -8990220447556662844
+      Boss2_NeonSovereign_13: -7367089126142413263
+      Boss2_NeonSovereign_14: 6755587571702081242
+      Boss2_NeonSovereign_15: -5387613643375572867
+      Boss2_NeonSovereign_16: -2713191079460586787
+      Boss2_NeonSovereign_2: 6439875647020044826
+      Boss2_NeonSovereign_3: -7126240435456203433
+      Boss2_NeonSovereign_4: 8739231213441831070
+      Boss2_NeonSovereign_5: -2688475702086980867
+      Boss2_NeonSovereign_6: 8283356148491609286
+      Boss2_NeonSovereign_7: -9101689985402413650
+      Boss2_NeonSovereign_8: 5315421956802541928
+      Boss2_NeonSovereign_9: -5139096295311730480
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
