@@ -176,6 +176,20 @@ namespace Glassfall.Gameplay.Run
                 guaranteeTierDrop: true);
         }
 
+        /// <summary>
+        /// Continuous gentle purification from WarmPatch (heated window defroster) boil-off.
+        /// </summary>
+        public float ApplyThermalCleanse(float amount)
+        {
+            if (amount <= 0f || _contamination01 <= 0f || HasFailed)
+                return Value01;
+
+            _contamination01 = Mathf.Clamp01(_contamination01 - amount);
+            _cleansePulseRemaining = Mathf.Max(_cleansePulseRemaining, cleansePulseSeconds * 0.35f);
+            UpdateDiagnostics();
+            return Value01;
+        }
+
         public void ResetRuntimeRewardTuning()
         {
             recoveryCleanseRewardMultiplier = 1f;

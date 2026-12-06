@@ -113,7 +113,7 @@ namespace Glassfall.Tests
                 Assert.That(hydroMat.GetFloat("_ZoneMode"), Is.EqualTo(0f).Within(0.01f));
                 Assert.That(warmMat.GetFloat("_ZoneMode"), Is.EqualTo(1f).Within(0.01f));
                 Assert.That(stickyMat.GetFloat("_ZoneMode"), Is.EqualTo(2f).Within(0.01f));
-                Assert.That(hydroMat.GetFloat("_Aspect"), Is.GreaterThan(2.5f), "Speed lane must pass aspect ratio to avoid squashed chevrons");
+                Assert.That(hydroMat.GetFloat("_Aspect"), Is.GreaterThan(1.1f), "Surface zones must pass aspect ratio to shader");
 
                 Type feedbackType = Type.GetType("Glassfall.Presentation.DropletSurfaceFeedback, Assembly-CSharp", true);
                 MethodInfo ensure = feedbackType.GetMethod("EnsureInstalled", BindingFlags.Public | BindingFlags.Static);
@@ -127,6 +127,94 @@ namespace Glassfall.Tests
                 UnityEngine.Object.DestroyImmediate(dropletObj);
                 UnityEngine.Object.DestroyImmediate(boundsObj);
                 UnityEngine.Object.DestroyImmediate(dirObj);
+            }
+        }
+
+        [Test]
+        public void SeededSurfaceLayoutsVaryCountsAndShapesWithinBalancedBudgetsAndDisableStaticCenterDirt()
+        {
+            Type layoutRules = Type.GetType("Glassfall.Gameplay.Surface.SurfaceZoneLayoutRules, Assembly-CSharp", true);
+            MethodInfo gen = layoutRules.GetMethod("GenerateWorldLayout", BindingFlags.Public | BindingFlags.Static);
+            Assert.That(gen, Is.Not.Null);
+
+            Bounds arena = new Bounds(Vector3.zero, new Vector3(42f, 24f, 1f));
+            float arenaArea = arena.size.x * arena.size.y;
+
+            System.Collections.Generic.HashSet<int> observedTotalCounts = new System.Collections.Generic.HashSet<int>();
+            System.Collections.Generic.HashSet<string> observedVariants = new System.Collections.Generic.HashSet<string>();
+
+            for (int seed = 1001; seed < 1025; seed++)
+            {
+                Array specs = (Array)gen.Invoke(null, new object[] { seed, arena, 0 });
+                Assert.That(specs.Length, Is.InRange(3, 7));
+                observedTotalCounts.Add(specs.Length);
+
+                float speedArea = 0f;
+                float slowArea = 0f;
+                float warmArea = 0f;
+
+                for (int i = 0; i < specs.Length; i++)
+                {
+                    object s = specs.GetValue(i);
+                    Vector2 pos = (Vector2)GetProperty(s, "Position");
+                    float rad = (float)GetProperty(s, "BoundingRadius");
+                    float area = (float)GetProperty(s, "ApproxArea");
+                    string st = GetProperty(s, "SurfaceType").ToString();
+                    observedVariants.Add(GetProperty(s, "ShapeVariant").ToString());
+
+                    // Respect center spawn clearance
+                    Assert.That(pos.magnitude, Is.GreaterThanOrEqualTo(4.35f), $"Seed {seed} zone {i} too close to center");
+
+                    // Respect inter-zone non-overlap padding
+                    for (int j = i + 1; j < specs.Length; j++)
+                    {
+                        object other = specs.GetValue(j);
+                        Vector2 oPos = (Vector2)GetProperty(other, "Position");
+                        float oRad = (float)GetProperty(other, "BoundingRadius");
+                        Assert.That(Vector2.Distance(pos, oPos), Is.GreaterThanOrEqualTo(rad + oRad + 1.95f),
+                            $"Seed {seed} zones {i} and {j} overlap");
+                    }
+
+                    if (st == "HydrophobicLane") speedArea += area;
+                    else if (st == "DirtyGlass") slowArea += area;
+                    else if (st == "WarmPatch") warmArea += area;
+                }
+
+                Assert.That(speedArea / arenaArea, Is.LessThanOrEqualTo(0.13f), "Speed area cap exceeded");
+                Assert.That(slowArea / arenaArea, Is.LessThanOrEqualTo(0.10f), "Slow area cap exceeded");
+                Assert.That(warmArea / arenaArea, Is.LessThanOrEqualTo(0.08f), "Warm area cap exceeded");
+            }
+
+            Assert.That(observedTotalCounts.Count, Is.GreaterThanOrEqualTo(2), "Zone counts must vary across seeds");
+            Assert.That(observedVariants.Count, Is.EqualTo(3), "All 3 shape variants (Straight/Curved/Organic) must appear");
+
+            // Verify static center DirtyPatch is disabled at runtime and WarmPatch thermal cleanse reduces contamination
+            GameObject centerDirt = new GameObject("DirtyPatch");
+            GameObject dirObj = new GameObject("DirCenterTest");
+            GameObject boundsObj = new GameObject("BoundsCenterTest");
+            GameObject contObj = new GameObject("ContThermalTest");
+            try
+            {
+                centerDirt.AddComponent(Type.GetType(SurfaceZoneTypeName, true));
+                BoxCollider2D b = boundsObj.AddComponent<BoxCollider2D>();
+                b.size = new Vector2(42f, 24f);
+
+                Component dir = dirObj.AddComponent(Type.GetType("Glassfall.Gameplay.Surface.GlassEnvironmentDirector, Assembly-CSharp", true));
+                Invoke(dir, "ApplyWorldTheme", 0, 777, b, null, false);
+                Assert.That(centerDirt.activeSelf, Is.False, "Static center DirtyPatch must be disabled when dynamic layout builds");
+
+                Component cont = contObj.AddComponent(Type.GetType(ContaminationTypeName, true));
+                Invoke(cont, "ApplyMinorContaminationHit", 0.40f);
+                float before = (float)GetProperty(cont, "Value01");
+                float after = (float)Invoke(cont, "ApplyThermalCleanse", 0.12f);
+                Assert.That(after, Is.LessThan(before), "WarmPatch thermal cleanse must actively reduce contamination");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(contObj);
+                UnityEngine.Object.DestroyImmediate(boundsObj);
+                UnityEngine.Object.DestroyImmediate(dirObj);
+                UnityEngine.Object.DestroyImmediate(centerDirt);
             }
         }
 

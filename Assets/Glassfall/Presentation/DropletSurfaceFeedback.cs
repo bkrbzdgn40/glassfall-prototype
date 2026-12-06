@@ -5,17 +5,19 @@ using UnityEngine;
 namespace Glassfall.Presentation
 {
     /// <summary>
-    /// Diegetic, text-free visual & subtle audio feedback directly on the player droplet
-    /// when traversing special glass surfaces:
-    /// - HydrophobicLane (Speed Boost): crisp cyan-white aero V-wake chevron behind velocity
-    /// - DirtyGlass (Slow-Down): heavy amber-tar viscous drag arc tugging opposite movement
-    /// - WarmPatch (Defroster Heat): rising wavy translucent vapor wisp above droplet
+    /// Diegetic, text-free circular feedback hugging the player droplet's exact round silhouette
+    /// (dynamically scaling with CurrentRadius as mass grows/shrinks or splits):
+    /// - HydrophobicLane (Speed Boost): smooth circular cyan-white aerodynamic bow arc hugging the front
+    /// - DirtyGlass (Slow-Down): smooth thick amber-tar viscous crescent clinging to the rear curve
+    /// - WarmPatch (Defroster Heat): soft rising warm vapor halo cupping the upper curve of the droplet
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DropletSurfaceFeedback : MonoBehaviour
     {
         private const string DropletsSortingLayerName = "Droplets";
-        private const int WakePointCount = 7;
+        private const int ArcPointCount = 24;
+
+        private static readonly GradientAlphaKey[] ReusableAlphaKeys = new GradientAlphaKey[3];
 
         private DropletController _controller;
         private DropletSurfaceSensor _surfaceSensor;
@@ -24,6 +26,7 @@ namespace Glassfall.Presentation
         private Gradient _speedWakeGradient;
         private Gradient _dragArcGradient;
         private Gradient _vaporGradient;
+        private AnimationCurve _featheredWidthCurve;
         private SurfaceType _lastSurface = SurfaceType.NormalGlass;
         private Vector2 _lastMoveDir = Vector2.right;
         private float _lastEntrySfxTime = -10f;
@@ -101,21 +104,22 @@ namespace Glassfall.Presentation
             Vector2 vel = _controller.CurrentVelocity;
             float speed = vel.magnitude;
             if (speed > 0.15f)
-                _lastMoveDir = vel / speed;
+                _lastMoveDir = Vector2.Lerp(_lastMoveDir, vel / speed, Mathf.Clamp01(dt * 18f)).normalized;
 
-            float radius = Mathf.Max(0.22f, _controller.CurrentRadius);
+            // Dynamically conform to the droplet's exact visual sphere radius at every mass!
+            float radius = Mathf.Max(0.20f, _controller.CurrentRadius);
             _line.enabled = true;
 
             switch (surface)
             {
                 case SurfaceType.HydrophobicLane:
-                    RenderSpeedBoostWake(radius, speed, _blend01);
+                    RenderSpeedBoostCircularBow(radius, speed, _blend01);
                     break;
                 case SurfaceType.DirtyGlass:
-                    RenderStickySlowDrag(radius, speed, _blend01);
+                    RenderStickySlowCircularCrescent(radius, speed, _blend01);
                     break;
                 case SurfaceType.WarmPatch:
-                    RenderWarmVaporWisp(radius, _blend01);
+                    RenderWarmCircularVaporHalo(radius, _blend01);
                     break;
                 default:
                     _line.enabled = false;
@@ -123,103 +127,116 @@ namespace Glassfall.Presentation
             }
         }
 
-        private void RenderSpeedBoostWake(float radius, float speed, float alpha)
+        private void RenderSpeedBoostCircularBow(float radius, float speed, float alpha)
         {
-            // Sleek supersonic V-chevron slipstream hugging the droplet aligned to velocity
-            Vector2 fwd = _lastMoveDir;
-            Vector2 right = new Vector2(-fwd.y, fwd.x);
-            float stretch = Mathf.Clamp01(speed / 5.5f);
-            float flutter = Mathf.Sin(Time.time * 28f) * 0.04f;
+            // Smooth circular aerodynamic bow arc cradling the leading front of the round droplet.
+            // Zero pointy corners: pure polar curve hugging CurrentRadius * 1.14!
+            float moveAngle = Mathf.Atan2(_lastMoveDir.y, _lastMoveDir.x);
+            float speed01 = Mathf.Clamp01(speed / 5.8f);
+            float halfSpanRad = Mathf.Lerp(58f, 78f, speed01) * Mathf.Deg2Rad;
+            float shimmer = Mathf.Sin(Time.time * 22f) * (radius * 0.025f);
+            Vector2 center = transform.position;
 
-            float tipForward = radius * (1.18f + stretch * 0.25f);
-            float wingBack = radius * (0.95f + stretch * 0.90f);
-            float wingSpread = radius * (1.35f + stretch * 0.35f + flutter);
-
-            Vector3 center = transform.position;
-            for (int i = 0; i < WakePointCount; i++)
+            for (int i = 0; i < ArcPointCount; i++)
             {
-                // u goes from -1 (left wing tip) -> 0 (leading aero nose) -> +1 (right wing tip)
-                float u = (i / (float)(WakePointCount - 1)) * 2f - 1f;
-                float au = Mathf.Abs(u);
-                float along = Mathf.Lerp(tipForward, -wingBack, Mathf.Pow(au, 0.85f));
-                float across = u * wingSpread;
-                Vector2 pt = (Vector2)center + fwd * along + right * across;
-                _line.SetPosition(i, new Vector3(pt.x, pt.y, 0f));
+                float u = (i / (float)(ArcPointCount - 1)) * 2f - 1f; // -1..+1
+                float theta = moveAngle + u * halfSpanRad;
+                // Gentle circular wrap closely hugging the droplet sphere with soft aerodynamic flare at tips
+                float r = radius * (1.13f + speed01 * 0.05f + u * u * (0.09f + speed01 * 0.08f)) + shimmer * (1f - u * u);
+                float px = center.x + Mathf.Cos(theta) * r;
+                float py = center.y + Mathf.Sin(theta) * r;
+                _line.SetPosition(i, new Vector3(px, py, 0f));
             }
 
-            float w = Mathf.Lerp(0.045f, 0.085f, stretch);
-            _line.widthMultiplier = w;
-            EnsureGradients();
-            UpdateGradientAlpha(_speedWakeGradient, 0.14f * alpha, 0.96f * alpha, 0.14f * alpha);
+            EnsureVisualAssets();
+            _line.widthCurve = _featheredWidthCurve;
+            _line.widthMultiplier = Mathf.Clamp(radius * 0.20f, 0.055f, 0.13f) * (0.85f + speed01 * 0.30f);
+            UpdateGradientAlpha(_speedWakeGradient, 0.08f * alpha, 0.94f * alpha, 0.08f * alpha);
             _line.colorGradient = _speedWakeGradient;
         }
 
-        private void RenderStickySlowDrag(float radius, float speed, float alpha)
+        private void RenderStickySlowCircularCrescent(float radius, float speed, float alpha)
         {
-            // Heavy viscous amber-tar drag arc clinging behind the droplet opposite velocity
-            Vector2 back = -_lastMoveDir;
-            Vector2 right = new Vector2(-back.y, back.x);
-            float pull = Mathf.Clamp01(speed / 3.0f);
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 9f);
+            // Smooth viscous amber crescent hugging the rear circumference of the round droplet
+            float rearAngle = Mathf.Atan2(-_lastMoveDir.y, -_lastMoveDir.x);
+            float drag01 = Mathf.Clamp01(speed / 3.2f);
+            float halfSpanRad = Mathf.Lerp(66f, 82f, drag01) * Mathf.Deg2Rad;
+            float t = Time.time;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(t * 7.5f);
+            Vector2 center = transform.position;
 
-            Vector3 center = transform.position;
-            float baseDist = radius * (1.10f + pull * 0.45f);
-            for (int i = 0; i < WakePointCount; i++)
+            for (int i = 0; i < ArcPointCount; i++)
             {
-                float u = (i / (float)(WakePointCount - 1)) * 2f - 1f;
-                float au = Mathf.Abs(u);
-                // Thick cupping drag curve behind the droplet with sticky sag at center
-                float sag = (1f - au * au) * (0.22f + pull * 0.34f + pulse * 0.08f);
-                float along = (baseDist * (1f - au * 0.45f)) + sag;
-                float across = u * radius * 1.38f;
-                Vector2 pt = (Vector2)center + back * along + right * across;
-                _line.SetPosition(i, new Vector3(pt.x, pt.y, 0f));
+                float u = (i / (float)(ArcPointCount - 1)) * 2f - 1f;
+                float theta = rearAngle + u * halfSpanRad;
+                // Soft viscous bulge clinging smoothly around the back of the circular droplet
+                float viscousRipple = Mathf.Sin(u * 4.5f + t * 5.2f) * (radius * 0.035f) * (1f - u * u);
+                float rearSag = (1f - u * u) * radius * (0.08f + drag01 * 0.14f + pulse * 0.04f);
+                float r = radius * 1.11f + rearSag + viscousRipple;
+                float px = center.x + Mathf.Cos(theta) * r;
+                float py = center.y + Mathf.Sin(theta) * r;
+                _line.SetPosition(i, new Vector3(px, py, 0f));
             }
 
-            _line.widthMultiplier = 0.11f;
-            EnsureGradients();
-            float a = (0.76f + pulse * 0.18f) * alpha;
-            UpdateGradientAlpha(_dragArcGradient, a * 0.30f, a, a * 0.30f);
+            EnsureVisualAssets();
+            _line.widthCurve = _featheredWidthCurve;
+            _line.widthMultiplier = Mathf.Clamp(radius * 0.28f, 0.075f, 0.17f);
+            float a = (0.78f + pulse * 0.16f) * alpha;
+            UpdateGradientAlpha(_dragArcGradient, a * 0.14f, a, a * 0.14f);
             _line.colorGradient = _dragArcGradient;
         }
 
-        private void RenderWarmVaporWisp(float radius, float alpha)
+        private void RenderWarmCircularVaporHalo(float radius, float alpha)
         {
-            // Rising translucent wavy steam curl lifting straight up off the droplet
-            Vector3 center = transform.position;
+            // Smooth circular rising steam halo cupping the upper curve of the droplet
+            float topAngle = Mathf.PI * 0.5f;
+            float halfSpanRad = 64f * Mathf.Deg2Rad;
             float t = Time.time;
-            for (int i = 0; i < WakePointCount; i++)
+            Vector2 center = transform.position;
+
+            for (int i = 0; i < ArcPointCount; i++)
             {
-                float u = i / (float)(WakePointCount - 1);
-                float y = radius * 0.55f + u * (radius * 2.15f);
-                float sway = Mathf.Sin(u * 5.2f - t * 6.5f) * (radius * 0.34f * u);
-                _line.SetPosition(i, new Vector3(center.x + sway, center.y + y, 0f));
+                float u = (i / (float)(ArcPointCount - 1)) * 2f - 1f;
+                float theta = topAngle + u * halfSpanRad;
+                float riseWave = Mathf.Sin(u * 6.0f - t * 5.5f) * (radius * 0.055f) * (1f - u * u);
+                float r = radius * 1.18f + (1f - u * u) * radius * 0.10f + riseWave;
+                float px = center.x + Mathf.Cos(theta) * r;
+                float py = center.y + Mathf.Sin(theta) * r;
+                _line.SetPosition(i, new Vector3(px, py, 0f));
             }
 
-            _line.widthMultiplier = 0.075f;
-            EnsureGradients();
-            UpdateGradientAlpha(_vaporGradient, 0.65f * alpha, 0.48f * alpha, 0.05f * alpha);
+            EnsureVisualAssets();
+            _line.widthCurve = _featheredWidthCurve;
+            _line.widthMultiplier = Mathf.Clamp(radius * 0.22f, 0.06f, 0.14f);
+            UpdateGradientAlpha(_vaporGradient, 0.08f * alpha, 0.72f * alpha, 0.08f * alpha);
             _line.colorGradient = _vaporGradient;
         }
 
-        private void EnsureGradients()
+        private void EnsureVisualAssets()
         {
             if (_speedWakeGradient != null)
                 return;
+
+            _featheredWidthCurve = new AnimationCurve(
+                new Keyframe(0f, 0.12f),
+                new Keyframe(0.25f, 0.72f),
+                new Keyframe(0.50f, 1.0f),
+                new Keyframe(0.75f, 0.72f),
+                new Keyframe(1f, 0.12f));
 
             _speedWakeGradient = new Gradient();
             _speedWakeGradient.SetKeys(
                 new[]
                 {
                     new GradientColorKey(new Color(0.24f, 0.90f, 1f), 0f),
-                    new GradientColorKey(new Color(0.86f, 1f, 1f), 0.5f),
+                    new GradientColorKey(new Color(0.88f, 1f, 1f), 0.5f),
                     new GradientColorKey(new Color(0.24f, 0.90f, 1f), 1f)
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0.14f, 0f),
-                    new GradientAlphaKey(0.95f, 0.5f),
-                    new GradientAlphaKey(0.14f, 1f)
+                    new GradientAlphaKey(0.10f, 0f),
+                    new GradientAlphaKey(0.94f, 0.5f),
+                    new GradientAlphaKey(0.10f, 1f)
                 });
 
             _dragArcGradient = new Gradient();
@@ -232,28 +249,26 @@ namespace Glassfall.Presentation
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0.25f, 0f),
-                    new GradientAlphaKey(0.85f, 0.5f),
-                    new GradientAlphaKey(0.25f, 1f)
+                    new GradientAlphaKey(0.15f, 0f),
+                    new GradientAlphaKey(0.86f, 0.5f),
+                    new GradientAlphaKey(0.15f, 1f)
                 });
 
             _vaporGradient = new Gradient();
             _vaporGradient.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1f, 0.78f, 0.44f), 0f),
-                    new GradientColorKey(new Color(1f, 0.92f, 0.78f), 0.5f),
-                    new GradientColorKey(new Color(1f, 0.96f, 0.90f), 1f)
+                    new GradientColorKey(new Color(1f, 0.76f, 0.42f), 0f),
+                    new GradientColorKey(new Color(1f, 0.94f, 0.80f), 0.5f),
+                    new GradientColorKey(new Color(1f, 0.76f, 0.42f), 1f)
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0.65f, 0f),
-                    new GradientAlphaKey(0.45f, 0.5f),
-                    new GradientAlphaKey(0.05f, 1f)
+                    new GradientAlphaKey(0.10f, 0f),
+                    new GradientAlphaKey(0.72f, 0.5f),
+                    new GradientAlphaKey(0.10f, 1f)
                 });
         }
-
-        private static readonly GradientAlphaKey[] ReusableAlphaKeys = new GradientAlphaKey[3];
 
         private static void UpdateGradientAlpha(Gradient g, float a0, float aMid, float a1)
         {
@@ -289,9 +304,9 @@ namespace Glassfall.Presentation
             _line = child.AddComponent<LineRenderer>();
             _line.useWorldSpace = true;
             _line.loop = false;
-            _line.positionCount = WakePointCount;
-            _line.numCapVertices = 4;
-            _line.numCornerVertices = 3;
+            _line.positionCount = ArcPointCount;
+            _line.numCapVertices = 6;
+            _line.numCornerVertices = 4;
             _line.sortingLayerName = DropletsSortingLayerName;
             _line.sortingOrder = 4;
             _line.enabled = false;
