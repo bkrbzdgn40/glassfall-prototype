@@ -1,4 +1,5 @@
 using Glassfall.Gameplay.Droplet;
+using Glassfall.Gameplay.Meta;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
 
@@ -12,6 +13,16 @@ namespace Glassfall.Presentation
         private const string DropletsSortingLayerName = "Droplets";
 
         private static readonly int FormStateId = Shader.PropertyToID("_FormState");
+        private static readonly int LiquidStyleId = Shader.PropertyToID("_LiquidStyle");
+        private static readonly int BaseTintId = Shader.PropertyToID("_BaseTint");
+        private static readonly int PrimaryRimColorId = Shader.PropertyToID("_PrimaryRimColor");
+        private static readonly int MirrorRimColorId = Shader.PropertyToID("_MirrorRimColor");
+        private static readonly int MergedRimColorId = Shader.PropertyToID("_MergedRimColor");
+        private static readonly int RefractionStrengthId = Shader.PropertyToID("_RefractionStrength");
+        private static readonly int ChromaticSpreadId = Shader.PropertyToID("_ChromaticSpread");
+        private static readonly int BodyOpacityId = Shader.PropertyToID("_BodyOpacity");
+        private static readonly int SpecularIntensityId = Shader.PropertyToID("_SpecularIntensity");
+        private static readonly int WobbleAmplitudeId = Shader.PropertyToID("_WobbleAmplitude");
         private static readonly int Speed01Id = Shader.PropertyToID("_Speed01");
         private static readonly int Contamination01Id = Shader.PropertyToID("_Contamination01");
         private static readonly int HitFlash01Id = Shader.PropertyToID("_HitFlash01");
@@ -47,8 +58,11 @@ namespace Glassfall.Presentation
         private Material _runtimeDropletMaterial;
         private bool _refractionActive;
         private float _nextContaminationLookupTime;
+        private MicroRunController _runController;
+        private LiquidFormId _appliedLiquidForm = (LiquidFormId)(-1);
 
         public bool IsRefractionVisualActive => _refractionActive;
+        public LiquidFormId AppliedLiquidForm => _appliedLiquidForm;
 
         private void Awake()
         {
@@ -161,7 +175,11 @@ namespace Glassfall.Presentation
             {
                 _nextContaminationLookupTime = Time.unscaledTime + 0.5f;
                 contaminationSystem = FindAnyObjectByType<ContaminationSystem>();
+                if (_runController == null)
+                    _runController = FindAnyObjectByType<MicroRunController>();
             }
+
+            ApplyActiveLiquidFormMaterial();
 
             float contam01 = contaminationSystem != null
                 ? contaminationSystem.Value01
@@ -179,6 +197,32 @@ namespace Glassfall.Presentation
             _runtimeDropletMaterial.SetFloat(HitFlash01Id, hitFlash01);
             _runtimeDropletMaterial.SetFloat(CleansePulse01Id, cleanse01);
             return true;
+        }
+
+        private void ApplyActiveLiquidFormMaterial()
+        {
+            if (_runtimeDropletMaterial == null)
+                return;
+
+            LiquidFormId desiredForm = (_runController != null && _runController.HasAppliedRunMetaModifiers)
+                ? _runController.ActiveRunLiquidForm
+                : MetaProgressionStore.SelectedLiquidForm;
+
+            if (desiredForm == _appliedLiquidForm)
+                return;
+
+            _appliedLiquidForm = desiredForm;
+            LiquidFormSpec spec = LiquidFormRules.GetSpec(desiredForm);
+            _runtimeDropletMaterial.SetFloat(LiquidStyleId, spec.ShaderStyleIndex);
+            _runtimeDropletMaterial.SetColor(BaseTintId, spec.BaseTint);
+            _runtimeDropletMaterial.SetColor(PrimaryRimColorId, spec.PrimaryRimColor);
+            _runtimeDropletMaterial.SetColor(MirrorRimColorId, spec.MirrorRimColor);
+            _runtimeDropletMaterial.SetColor(MergedRimColorId, spec.MergedRimColor);
+            _runtimeDropletMaterial.SetFloat(RefractionStrengthId, spec.RefractionStrength);
+            _runtimeDropletMaterial.SetFloat(ChromaticSpreadId, spec.ChromaticSpread);
+            _runtimeDropletMaterial.SetFloat(BodyOpacityId, spec.BodyOpacity);
+            _runtimeDropletMaterial.SetFloat(SpecularIntensityId, spec.SpecularIntensity);
+            _runtimeDropletMaterial.SetFloat(WobbleAmplitudeId, spec.WobbleAmplitude);
         }
 
         internal static Sprite GetOrCreateSharedQuadSprite()
@@ -222,6 +266,8 @@ namespace Glassfall.Presentation
         {
             if (controller == null)
                 controller = GetComponent<DropletController>();
+            if (_runController == null)
+                _runController = FindAnyObjectByType<MicroRunController>();
 
             if (targetRenderer != null)
                 return;
@@ -240,7 +286,11 @@ namespace Glassfall.Presentation
             {
                 _nextContaminationLookupTime = Time.unscaledTime + 0.5f;
                 contaminationSystem = FindAnyObjectByType<ContaminationSystem>();
+                if (_runController == null)
+                    _runController = FindAnyObjectByType<MicroRunController>();
             }
+
+            ApplyActiveLiquidFormMaterial();
 
             if (contaminationSystem == null)
             {

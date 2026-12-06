@@ -132,6 +132,8 @@ namespace Glassfall.Gameplay.Run
         private BossEncounterDirector _bossDirector;
         private BossFailureSnapshot _lastBossFailureSnapshot;
         private MetaSkillModifiers _activeRunMetaModifiers = MetaSkillModifiers.Default;
+        private LiquidFormId _activeRunLiquidForm = LiquidFormId.PureWater;
+        private LiquidFormModifiers _activeRunLiquidModifiers = LiquidFormModifiers.Default;
         private bool _metaModifiersAppliedForRun;
         private bool _isWaveAssaultActive;
         private float _miniBossAlertRemaining;
@@ -140,6 +142,9 @@ namespace Glassfall.Gameplay.Run
         public MicroRunPhase Phase =>
             _progress != null ? _progress.Phase : MicroRunPhase.ChooseBuild;
         public MetaSkillModifiers ActiveRunMetaModifiers => _activeRunMetaModifiers;
+        public LiquidFormId ActiveRunLiquidForm => _activeRunLiquidForm;
+        public LiquidFormModifiers ActiveRunLiquidModifiers => _activeRunLiquidModifiers;
+        public bool HasAppliedRunMetaModifiers => _metaModifiersAppliedForRun;
         public int RunXpEarned => MetaProgressionStore.RunXpEarned;
         public int RunLevelsGained => MetaProgressionStore.RunLevelsGained;
         public bool IsWaveAssaultActive => _isWaveAssaultActive && Phase == MicroRunPhase.Encounter;
@@ -985,6 +990,8 @@ namespace Glassfall.Gameplay.Run
             _miniBossAlertRemaining = 0f;
             _metaModifiersAppliedForRun = false;
             _activeRunMetaModifiers = MetaSkillModifiers.Default;
+            _activeRunLiquidForm = LiquidFormId.PureWater;
+            _activeRunLiquidModifiers = LiquidFormModifiers.Default;
             MetaProgressionStore.ResetRunTracking();
             _activeWorldSegmentIndex = 0;
             _worldHandoffCount = 0;
@@ -1136,7 +1143,9 @@ namespace Glassfall.Gameplay.Run
                 arcHunter.ConfigureBossTier(false);
                 arcHunter.ConfigureCombatCycle();
             }
-            arcHunter.SetMetaCritAndStaggerMultiplier(_activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier);
+            arcHunter.SetMetaCritAndStaggerMultiplier(
+                _activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier *
+                _activeRunLiquidModifiers.BossCoreCritAndStaggerMultiplier);
             arcHunter.ConfigureMovementMode(
                 ResolveMovementModeForEncounter(CurrentEncounter));
 
@@ -1367,26 +1376,45 @@ namespace Glassfall.Gameplay.Run
 
             _metaModifiersAppliedForRun = true;
             _activeRunMetaModifiers = MetaSkillTreeRules.EvaluateModifiers(MetaProgressionStore.Current);
+            _activeRunLiquidForm = LiquidFormRules.ResolveSelectedFormId(MetaProgressionStore.Current);
+            _activeRunLiquidModifiers = LiquidFormRules.EvaluateModifiers(_activeRunLiquidForm);
+
+            float combinedStartingMass =
+                _activeRunMetaModifiers.StartingMassBonus + _activeRunLiquidModifiers.StartingMassBonus;
+            float combinedMoveSpeed =
+                _activeRunMetaModifiers.MoveSpeedMultiplier * _activeRunLiquidModifiers.MoveSpeedMultiplier;
+            float combinedSplitCost =
+                _activeRunMetaModifiers.SplitCostMultiplier * _activeRunLiquidModifiers.SplitCostMultiplier;
+            float combinedLinkDamage =
+                _activeRunMetaModifiers.LinkDamageMultiplier * _activeRunLiquidModifiers.LinkDamageMultiplier;
+            float combinedSnapDamage =
+                _activeRunMetaModifiers.SnapMergeDamageMultiplier * _activeRunLiquidModifiers.SnapMergeDamageMultiplier;
+            float combinedSnapRadius =
+                _activeRunMetaModifiers.SnapMergeRadiusMultiplier * _activeRunLiquidModifiers.SnapMergeRadiusMultiplier;
+            float combinedBossCritStagger =
+                _activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier * _activeRunLiquidModifiers.BossCoreCritAndStaggerMultiplier;
+            float combinedContamDamage =
+                _activeRunMetaModifiers.ContaminationDamageMultiplier * _activeRunLiquidModifiers.ContaminationDamageMultiplier;
 
             if (splitSystem != null)
             {
-                splitSystem.SetMetaSplitCostMultiplier(_activeRunMetaModifiers.SplitCostMultiplier);
+                splitSystem.SetMetaSplitCostMultiplier(combinedSplitCost);
                 if (splitSystem.PrimaryController != null)
                 {
-                    splitSystem.PrimaryController.SetMetaMoveSpeedMultiplier(
-                        _activeRunMetaModifiers.MoveSpeedMultiplier);
-                    if (_activeRunMetaModifiers.StartingMassBonus > 0f)
-                    {
-                        splitSystem.PrimaryController.SetMass(
-                            splitSystem.PrimaryController.CurrentMass +
-                            _activeRunMetaModifiers.StartingMassBonus);
-                    }
+                    ApplyDropletLiquidAndMeta(
+                        splitSystem.PrimaryController,
+                        combinedMoveSpeed,
+                        combinedStartingMass,
+                        applyMassBonus: true);
                 }
 
                 if (splitSystem.MirrorController != null)
                 {
-                    splitSystem.MirrorController.SetMetaMoveSpeedMultiplier(
-                        _activeRunMetaModifiers.MoveSpeedMultiplier);
+                    ApplyDropletLiquidAndMeta(
+                        splitSystem.MirrorController,
+                        combinedMoveSpeed,
+                        0f,
+                        applyMassBonus: false);
                 }
             }
             else
@@ -1394,12 +1422,11 @@ namespace Glassfall.Gameplay.Run
                 DropletController fallbackDroplet = FindAnyObjectByType<DropletController>();
                 if (fallbackDroplet != null)
                 {
-                    fallbackDroplet.SetMetaMoveSpeedMultiplier(_activeRunMetaModifiers.MoveSpeedMultiplier);
-                    if (_activeRunMetaModifiers.StartingMassBonus > 0f)
-                    {
-                        fallbackDroplet.SetMass(
-                            fallbackDroplet.CurrentMass + _activeRunMetaModifiers.StartingMassBonus);
-                    }
+                    ApplyDropletLiquidAndMeta(
+                        fallbackDroplet,
+                        combinedMoveSpeed,
+                        combinedStartingMass,
+                        applyMassBonus: true);
                 }
             }
 
@@ -1411,14 +1438,10 @@ namespace Glassfall.Gameplay.Run
             mergedIdentity?.SetMetaAttractionMultiplier(
                 _activeRunMetaModifiers.MergedAttractionAndCollectionMultiplier);
 
-            combat?.SetMetaDamageMultiplier(_activeRunMetaModifiers.LinkDamageMultiplier);
-            _snapMergeBurst?.SetMetaShockwaveModifiers(
-                _activeRunMetaModifiers.SnapMergeDamageMultiplier,
-                _activeRunMetaModifiers.SnapMergeRadiusMultiplier);
-            arcHunter?.SetMetaCritAndStaggerMultiplier(
-                _activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier);
-            contaminationSystem?.SetMetaDamageMultiplier(
-                _activeRunMetaModifiers.ContaminationDamageMultiplier);
+            combat?.SetMetaDamageMultiplier(combinedLinkDamage);
+            _snapMergeBurst?.SetMetaShockwaveModifiers(combinedSnapDamage, combinedSnapRadius);
+            arcHunter?.SetMetaCritAndStaggerMultiplier(combinedBossCritStagger);
+            contaminationSystem?.SetMetaDamageMultiplier(combinedContamDamage);
 
             AvalancheRushSystem avalanche = _environmentDirector != null
                 ? _environmentDirector.AvalancheRush
@@ -1428,6 +1451,8 @@ namespace Glassfall.Gameplay.Run
                 avalanche.SetMetaAvalancheModifiers(
                     _activeRunMetaModifiers.WorldStartAvalancheCharge01,
                     _activeRunMetaModifiers.AvalancheDurationBonusSeconds);
+                avalanche.SetLiquidChargeGainMultiplier(
+                    _activeRunLiquidModifiers.AvalancheChargeGainMultiplier);
                 avalanche.ApplyWorldStartBonus();
             }
 
@@ -1437,6 +1462,24 @@ namespace Glassfall.Gameplay.Run
                 if (_activeRunMetaModifiers.GrantStarterPassiveReward)
                     rewardController.TryGrantRandomStarterReward();
             }
+        }
+
+        private void ApplyDropletLiquidAndMeta(
+            DropletController droplet,
+            float moveSpeedMultiplier,
+            float startingMassBonus,
+            bool applyMassBonus)
+        {
+            droplet.SetMetaMoveSpeedMultiplier(moveSpeedMultiplier);
+            droplet.SetLiquidWarmEvaporationMultiplier(_activeRunLiquidModifiers.WarmMassEvaporationMultiplier);
+
+            DropletTrailDepositor depositor = droplet.GetComponent<DropletTrailDepositor>();
+            depositor?.SetLiquidTrailModifiers(
+                _activeRunLiquidModifiers.TrailDepositMultiplier,
+                _activeRunLiquidModifiers.TrailWidthMultiplier);
+
+            if (applyMassBonus && startingMassBonus > 0f)
+                droplet.SetMass(droplet.CurrentMass + startingMassBonus);
         }
 
         private void CheckWaveCompletionAndSpawnMiniBoss()
@@ -1483,7 +1526,8 @@ namespace Glassfall.Gameplay.Run
             }
             arcHunter.AllowOffScreenEntry();
             arcHunter.SetMetaCritAndStaggerMultiplier(
-                _activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier);
+                _activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier *
+                _activeRunLiquidModifiers.BossCoreCritAndStaggerMultiplier);
             arcHunter.gameObject.SetActive(true);
             combat?.SetEncounterActive(true);
             _miniBossAlertRemaining = 1.65f;
@@ -1746,7 +1790,9 @@ namespace Glassfall.Gameplay.Run
                     avoidanceRadius: 0.55f);
                 arcHunter.ConfigureMovementMode(ResolveMovementModeForEncounter(CurrentEncounter));
             }
-            arcHunter.SetMetaCritAndStaggerMultiplier(_activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier);
+            arcHunter.SetMetaCritAndStaggerMultiplier(
+                _activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier *
+                _activeRunLiquidModifiers.BossCoreCritAndStaggerMultiplier);
 
             _bossDirector.ResumeBossFromCheckpoint(
                 arcHunter,

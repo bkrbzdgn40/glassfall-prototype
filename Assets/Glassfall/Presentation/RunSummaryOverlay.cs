@@ -172,7 +172,7 @@ namespace Glassfall.Presentation
 
         private void OnGUI()
         {
-            if (_fade <= 0.01f || runController == null || PauseMenuOverlay.IsPaused || MetaSkillTreeOverlay.IsOpen)
+            if (_fade <= 0.01f || runController == null || PauseMenuOverlay.IsPaused || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen)
                 return;
 
             EnsureStyles();
@@ -335,10 +335,12 @@ namespace Glassfall.Presentation
                 }
             }
 
-            Rect skillBtn = new Rect(box.x + 44f, skillBtnY, box.width - 88f, btnH);
+            float btnW = 220f;
+            bool newlyUnlockedForm = MetaProgressionStore.RunNewlyUnlockedFormsMask != 0;
+            Rect skillBtn = new Rect(box.x + 44f, skillBtnY, btnW, btnH);
             string skillLabel = availPts > 0
-                ? $"★ YETENEK AĞACI  (+{availPts} PUAN)"
-                : $"YETENEK AĞACI  ·  SEVİYE {metaProfile.Level}";
+                ? $"★ YETENEK (+{availPts})"
+                : $"YETENEK AĞACI";
             Color skillAccent = availPts > 0
                 ? new Color(1f, 0.84f, 0.28f, 1f)
                 : new Color(0.32f, 0.88f, 1f, 1f);
@@ -348,8 +350,20 @@ namespace Glassfall.Presentation
                 MetaSkillTreeOverlay.Open(readOnly: false, showNextRunNotice: showBossRetry);
             }
 
+            Rect formBtn = new Rect(box.xMax - 44f - btnW, skillBtnY, btnW, btnH);
+            string formLabel = newlyUnlockedForm
+                ? "★ YENİ SIVI FORMU!"
+                : $"💧 {LiquidFormRules.GetSpec(LiquidFormRules.ResolveSelectedFormId(metaProfile)).DisplayNameTr}";
+            Color formAccent = newlyUnlockedForm
+                ? new Color(1f, 0.84f, 0.28f, 1f)
+                : LiquidFormRules.GetSpec(LiquidFormRules.ResolveSelectedFormId(metaProfile)).AccentColor;
+            if (DrawActionPill(formBtn, formLabel, formAccent, _fade))
+            {
+                GlassfallAudioDirector.PlayCardSelect();
+                LiquidFormOverlay.Open(showNextRunNotice: showBossRetry);
+            }
+
             float btnY = bottomBtnY;
-            float btnW = 204f;
             Rect retryRect = new Rect(box.x + 44f, btnY, btnW, btnH);
             Rect menuRect = new Rect(box.xMax - 44f - btnW, btnY, btnW, btnH);
 

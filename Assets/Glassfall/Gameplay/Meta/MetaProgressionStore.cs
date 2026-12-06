@@ -11,11 +11,15 @@ namespace Glassfall.Gameplay.Meta
         private static bool _usingTestOverride;
         private static int _runXpEarned;
         private static int _runLevelsGained;
+        private static int _runNewlyUnlockedFormsMask;
 
         public static event Action<int, int> LevelUpOccurred;
+        public static event Action<LiquidFormId> LiquidFormUnlocked;
 
         public static int RunXpEarned => _runXpEarned;
         public static int RunLevelsGained => _runLevelsGained;
+        public static int RunNewlyUnlockedFormsMask => _runNewlyUnlockedFormsMask;
+        public static LiquidFormId SelectedLiquidForm => LiquidFormRules.ResolveSelectedFormId(Current);
 
         public static MetaProgressionProfile Current
         {
@@ -35,13 +39,16 @@ namespace Glassfall.Gameplay.Meta
             _usingTestOverride = false;
             _runXpEarned = 0;
             _runLevelsGained = 0;
+            _runNewlyUnlockedFormsMask = 0;
             LevelUpOccurred = null;
+            LiquidFormUnlocked = null;
         }
 
         public static void ResetRunTracking()
         {
             _runXpEarned = 0;
             _runLevelsGained = 0;
+            _runNewlyUnlockedFormsMask = 0;
         }
 
         public static int AwardXp(int baseXp, bool flushToDisk = false)
@@ -50,6 +57,7 @@ namespace Glassfall.Gameplay.Meta
                 return 0;
 
             MetaProgressionProfile profile = Current;
+            int unlockedBefore = LiquidFormRules.ComputeUnlockedMask(profile);
             MetaSkillModifiers mods = MetaSkillTreeRules.EvaluateModifiers(profile);
             int scaledXp = Mathf.Max(1, Mathf.RoundToInt(baseXp * mods.XpGainMultiplier));
 
@@ -69,6 +77,8 @@ namespace Glassfall.Gameplay.Meta
                 LevelUpOccurred?.Invoke(profile.Level, levelsGained);
             }
 
+            NotifyNewlyUnlockedForms(profile, unlockedBefore);
+
             if (flushToDisk)
                 Save();
 
@@ -77,9 +87,36 @@ namespace Glassfall.Gameplay.Meta
 
         public static void RecordWorldBossDefeated(int worldIndex)
         {
+            MetaProgressionProfile profile = Current;
+            int unlockedBefore = LiquidFormRules.ComputeUnlockedMask(profile);
             int bit = 1 << Mathf.Clamp(worldIndex, 0, 7);
-            Current.BossesDefeatedMask |= bit;
+            profile.BossesDefeatedMask |= bit;
+            NotifyNewlyUnlockedForms(profile, unlockedBefore);
             Save();
+        }
+
+        public static bool TrySelectLiquidForm(LiquidFormId id)
+        {
+            if (!LiquidFormRules.TrySelectForm(Current, id))
+                return false;
+
+            Save();
+            return true;
+        }
+
+        private static void NotifyNewlyUnlockedForms(MetaProgressionProfile profile, int unlockedBefore)
+        {
+            int unlockedAfter = LiquidFormRules.ComputeUnlockedMask(profile);
+            int newlyUnlocked = unlockedAfter & ~unlockedBefore;
+            if (newlyUnlocked == 0)
+                return;
+
+            _runNewlyUnlockedFormsMask |= newlyUnlocked;
+            for (int i = 0; i < LiquidFormRules.FormCount; i++)
+            {
+                if ((newlyUnlocked & (1 << i)) != 0)
+                    LiquidFormUnlocked?.Invoke((LiquidFormId)i);
+            }
         }
 
         public static bool TryInvestPoint(MetaSkillNodeId id)
@@ -140,6 +177,7 @@ namespace Glassfall.Gameplay.Meta
             _cachedProfile.EnsureValid();
             _runXpEarned = 0;
             _runLevelsGained = 0;
+            _runNewlyUnlockedFormsMask = 0;
         }
 
         public static void ClearTestOverride()
@@ -148,6 +186,7 @@ namespace Glassfall.Gameplay.Meta
             _cachedProfile = null;
             _runXpEarned = 0;
             _runLevelsGained = 0;
+            _runNewlyUnlockedFormsMask = 0;
         }
 
         private static MetaProgressionProfile LoadFromDisk()

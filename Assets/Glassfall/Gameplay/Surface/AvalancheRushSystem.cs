@@ -36,6 +36,7 @@ namespace Glassfall.Gameplay.Surface
         private float _rushRemaining;
         private float _metaWorldStartCharge01;
         private float _metaExtraDurationSeconds;
+        private float _liquidChargeGainMultiplier = 1f;
         private int _comboCount;
         private float _impactTickCooldown;
         private float _wakeVfxCooldown;
@@ -89,6 +90,11 @@ namespace Glassfall.Gameplay.Surface
             ApplyWorldStartBonus();
         }
 
+        public void SetLiquidChargeGainMultiplier(float multiplier)
+        {
+            _liquidChargeGainMultiplier = Mathf.Clamp(multiplier, 0.25f, 3f);
+        }
+
         public void ApplyWorldStartBonus()
         {
             if (!_isRushing && _metaWorldStartCharge01 > _charge01)
@@ -112,7 +118,7 @@ namespace Glassfall.Gameplay.Surface
             if (_isRushing || delta01 <= 0f)
                 return;
 
-            _charge01 = Mathf.Clamp01(_charge01 + delta01);
+            _charge01 = Mathf.Clamp01(_charge01 + delta01 * _liquidChargeGainMultiplier);
         }
 
         private void Update()

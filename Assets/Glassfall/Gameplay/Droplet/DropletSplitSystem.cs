@@ -452,6 +452,13 @@ namespace Glassfall.Gameplay.Droplet
             mirrorWetness?.Refresh(mirrorPosition);
             mirrorController.ConfigureSplitRole(-1f, false, false, true);
             mirrorController.SetMetaMoveSpeedMultiplier(_primaryController.MetaMoveSpeedMultiplier);
+            mirrorController.SetLiquidWarmEvaporationMultiplier(_primaryController.LiquidWarmEvaporationMultiplier);
+            if (_primaryDepositor != null && mirrorDepositor != null)
+            {
+                mirrorDepositor.SetLiquidTrailModifiers(
+                    _primaryDepositor.LiquidDepositMultiplier,
+                    _primaryDepositor.LiquidWidthMultiplier);
+            }
 
             _primaryController.ConfigureSplitRole(1f, true, false, true);
             _primaryController.SetMass(childMass);

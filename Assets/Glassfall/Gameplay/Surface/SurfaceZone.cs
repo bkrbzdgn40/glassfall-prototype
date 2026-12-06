@@ -178,12 +178,13 @@ namespace Glassfall.Gameplay.Surface
             // Slowly steams off excess mass (above safe floor) while boiling away contamination!
             if (warmMassEvaporatePerSecond > 0f)
             {
-                float massLoss = warmMassEvaporatePerSecond * dt;
+                float baseMassLoss = warmMassEvaporatePerSecond * dt;
                 for (int i = 0; i < _insideDroplets.Count; i++)
                 {
                     DropletController drop = _insideDroplets[i];
                     if (drop == null || drop.CurrentMass <= warmMinMassFloor)
                         continue;
+                    float massLoss = baseMassLoss * drop.LiquidWarmEvaporationMultiplier;
                     float nextMass = Mathf.Max(warmMinMassFloor, drop.CurrentMass - massLoss);
                     drop.SetMass(nextMass);
                 }

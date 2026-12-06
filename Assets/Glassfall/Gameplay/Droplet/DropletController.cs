@@ -119,6 +119,7 @@ namespace Glassfall.Gameplay.Droplet
         private bool _acceptOneShotCommands = true;
         private bool _massHotkeysEnabled = true;
         private float _metaMoveSpeedMultiplier = 1f;
+        private float _liquidWarmEvapMultiplier = 1f;
 
         private void Awake()
         {
@@ -255,10 +256,16 @@ namespace Glassfall.Gameplay.Droplet
         }
 
         public float MetaMoveSpeedMultiplier => _metaMoveSpeedMultiplier;
+        public float LiquidWarmEvaporationMultiplier => _liquidWarmEvapMultiplier;
 
         public void SetMetaMoveSpeedMultiplier(float multiplier)
         {
             _metaMoveSpeedMultiplier = Mathf.Clamp(multiplier, 0.5f, 2f);
+        }
+
+        public void SetLiquidWarmEvaporationMultiplier(float multiplier)
+        {
+            _liquidWarmEvapMultiplier = Mathf.Clamp(multiplier, 0.1f, 3f);
         }
 
         public void ResetToSpawn()

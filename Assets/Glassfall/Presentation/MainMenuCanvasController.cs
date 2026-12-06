@@ -138,6 +138,8 @@ namespace Glassfall.Presentation
         private int _cachedMetaLevel = -1;
         private int _cachedMetaAvail = -1;
         private string _cachedSkillTreeBtnLabel = string.Empty;
+        private LiquidFormId _cachedLiquidForm = (LiquidFormId)(-1);
+        private string _cachedLiquidBtnLabel = string.Empty;
 
         public void ConfigureReferences(
             MicroBuildChoiceController build,
@@ -266,9 +268,9 @@ namespace Glassfall.Presentation
 
             if (rootCanvasGroup != null && !_isStartingTransition)
             {
-                bool blockForSkillTree = MetaSkillTreeOverlay.IsOpen;
-                rootCanvasGroup.interactable = !blockForSkillTree;
-                rootCanvasGroup.blocksRaycasts = !blockForSkillTree;
+                bool blockForModal = MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen;
+                rootCanvasGroup.interactable = !blockForModal;
+                rootCanvasGroup.blocksRaycasts = !blockForModal;
             }
 
             AnimateMenuButtons(dt);
@@ -369,7 +371,7 @@ namespace Glassfall.Presentation
 
         private void HandlePlayClicked()
         {
-            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen)
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen)
                 return;
 
             GlassfallAudioDirector.PlayCardSelect();
@@ -383,7 +385,7 @@ namespace Glassfall.Presentation
 
         private void HandleHowToPlayClicked()
         {
-            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen)
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen)
                 return;
 
             GlassfallAudioDirector.PlayDropletPop(0.85f, 0.92f);
@@ -413,7 +415,7 @@ namespace Glassfall.Presentation
 
         private void HandleBackdropClicked()
         {
-            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || (howToPlayModal != null && howToPlayModal.activeSelf))
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || (howToPlayModal != null && howToPlayModal.activeSelf))
                 return;
 
             if (effectsLayer == null || Mouse.current == null)
@@ -802,6 +804,7 @@ namespace Glassfall.Presentation
             if (!_isOpen ||
                 _isStartingTransition ||
                 MetaSkillTreeOverlay.IsOpen ||
+                LiquidFormOverlay.IsOpen ||
                 (howToPlayModal != null && howToPlayModal.activeSelf))
             {
                 return;
@@ -829,10 +832,19 @@ namespace Glassfall.Presentation
                     : $"YETENEK AĞACI  ·  SV.{profile.Level}";
             }
 
+            LiquidFormId selectedForm = LiquidFormRules.ResolveSelectedFormId(profile);
+            if (selectedForm != _cachedLiquidForm)
+            {
+                _cachedLiquidForm = selectedForm;
+                _cachedLiquidBtnLabel = $"💧 SIVI: {LiquidFormRules.GetSpec(selectedForm).DisplayNameTr}";
+            }
+
             GUI.depth = -140;
             Color prev = GUI.color;
+            Vector2 mousePos = Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity;
+
             Rect btnRect = new Rect(24f, 22f, 260f, 38f);
-            bool hover = Event.current != null && btnRect.Contains(Event.current.mousePosition);
+            bool hover = btnRect.Contains(mousePos);
             Color accent = avail > 0
                 ? new Color(1f, 0.84f, 0.28f, 1f)
                 : new Color(0.28f, 0.90f, 1f, 1f);
@@ -846,6 +858,18 @@ namespace Glassfall.Presentation
             {
                 GlassfallAudioDirector.PlayCardSelect();
                 MetaSkillTreeOverlay.Open(readOnly: false, showNextRunNotice: false);
+            }
+
+            Rect liquidRect = new Rect(24f, 68f, 260f, 36f);
+            bool liquidHover = liquidRect.Contains(mousePos);
+            Color liquidAccent = LiquidFormRules.GetSpec(selectedForm).AccentColor;
+            GlassUiTheme.DrawGlassPill(liquidRect, liquidAccent, 0.96f, liquidHover ? 0.34f : 0.16f);
+            GUI.color = new Color(0.94f, 0.98f, 1f, 1f);
+
+            if (GUI.Button(liquidRect, _cachedLiquidBtnLabel, _skillTreeBtnStyle))
+            {
+                GlassfallAudioDirector.PlayCardSelect();
+                LiquidFormOverlay.Open(showNextRunNotice: false);
             }
 
             GUI.color = prev;

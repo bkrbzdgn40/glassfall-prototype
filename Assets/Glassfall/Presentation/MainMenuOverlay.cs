@@ -72,6 +72,8 @@ namespace Glassfall.Presentation
         private int _cachedMetaLevel = -1;
         private int _cachedMetaAvail = -1;
         private string _cachedSkillTreeLabel = string.Empty;
+        private LiquidFormId _cachedLiquidForm = (LiquidFormId)(-1);
+        private string _cachedLiquidLabel = string.Empty;
 
         private static Texture2D _dropletBodyTex;
         private static Texture2D _dropletHighlightTex;
@@ -231,12 +233,14 @@ namespace Glassfall.Presentation
                 Mathf.Sin(_elapsed * 1.10f + 2.8f) * 4f,
                 Mathf.Cos(_elapsed * 1.30f + 2.1f) * 5f);
 
-            bool skillTreeOpen = MetaSkillTreeOverlay.IsOpen;
-            bool mainInteractive = !_showHowToPlay && !skillTreeOpen && !_isStartingTransition && _menuFade > 0.5f;
+            bool modalOpen = MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen;
+            bool mainInteractive = !_showHowToPlay && !modalOpen && !_isStartingTransition && _menuFade > 0.5f;
             Vector2 mousePos = Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity;
             Rect skillTreeBtnRect = new Rect(24f, 20f, 256f, 38f);
+            Rect liquidFormBtnRect = new Rect(24f, 66f, 256f, 36f);
             bool pointerOverMenuButton =
                 skillTreeBtnRect.Contains(mousePos) ||
+                liquidFormBtnRect.Contains(mousePos) ||
                 Vector2.Distance(mousePos, playAnimCenter) <= playRadius * 1.08f ||
                 Vector2.Distance(mousePos, howToAnimCenter) <= howToRadius * 1.08f ||
                 Vector2.Distance(mousePos, quitAnimCenter) <= quitRadius * 1.08f;
@@ -302,8 +306,8 @@ namespace Glassfall.Presentation
                 QuitApplication();
             }
 
-            // Permanent Meta Skill Tree pill (top-left, clear of center droplets & top-right counter)
-            if (!_showHowToPlay && !skillTreeOpen && !_isStartingTransition)
+            // Permanent Meta Skill Tree & Liquid Forms pills (top-left, clear of center droplets & top-right counter)
+            if (!_showHowToPlay && !modalOpen && !_isStartingTransition)
             {
                 MetaProgressionProfile profile = MetaProgressionStore.Current;
                 int avail = profile.AvailableSkillPoints;
@@ -328,6 +332,23 @@ namespace Glassfall.Presentation
                 {
                     GlassfallAudioDirector.PlayCardSelect();
                     MetaSkillTreeOverlay.Open(readOnly: false, showNextRunNotice: false);
+                }
+
+                LiquidFormId selectedForm = LiquidFormRules.ResolveSelectedFormId(profile);
+                if (selectedForm != _cachedLiquidForm)
+                {
+                    _cachedLiquidForm = selectedForm;
+                    _cachedLiquidLabel = $"💧 SIVI: {LiquidFormRules.GetSpec(selectedForm).DisplayNameTr}";
+                }
+
+                bool liquidHover = liquidFormBtnRect.Contains(mousePos);
+                Color liquidAccent = LiquidFormRules.GetSpec(selectedForm).AccentColor;
+                GlassUiTheme.DrawGlassPill(liquidFormBtnRect, liquidAccent, _menuFade, liquidHover ? 0.34f : 0.16f);
+                GUI.color = new Color(0.94f, 0.98f, 1f, _menuFade);
+                if (GUI.Button(liquidFormBtnRect, _cachedLiquidLabel, _counterStyle))
+                {
+                    GlassfallAudioDirector.PlayCardSelect();
+                    LiquidFormOverlay.Open(showNextRunNotice: false);
                 }
             }
 

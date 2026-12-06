@@ -142,7 +142,8 @@ namespace Glassfall.Presentation
                 return;
             }
 
-            if (MetaSkillTreeOverlay.IsOpen || MetaSkillTreeOverlay.WasClosedThisFrame)
+            if (MetaSkillTreeOverlay.IsOpen || MetaSkillTreeOverlay.WasClosedThisFrame ||
+                LiquidFormOverlay.IsOpen || LiquidFormOverlay.WasClosedThisFrame)
             {
                 float dtModal = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
                 _fade = Mathf.MoveTowards(_fade, _isPaused ? 1f : 0f, dtModal * 8.5f);
@@ -188,7 +189,7 @@ namespace Glassfall.Presentation
 
         private void OnGUI()
         {
-            if (_fade <= 0.01f || MetaSkillTreeOverlay.IsOpen)
+            if (_fade <= 0.01f || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen)
                 return;
 
             CacheReferences();

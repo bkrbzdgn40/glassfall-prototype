@@ -175,11 +175,14 @@ namespace Glassfall.Presentation
         {
             MetaProgressionStore.LevelUpOccurred -= HandleMetaLevelUp;
             MetaProgressionStore.LevelUpOccurred += HandleMetaLevelUp;
+            MetaProgressionStore.LiquidFormUnlocked -= HandleLiquidFormUnlocked;
+            MetaProgressionStore.LiquidFormUnlocked += HandleLiquidFormUnlocked;
         }
 
         private void OnDisable()
         {
             MetaProgressionStore.LevelUpOccurred -= HandleMetaLevelUp;
+            MetaProgressionStore.LiquidFormUnlocked -= HandleLiquidFormUnlocked;
         }
 
         private void Update()
@@ -197,6 +200,13 @@ namespace Glassfall.Presentation
             _levelUpToastRemaining = 2.4f;
             int points = Mathf.Max(1, levelsGained);
             _cachedToastLabel = $"★ SEVİYE {newLevel}!   +{points} YETENEK PUANI";
+        }
+
+        private void HandleLiquidFormUnlocked(LiquidFormId unlockedForm)
+        {
+            _levelUpToastRemaining = 3.0f;
+            string formName = LiquidFormRules.GetSpec(unlockedForm).DisplayNameTr;
+            _cachedToastLabel = $"★ YENİ SIVI FORMU AÇILDI: {formName}!";
         }
 
         private void DrawLevelUpToast()

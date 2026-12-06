@@ -251,6 +251,87 @@ namespace Glassfall.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator LiquidFormUnlocksOnWorldBossAndAppliesModifiersToNextRunAndMirror()
+        {
+            List<string> consoleErrors = new List<string>();
+            void OnLog(string condition, string stackTrace, LogType type)
+            {
+                if (type == LogType.Error || type == LogType.Exception)
+                    consoleErrors.Add($"{type}: {condition}");
+            }
+
+            Type store = Type.GetType(StoreTypeName, true);
+            Type profileType = Type.GetType(ProfileTypeName, true);
+            Type formIdType = Type.GetType("Glassfall.Gameplay.Meta.LiquidFormId, Assembly-CSharp", true);
+            Type formOverlayType = Type.GetType("Glassfall.Presentation.LiquidFormOverlay, Assembly-CSharp", true);
+
+            Application.logMessageReceived += OnLog;
+            try
+            {
+                store.GetMethod("SetInMemoryProfileForTests", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, new object[] { Activator.CreateInstance(profileType) });
+
+                // Defeat World 1 Boss -> Mercury unlocks -> select via gallery flow
+                store.GetMethod("RecordWorldBossDefeated", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, new object[] { 0 });
+                formOverlayType.GetMethod("Open", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, new object[] { false });
+                Assert.That((bool)formOverlayType.GetProperty("IsOpen", BindingFlags.Public | BindingFlags.Static).GetValue(null), Is.True);
+
+                object mercuryId = Enum.Parse(formIdType, "Mercury");
+                bool selected = (bool)store.GetMethod("TrySelectLiquidForm", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, new object[] { mercuryId });
+                Assert.That(selected, Is.True, "Mercury should be selectable after World 1 Boss defeat");
+
+                formOverlayType.GetMethod("Close", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
+
+                // Load Prototype scene and start a run with Mercury active
+                AsyncOperation loadOp = SceneManager.LoadSceneAsync("Prototype", LoadSceneMode.Single);
+                while (!loadOp.isDone)
+                    yield return null;
+                for (int i = 0; i < 6; i++)
+                    yield return null;
+
+                Component runCtrl = FindByTypeName("Glassfall.Gameplay.Run.MicroRunController, Assembly-CSharp");
+                Component buildCtrl = FindByTypeName("Glassfall.Gameplay.Builds.MicroBuildChoiceController, Assembly-CSharp");
+                Component dropletCtrl = FindByTypeName("Glassfall.Gameplay.Droplet.DropletController, Assembly-CSharp");
+                Component splitSys = FindByTypeName("Glassfall.Gameplay.Droplet.DropletSplitSystem, Assembly-CSharp");
+                Component dropletVisual = FindByTypeName("Glassfall.Presentation.DropletPixelArtPresentation, Assembly-CSharp");
+
+                float massBefore = (float)GetProperty(dropletCtrl, "CurrentMass");
+                Type buildEnum = Type.GetType("Glassfall.Gameplay.Builds.MicroBuildChoice, Assembly-CSharp", true);
+                Invoke(buildCtrl, "TryChoose", Enum.Parse(buildEnum, "ConductiveFocus"));
+                yield return null;
+                yield return null;
+
+                Assert.That(GetProperty(runCtrl, "ActiveRunLiquidForm").ToString(), Is.EqualTo("Mercury"));
+                Assert.That((float)GetProperty(dropletCtrl, "CurrentMass"), Is.GreaterThanOrEqualTo(massBefore + 2.4f));
+                Assert.That((float)GetProperty(dropletCtrl, "MetaMoveSpeedMultiplier"), Is.EqualTo(0.92f).Within(0.001f));
+                Assert.That((float)GetProperty(dropletCtrl, "LiquidWarmEvaporationMultiplier"), Is.EqualTo(0.40f).Within(0.001f));
+                Assert.That(GetProperty(dropletVisual, "AppliedLiquidForm").ToString(), Is.EqualTo("Mercury"));
+
+                // Split and verify Mirror droplet inherits Mercury speed & heat-resistance multipliers
+                Invoke(dropletCtrl, "SetMass", 14f);
+                yield return new WaitForFixedUpdate();
+                InvokeNonPublic(splitSys, "TrySplit", Vector2.right);
+                yield return null;
+
+                Component mirrorCtrl = (Component)GetProperty(splitSys, "MirrorController");
+                Assert.That(mirrorCtrl, Is.Not.Null);
+                Assert.That((float)GetProperty(mirrorCtrl, "MetaMoveSpeedMultiplier"), Is.EqualTo(0.92f).Within(0.001f));
+                Assert.That((float)GetProperty(mirrorCtrl, "LiquidWarmEvaporationMultiplier"), Is.EqualTo(0.40f).Within(0.001f));
+
+                Assert.That(consoleErrors, Is.Empty, "Console errors detected:\n" + string.Join("\n", consoleErrors));
+            }
+            finally
+            {
+                Application.logMessageReceived -= OnLog;
+                formOverlayType.GetMethod("Close", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
+                store.GetMethod("ClearTestOverride", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
+            }
+        }
+
         private static void MoveDroplet(Component dropletCtrl, Vector2 pos)
         {
             dropletCtrl.transform.position = pos;

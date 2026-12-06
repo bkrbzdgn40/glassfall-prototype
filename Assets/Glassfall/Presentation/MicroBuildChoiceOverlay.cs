@@ -1,5 +1,6 @@
 using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Combat;
+using Glassfall.Gameplay.Meta;
 using Glassfall.Gameplay.Rewards;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
@@ -22,6 +23,9 @@ namespace Glassfall.Presentation
         private GUIStyle _feedbackStyle;
         private GUIStyle _statusTitleStyle;
         private GUIStyle _statusBodyStyle;
+        private GUIStyle _liquidPillStyle;
+        private LiquidFormId _cachedLiquidForm = (LiquidFormId)(-1);
+        private string _cachedLiquidPillLabel = string.Empty;
 
         private float _choiceElapsed;
         private float _lastGuiTime = -1f;
@@ -51,7 +55,9 @@ namespace Glassfall.Presentation
 
             if (MainMenuCanvasController.IsMenuOpen ||
                 MainMenuOverlay.IsMenuOpen ||
-                PauseMenuOverlay.IsPaused)
+                PauseMenuOverlay.IsPaused ||
+                LiquidFormOverlay.IsOpen ||
+                MetaSkillTreeOverlay.IsOpen)
             {
                 _choiceElapsed = 0f;
                 _lastGuiTime = -1f;
@@ -116,6 +122,39 @@ namespace Glassfall.Presentation
                 new Rect(left, top + 44f, totalWidth, 26f),
                 "Bir prizma kartına tıkla veya  1  ·  2  ·  3  tuşlarına bas",
                 _hintStyle);
+
+            // Top-right quick Liquid Form badge & switcher before locking in Build
+            if (_liquidPillStyle == null)
+            {
+                _liquidPillStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 12,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _liquidPillStyle.normal.textColor = Color.white;
+            }
+
+            LiquidFormId activeForm = MetaProgressionStore.SelectedLiquidForm;
+            if (activeForm != _cachedLiquidForm)
+            {
+                _cachedLiquidForm = activeForm;
+                _cachedLiquidPillLabel = $"💧 {LiquidFormRules.GetSpec(activeForm).DisplayNameTr}  ·  DEĞİŞTİR";
+            }
+
+            const float formBtnW = 248f;
+            Rect formBtnRect = new Rect(Screen.width - formBtnW - 22f, 18f, formBtnW, 34f);
+            bool formHover = Event.current != null && formBtnRect.Contains(Event.current.mousePosition);
+            Color formAccent = LiquidFormRules.GetSpec(activeForm).AccentColor;
+            GlassUiTheme.DrawGlassPill(formBtnRect, formAccent, 0.96f, formHover ? 0.34f : 0.16f);
+            Color prevCol = GUI.color;
+            GUI.color = new Color(0.95f, 0.99f, 1f, 1f);
+            if (GUI.Button(formBtnRect, _cachedLiquidPillLabel, _liquidPillStyle))
+            {
+                GlassfallAudioDirector.PlayCardSelect();
+                LiquidFormOverlay.Open(showNextRunNotice: false);
+            }
+            GUI.color = prevCol;
 
             float cardsTop = top + headerHeight;
 
