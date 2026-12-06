@@ -142,6 +142,58 @@ namespace Glassfall.Tests
             }
         }
 
+        [Test]
+        public void OffScreenSpawnPositionsAlwaysLandStrictlyOutsideCameraViewport()
+        {
+            Type rules = Type.GetType(RulesTypeName, true);
+            MethodInfo compute = rules.GetMethod(
+                "ComputeOffScreenSpawnPositionWithBoundsPreference",
+                BindingFlags.Public | BindingFlags.Static);
+            MethodInfo isOutside = rules.GetMethod(
+                "IsOutsideViewRect",
+                BindingFlags.Public | BindingFlags.Static);
+            Assert.That(compute, Is.Not.Null);
+            Assert.That(isOutside, Is.Not.Null);
+
+            GameObject boundsObj = new GameObject("OffScreenBounds");
+            try
+            {
+                BoxCollider2D bounds = boundsObj.AddComponent<BoxCollider2D>();
+                bounds.size = new Vector2(42f, 24f);
+
+                Vector2[] testViewCenters =
+                {
+                    Vector2.zero,
+                    new Vector2(10.5f, 6.0f),
+                    new Vector2(-10.5f, -6.0f)
+                };
+
+                const float halfW = 10.3f;
+                const float halfH = 5.8f;
+
+                for (int c = 0; c < testViewCenters.Length; c++)
+                {
+                    Vector2 center = testViewCenters[c];
+                    for (int step = 0; step < 12; step++)
+                    {
+                        float angle = step * (Mathf.PI * 2f / 12f);
+                        Vector2 pos = (Vector2)compute.Invoke(
+                            null,
+                            new object[] { center, halfW, halfH, angle, 1.4f, bounds });
+                        bool outside = (bool)isOutside.Invoke(
+                            null,
+                            new object[] { pos, center, halfW, halfH });
+                        Assert.That(outside, Is.True,
+                            $"Spawn {pos} must be strictly outside view center {center} ({halfW}x{halfH})");
+                    }
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(boundsObj);
+            }
+        }
+
         private static object GetProp(object obj, string name)
         {
             PropertyInfo p = obj.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);

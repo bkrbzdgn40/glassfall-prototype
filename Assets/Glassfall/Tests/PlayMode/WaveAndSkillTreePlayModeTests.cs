@@ -86,6 +86,28 @@ namespace Glassfall.Tests.PlayMode
                 Assert.That(arcHunter.gameObject.activeInHierarchy, Is.False, "ArcHunter Mini-Boss must stay hidden during WaveAssault");
                 Assert.That((int)GetProperty(combat, "ExtraTargetCount"), Is.GreaterThanOrEqualTo(3), "Opening wave pack must spawn");
 
+                // Verify wave enemies spawned outside the active camera viewport
+                Camera cam = Camera.main;
+                if (cam != null && cam.orthographic)
+                {
+                    Vector2 camCenter = cam.transform.position;
+                    float camHalfH = cam.orthographicSize;
+                    float camHalfW = camHalfH * Mathf.Max(1f, cam.aspect);
+                    Type miteType = Type.GetType("Glassfall.Gameplay.Combat.SparkMite, Assembly-CSharp", true);
+                    Component[] spawnedMites = runCtrl.GetComponentsInChildren(miteType);
+                    Assert.That(spawnedMites.Length, Is.GreaterThanOrEqualTo(1));
+                    for (int m = 0; m < spawnedMites.Length; m++)
+                    {
+                        Vector2 p = spawnedMites[m].transform.position;
+                        // Allow small inward travel across the 4 frames since spawn (~0.25u)
+                        bool startedNearOrOutsideEdge =
+                            Mathf.Abs(p.x - camCenter.x) > camHalfW - 0.5f ||
+                            Mathf.Abs(p.y - camCenter.y) > camHalfH - 0.5f;
+                        Assert.That(startedNearOrOutsideEdge, Is.True,
+                            $"Wave enemy {spawnedMites[m].name} at {p} spawned too close inside camera ({camCenter}, {camHalfW:0.0}x{camHalfH:0.0})");
+                    }
+                }
+
                 // 3. Complete wave -> Mini-Boss spawns with alert banner
                 Component support = runCtrl.GetComponent(Type.GetType("Glassfall.Gameplay.Combat.EncounterSupportDirector, Assembly-CSharp", true));
                 Assert.That(support, Is.Not.Null);

@@ -1450,23 +1450,29 @@ namespace Glassfall.Gameplay.Run
             _isWaveAssaultActive = false;
             _supportDirector?.SwitchToMiniBossTrickle();
 
-            // Place Mini-Boss safely away from the player (>= 4.5u per spec) so it never spawns inside melee range
+            // Spawn Mini-Boss cleanly outside the visible camera viewport so it swoops in from off-screen
             Vector2 playerPos = GetPlayerFocusPosition();
-            Vector2 spawnPos = arcHunter.transform.position;
-            if (Vector2.Distance(spawnPos, playerPos) < 4.5f)
-            {
-                Vector2 offsetDir = (spawnPos - playerPos).sqrMagnitude > 0.01f
-                    ? (spawnPos - playerPos).normalized
-                    : Vector2.right;
-                spawnPos = playerPos + offsetDir * 4.6f;
-                if (arcHunter.PlayableBounds != null)
-                {
-                    Bounds b = arcHunter.PlayableBounds.bounds;
-                    spawnPos.x = Mathf.Clamp(spawnPos.x, b.min.x + 1.2f, b.max.x - 1.2f);
-                    spawnPos.y = Mathf.Clamp(spawnPos.y, b.min.y + 1.2f, b.max.y - 1.2f);
-                }
-                arcHunter.transform.position = spawnPos;
-            }
+            WaveEncounterRules.GetCameraViewRect(
+                playerPos,
+                out Vector2 viewCenter,
+                out float viewHalfW,
+                out float viewHalfH);
+
+            Vector2 preferredDir = arcHunter.PlayableBounds != null
+                ? ((Vector2)arcHunter.PlayableBounds.bounds.center - playerPos)
+                : ((Vector2)arcHunter.transform.position - playerPos);
+            float preferredAngle = preferredDir.sqrMagnitude > 0.01f
+                ? Mathf.Atan2(preferredDir.y, preferredDir.x)
+                : 0f;
+
+            Vector2 spawnPos = WaveEncounterRules.ComputeOffScreenSpawnPositionWithBoundsPreference(
+                viewCenter,
+                viewHalfW,
+                viewHalfH,
+                preferredAngle,
+                offScreenPadding: 1.75f,
+                arcHunter.PlayableBounds);
+            arcHunter.transform.position = spawnPos;
 
             if (!arcHunter.IsMiniBoss)
             {
@@ -1475,6 +1481,7 @@ namespace Glassfall.Gameplay.Run
                     WaveEncounterRules.GetMiniBossHpMultiplier(CurrentWorldSegmentIndex),
                     WaveEncounterRules.GetMiniBossScaleMultiplier());
             }
+            arcHunter.AllowOffScreenEntry();
             arcHunter.SetMetaCritAndStaggerMultiplier(
                 _activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier);
             arcHunter.gameObject.SetActive(true);

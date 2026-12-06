@@ -41,6 +41,7 @@ namespace Glassfall.Gameplay.Combat
         private float _nextContactTime;
         private float _spawnedAtTime;
         private float _nextSparkTime;
+        private bool _enteredPlayableBounds = true;
 
         public event Action<SparkMite> Defeated;
 
@@ -63,6 +64,7 @@ namespace Glassfall.Gameplay.Combat
             _defeated = false;
             _spawnedAtTime = Time.time;
             _nextContactTime = Time.time + spawnGraceSeconds;
+            _enteredPlayableBounds = IsInsidePlayableBounds(transform.position);
             EnsureVisual();
         }
 
@@ -99,21 +101,36 @@ namespace Glassfall.Gameplay.Combat
                 return;
 
             Vector2 current = transform.position;
+            if (!_enteredPlayableBounds && IsInsidePlayableBounds(current))
+                _enteredPlayableBounds = true;
+
             Vector2 toTarget = (Vector2)target.transform.position - current;
             float dist = toTarget.magnitude;
 
             float grace01 = Mathf.Clamp01(
                 (Time.time - _spawnedAtTime) / Mathf.Max(spawnGraceSeconds, 0.01f));
-            float speedFactor = Mathf.Lerp(0.25f, 1f, grace01);
+            bool approachingFromOffScreen = !_enteredPlayableBounds || dist > 6.5f;
+            float speedFactor = approachingFromOffScreen
+                ? 1.55f
+                : Mathf.Lerp(0.45f, 1f, grace01);
 
             if (dist > 0.001f)
             {
                 Vector2 dir = toTarget / dist;
-                Vector2 perp = new Vector2(-dir.y, dir.x);
-                float weave = Mathf.Sin(Time.time * 4.2f + _weavePhase) * 0.48f;
-                Vector2 moveDir = (dir + perp * weave).normalized;
-                Vector2 next = Constrain(current + moveDir * (moveSpeed * speedFactor * Time.deltaTime));
-                transform.position = next;
+                Vector2 moveDir;
+                if (approachingFromOffScreen)
+                {
+                    moveDir = dir;
+                }
+                else
+                {
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    float weave = Mathf.Sin(Time.time * 4.2f + _weavePhase) * 0.48f;
+                    moveDir = (dir + perp * weave).normalized;
+                }
+
+                Vector2 next = current + moveDir * (moveSpeed * speedFactor * Time.deltaTime);
+                transform.position = _enteredPlayableBounds ? Constrain(next) : next;
             }
 
             // Gentle contact sting only after spawn grace ends and with generous cooldown.
@@ -128,7 +145,9 @@ namespace Glassfall.Gameplay.Combat
                 transform.position = Constrain((Vector2)transform.position + bounce);
             }
 
-            transform.localScale = Vector3.one * Mathf.Lerp(0.35f, 1f, grace01);
+            transform.localScale = approachingFromOffScreen
+                ? Vector3.one
+                : Vector3.one * Mathf.Lerp(0.55f, 1f, grace01);
             UpdateVisual();
         }
 
@@ -206,6 +225,19 @@ namespace Glassfall.Gameplay.Combat
             float d1 = Vector2.SqrMagnitude((Vector2)primary.transform.position - (Vector2)transform.position);
             float d2 = Vector2.SqrMagnitude((Vector2)mirror.transform.position - (Vector2)transform.position);
             return d1 <= d2 ? primary : mirror;
+        }
+
+        private bool IsInsidePlayableBounds(Vector2 pos)
+        {
+            if (_playableBounds == null)
+                return true;
+
+            Bounds b = _playableBounds.bounds;
+            float margin = interactionRadius + 0.15f;
+            return pos.x >= b.min.x + margin &&
+                   pos.x <= b.max.x - margin &&
+                   pos.y >= b.min.y + margin &&
+                   pos.y <= b.max.y - margin;
         }
 
         private Vector2 Constrain(Vector2 pos)

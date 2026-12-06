@@ -31,6 +31,7 @@ namespace Glassfall.Gameplay.Combat
         private bool _takingLinkDamage;
         private float _conductivity01;
         private float _nextSparkTime;
+        private bool _enteredPlayableBounds = true;
 
         public event Action<HeatDryer> Defeated;
 
@@ -49,6 +50,7 @@ namespace Glassfall.Gameplay.Combat
             _playableBounds = bounds;
             _health = maxHealth;
             _defeated = false;
+            _enteredPlayableBounds = IsInsidePlayableBounds(transform.position);
             EnsureVisuals();
         }
 
@@ -85,9 +87,39 @@ namespace Glassfall.Gameplay.Combat
                 return;
 
             Vector2 current = transform.position;
-            Vector2 moveDir = ChooseWettestDirection(current);
-            Vector2 next = Constrain(current + moveDir * (moveSpeed * Time.deltaTime));
-            transform.position = next;
+            if (!_enteredPlayableBounds && IsInsidePlayableBounds(current))
+                _enteredPlayableBounds = true;
+
+            Vector2 moveDir;
+            float speedMult = 1f;
+            bool farFromPlayer = false;
+            Vector2 toPlayerDir = Vector2.zero;
+            if (_linkSystem != null && _linkSystem.SplitSystem != null &&
+                _linkSystem.SplitSystem.PrimaryTransform != null)
+            {
+                Vector2 toPlayer = (Vector2)_linkSystem.SplitSystem.PrimaryTransform.position - current;
+                float dist = toPlayer.magnitude;
+                farFromPlayer = dist > 7.5f;
+                if (dist > 0.001f)
+                    toPlayerDir = toPlayer / dist;
+            }
+
+            if (!_enteredPlayableBounds || farFromPlayer)
+            {
+                moveDir = toPlayerDir.sqrMagnitude > 0.001f
+                    ? toPlayerDir
+                    : (_playableBounds != null
+                        ? ((Vector2)_playableBounds.bounds.center - current).normalized
+                        : Vector2.zero);
+                speedMult = !_enteredPlayableBounds ? 1.55f : 1.45f;
+            }
+            else
+            {
+                moveDir = ChooseWettestDirection(current);
+            }
+
+            Vector2 next = current + moveDir * (moveSpeed * speedMult * Time.deltaTime);
+            transform.position = _enteredPlayableBounds ? Constrain(next) : next;
 
             UpdateVisuals();
         }
@@ -185,6 +217,19 @@ namespace Glassfall.Gameplay.Combat
             }
 
             return bestDir;
+        }
+
+        private bool IsInsidePlayableBounds(Vector2 pos)
+        {
+            if (_playableBounds == null)
+                return true;
+
+            Bounds b = _playableBounds.bounds;
+            float margin = interactionRadius + 0.20f;
+            return pos.x >= b.min.x + margin &&
+                   pos.x <= b.max.x - margin &&
+                   pos.y >= b.min.y + margin &&
+                   pos.y <= b.max.y - margin;
         }
 
         private Vector2 Constrain(Vector2 pos)

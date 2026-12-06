@@ -111,5 +111,103 @@ namespace Glassfall.Gameplay.Combat
         {
             return 1.18f;
         }
+
+        public static void GetCameraViewRect(
+            Vector2 fallbackCenter,
+            out Vector2 viewCenter,
+            out float halfWidth,
+            out float halfHeight)
+        {
+            Camera cam = Camera.main;
+            if (cam != null && cam.orthographic)
+            {
+                viewCenter = cam.transform.position;
+                halfHeight = Mathf.Max(2f, cam.orthographicSize);
+                halfWidth = halfHeight * Mathf.Max(1.0f, cam.aspect);
+                return;
+            }
+
+            viewCenter = fallbackCenter;
+            halfHeight = 5.8f;
+            halfWidth = 10.3f;
+        }
+
+        public static Vector2 ComputeOffScreenSpawnPosition(
+            Vector2 viewCenter,
+            float viewHalfWidth,
+            float viewHalfHeight,
+            float angleRadians,
+            float offScreenPadding)
+        {
+            float ex = Mathf.Max(2f, viewHalfWidth) + Mathf.Max(0.5f, offScreenPadding);
+            float ey = Mathf.Max(2f, viewHalfHeight) + Mathf.Max(0.5f, offScreenPadding);
+            Vector2 dir = new Vector2(Mathf.Cos(angleRadians), Mathf.Sin(angleRadians));
+            if (dir.sqrMagnitude < 0.0001f)
+                dir = Vector2.right;
+
+            float tx = Mathf.Abs(dir.x) > 0.0001f ? ex / Mathf.Abs(dir.x) : float.MaxValue;
+            float ty = Mathf.Abs(dir.y) > 0.0001f ? ey / Mathf.Abs(dir.y) : float.MaxValue;
+            float t = Mathf.Min(tx, ty);
+            return viewCenter + dir * t;
+        }
+
+        public static Vector2 ComputeOffScreenSpawnPositionWithBoundsPreference(
+            Vector2 viewCenter,
+            float viewHalfWidth,
+            float viewHalfHeight,
+            float preferredAngleRadians,
+            float offScreenPadding,
+            Collider2D playableBounds)
+        {
+            Vector2 primary = ComputeOffScreenSpawnPosition(
+                viewCenter,
+                viewHalfWidth,
+                viewHalfHeight,
+                preferredAngleRadians,
+                offScreenPadding);
+
+            if (playableBounds == null)
+                return primary;
+
+            Bounds b = playableBounds.bounds;
+            if (IsInsideExpandedBounds(primary, b, 0.15f))
+                return primary;
+
+            // Try opposite and perpendicular screen edges so enemies prefer entering from open glass directions.
+            float[] offsets = { Mathf.PI, Mathf.PI * 0.5f, -Mathf.PI * 0.5f };
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                Vector2 alt = ComputeOffScreenSpawnPosition(
+                    viewCenter,
+                    viewHalfWidth,
+                    viewHalfHeight,
+                    preferredAngleRadians + offsets[i],
+                    offScreenPadding);
+                if (IsInsideExpandedBounds(alt, b, 0.15f))
+                    return alt;
+            }
+
+            // If all camera edges reach outside bounds, keep the strict off-screen point;
+            // enemies glide smoothly into PlayableBounds before arena clamping activates.
+            return primary;
+        }
+
+        public static bool IsOutsideViewRect(
+            Vector2 point,
+            Vector2 viewCenter,
+            float viewHalfWidth,
+            float viewHalfHeight)
+        {
+            return Mathf.Abs(point.x - viewCenter.x) > viewHalfWidth + 0.05f ||
+                   Mathf.Abs(point.y - viewCenter.y) > viewHalfHeight + 0.05f;
+        }
+
+        private static bool IsInsideExpandedBounds(Vector2 point, Bounds b, float inset)
+        {
+            return point.x >= b.min.x + inset &&
+                   point.x <= b.max.x - inset &&
+                   point.y >= b.min.y + inset &&
+                   point.y <= b.max.y - inset;
+        }
     }
 }

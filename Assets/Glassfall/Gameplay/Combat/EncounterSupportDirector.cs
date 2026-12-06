@@ -195,37 +195,40 @@ namespace Glassfall.Gameplay.Combat
         {
             _spawnSerial++;
 
+            WaveEncounterRules.GetCameraViewRect(
+                playerPosition,
+                out Vector2 viewCenter,
+                out float viewHalfW,
+                out float viewHalfH);
+
             float angle;
-            float dist;
+            float offScreenPad;
             if (isOpeningPack)
             {
                 Vector2 away = _encounterCenter - playerPosition;
                 float baseAngle = away.sqrMagnitude > 0.001f
                     ? Mathf.Atan2(away.y, away.x)
                     : (_spawnSerial * 1.17f);
-                float spread = batchSize > 1
-                    ? Mathf.Lerp(-1.35f, 1.35f, indexInBatch / (float)(batchSize - 1))
-                    : 0f;
-                angle = baseAngle + spread;
-                dist = spawnDryer ? 4.4f : 3.8f;
+                float step = batchSize > 0 ? (Mathf.PI * 2f) / batchSize : 0f;
+                angle = baseAngle + indexInBatch * step;
+                offScreenPad = spawnDryer ? 1.55f : 1.25f;
             }
             else
             {
-                // Golden-angle perimeter spread around player so waves feel dynamic and fair
+                // Golden-angle perimeter spread around the visible screen so enemies always enter from off-screen
                 angle = (_spawnSerial * 2.39996f) + indexInBatch * 0.65f;
-                dist = 5.4f + ((_spawnSerial % 3) * 0.75f);
+                offScreenPad = spawnDryer
+                    ? 1.85f
+                    : 1.40f + ((_spawnSerial % 3) * 0.30f);
             }
 
-            Vector2 origin = isOpeningPack ? _encounterCenter : playerPosition;
-            Vector2 rawPos = origin + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * dist;
-            float margin = spawnDryer ? 0.70f : 0.55f;
-            float minSafeDist = spawnDryer ? 4.4f : 3.7f;
-            Vector2 spawnPos = EnsureSafeDistanceFromPlayer(
-                ClampToBounds(rawPos, _playableBounds, margin),
-                playerPosition,
-                minSafeDist,
-                _playableBounds,
-                margin);
+            Vector2 spawnPos = WaveEncounterRules.ComputeOffScreenSpawnPositionWithBoundsPreference(
+                viewCenter,
+                viewHalfW,
+                viewHalfH,
+                angle,
+                offScreenPad,
+                _playableBounds);
 
             if (spawnDryer && _wetnessField != null)
             {
@@ -256,7 +259,8 @@ namespace Glassfall.Gameplay.Combat
                 _trackedTargets.Add(mite);
             }
 
-            if (Application.isPlaying)
+            if (Application.isPlaying &&
+                !WaveEncounterRules.IsOutsideViewRect(spawnPos, viewCenter, viewHalfW, viewHalfH))
             {
                 CombatVfxDirector.GetOrCreate()?.PlayEntranceBuildUp(
                     spawnPos,
@@ -363,23 +367,6 @@ namespace Glassfall.Gameplay.Combat
             }
         }
 
-        private static Vector2 EnsureSafeDistanceFromPlayer(
-            Vector2 candidate,
-            Vector2 playerPosition,
-            float minimumDistance,
-            Collider2D bounds,
-            float margin)
-        {
-            Vector2 delta = candidate - playerPosition;
-            float dist = delta.magnitude;
-            if (dist >= minimumDistance)
-                return candidate;
-
-            Vector2 dir = dist > 0.001f ? delta / dist : Vector2.right;
-            Vector2 pushed = playerPosition + dir * minimumDistance;
-            return ClampToBounds(pushed, bounds, margin);
-        }
-
         public void ClearSupport(SplitLinkCombat combat)
         {
             _waveActive = false;
@@ -408,17 +395,6 @@ namespace Glassfall.Gameplay.Combat
             }
 
             _spawnedSupport.Clear();
-        }
-
-        private static Vector2 ClampToBounds(Vector2 pos, Collider2D bounds, float margin)
-        {
-            if (bounds == null)
-                return pos;
-
-            Bounds b = bounds.bounds;
-            return new Vector2(
-                Mathf.Clamp(pos.x, b.min.x + margin, b.max.x - margin),
-                Mathf.Clamp(pos.y, b.min.y + margin, b.max.y - margin));
         }
     }
 }
