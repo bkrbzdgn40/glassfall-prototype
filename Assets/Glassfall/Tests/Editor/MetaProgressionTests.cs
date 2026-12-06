@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Glassfall.Tests
 {
@@ -168,6 +169,31 @@ namespace Glassfall.Tests
             object partial = parse.Invoke(null, new object[] { "{\"Version\":1,\"TotalXp\":120,\"NodeRanks\":[2]}" });
             Assert.That((int)GetProp(partial, "Level"), Is.EqualTo(2));
             Assert.That(((int[])GetFieldOrProp(partial, "NodeRanks")).Length, Is.EqualTo(12));
+        }
+
+        [Test]
+        public void ConstellationTexturesAndAllTwelveWaterIconsGenerateCleanly()
+        {
+            Type texType = Type.GetType("Glassfall.Presentation.MetaSkillTreeTextures, Assembly-CSharp", true);
+            Type nodeIdType = Type.GetType(NodeIdTypeName, true);
+
+            string[] props = { "NodeRing", "NodeFill", "KeystoneFrame", "OriginMandala", "Conduit", "SoftGlow", "DropletBead" };
+            for (int i = 0; i < props.Length; i++)
+            {
+                Texture2D tex = (Texture2D)texType.GetProperty(props[i], BindingFlags.Public | BindingFlags.Static).GetValue(null);
+                Assert.That(tex, Is.Not.Null, props[i]);
+                Assert.That(tex.width, Is.GreaterThanOrEqualTo(48));
+            }
+
+            MethodInfo getIcon = texType.GetMethod("GetNodeIcon", BindingFlags.Public | BindingFlags.Static);
+            Assert.That(getIcon, Is.Not.Null);
+            foreach (object id in Enum.GetValues(nodeIdType))
+            {
+                Texture2D icon = (Texture2D)getIcon.Invoke(null, new object[] { id });
+                Assert.That(icon, Is.Not.Null, $"Icon missing for {id}");
+                Assert.That(icon.width, Is.EqualTo(64));
+                Assert.That(icon.height, Is.EqualTo(64));
+            }
         }
 
         private static object InvokeStatic(Type type, string name, params object[] args)

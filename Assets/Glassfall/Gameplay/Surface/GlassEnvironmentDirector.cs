@@ -207,7 +207,7 @@ namespace Glassfall.Gameplay.Surface
 
         private void DisableStaticCenterDirtyPatch()
         {
-            SurfaceZone[] sceneZones = FindObjectsByType<SurfaceZone>(FindObjectsSortMode.None);
+            SurfaceZone[] sceneZones = FindObjectsByType<SurfaceZone>();
             for (int i = 0; i < sceneZones.Length; i++)
             {
                 SurfaceZone z = sceneZones[i];
