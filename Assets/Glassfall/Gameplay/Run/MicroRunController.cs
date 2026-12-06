@@ -4,6 +4,7 @@ using Glassfall.Gameplay.Combat;
 using Glassfall.Gameplay.Encounter;
 using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Meta;
+using Glassfall.Gameplay.Relics;
 using Glassfall.Gameplay.Rewards;
 using Glassfall.Gameplay.Surface;
 using Glassfall.Gameplay.Wetness;
@@ -130,6 +131,9 @@ namespace Glassfall.Gameplay.Run
         private SnapMergeBurstSystem _snapMergeBurst;
         private GlassEnvironmentDirector _environmentDirector;
         private BossEncounterDirector _bossDirector;
+        private ActiveRelicController _relicController;
+        private ActiveRelicHudOverlay _relicHud;
+        private BranchRoomChoiceOverlay _roomOverlay;
         private BossFailureSnapshot _lastBossFailureSnapshot;
         private MetaSkillModifiers _activeRunMetaModifiers = MetaSkillModifiers.Default;
         private LiquidFormId _activeRunLiquidForm = LiquidFormId.PureWater;
@@ -138,6 +142,13 @@ namespace Glassfall.Gameplay.Run
         private bool _isWaveAssaultActive;
         private float _miniBossAlertRemaining;
         private bool _useWavePreludeForNonBossEncounters;
+        private bool _useBranchingRoomChoices;
+        private bool _isChoosingNextRoom;
+        private BranchRoomType _roomOptionA = BranchRoomType.None;
+        private BranchRoomType _roomOptionB = BranchRoomType.None;
+        private BranchRoomType _activeEncounterRoomBuff = BranchRoomType.None;
+        private float _activeEncounterXpMultiplier = 1f;
+        private bool _activeEncounterGuaranteesRelic;
 
         public MicroRunPhase Phase =>
             _progress != null ? _progress.Phase : MicroRunPhase.ChooseBuild;
@@ -157,6 +168,17 @@ namespace Glassfall.Gameplay.Run
             get => _useWavePreludeForNonBossEncounters;
             set => _useWavePreludeForNonBossEncounters = value;
         }
+        public ActiveRelicController RelicController => _relicController;
+        public bool UseBranchingRoomChoices
+        {
+            get => _useBranchingRoomChoices;
+            set => _useBranchingRoomChoices = value;
+        }
+        public bool IsChoosingNextRoom => _isChoosingNextRoom;
+        public BranchRoomType ActiveRoomOptionA => _roomOptionA;
+        public BranchRoomType ActiveRoomOptionB => _roomOptionB;
+        public BranchRoomType ActiveEncounterRoomBuff => _activeEncounterRoomBuff;
+        public float ActiveEncounterXpMultiplier => _activeEncounterXpMultiplier;
         public BossFailureSnapshot LastBossFailureSnapshot => _lastBossFailureSnapshot;
         public bool CanRetryBossFromCheckpoint =>
             Phase == MicroRunPhase.Failed && _lastBossFailureSnapshot.WasWorldBossFight;
@@ -760,6 +782,7 @@ namespace Glassfall.Gameplay.Run
             _activeWorldSegmentIndex = ResolveCurrentWorldSegmentIndex();
             _worldHandoffCount = 0;
             _useWavePreludeForNonBossEncounters = Application.isPlaying;
+            _useBranchingRoomChoices = Application.isPlaying;
             PrepareChooseBuildState();
             UpdateDiagnostics();
         }
@@ -862,16 +885,34 @@ namespace Glassfall.Gameplay.Run
                         arcHunter.IsDefeated &&
                         _progress.DefeatEncounter())
                     {
-                        int encounterXp = MetaSkillTreeRules.GetXpRewardForEnemy(
-                            isHeatDryer: false,
-                            isMiniBoss: arcHunter.IsMiniBoss,
-                            isWorldBoss: arcHunter.IsWorldBoss,
-                            worldIndex: arcHunter.IsWorldBoss
-                                ? arcHunter.BossWorldIndex
-                                : CurrentWorldSegmentIndex);
+                        int encounterXp = Mathf.RoundToInt(
+                            MetaSkillTreeRules.GetXpRewardForEnemy(
+                                isHeatDryer: false,
+                                isMiniBoss: arcHunter.IsMiniBoss,
+                                isWorldBoss: arcHunter.IsWorldBoss,
+                                worldIndex: arcHunter.IsWorldBoss
+                                    ? arcHunter.BossWorldIndex
+                                    : CurrentWorldSegmentIndex) *
+                            Mathf.Max(1f, _activeEncounterXpMultiplier));
                         MetaProgressionStore.AwardXp(encounterXp, flushToDisk: true);
                         if (arcHunter.IsWorldBoss)
+                        {
                             MetaProgressionStore.RecordWorldBossDefeated(arcHunter.BossWorldIndex);
+                            RelicId bossCore = RelicRules.GetBossCoreForWorld(arcHunter.BossWorldIndex);
+                            _relicController?.TryEquipRelic(bossCore);
+                        }
+                        else if (_relicController != null &&
+                                 (_activeEncounterGuaranteesRelic ||
+                                  (CurrentEncounter == 1 && !_relicController.HasAnyRelic)))
+                        {
+                            RelicId standardRelic = RelicRules.PickStandardRelic(
+                                _runSeed + CurrentEncounter * 31,
+                                _relicController.GetSlotRelic(0),
+                                _relicController.GetSlotRelic(1));
+                            _relicController.TryEquipRelic(standardRelic);
+                        }
+
+                        ClearEncounterRoomModifiers();
 
                         _bossDirector?.EndBossEncounter(bossDefeated: true);
                         _supportDirector?.ClearSupport(combat);
@@ -918,7 +959,8 @@ namespace Glassfall.Gameplay.Run
                     if (rewardController == null ||
                         rewardController.HasCompletedStep(CurrentEncounter))
                     {
-                        BeginRecoveryAfterReward();
+                        if (!_isChoosingNextRoom)
+                            BeginRecoveryAfterReward();
                     }
                     break;
 
@@ -988,6 +1030,13 @@ namespace Glassfall.Gameplay.Run
             _awaitingEncounterArrival = false;
             _isWaveAssaultActive = false;
             _miniBossAlertRemaining = 0f;
+            _isChoosingNextRoom = false;
+            _roomOptionA = BranchRoomType.None;
+            _roomOptionB = BranchRoomType.None;
+            TimeScaleArbiter.ClearLayer(TimeScaleLayer.Hitstop);
+            TimeScaleArbiter.ClearLayer(TimeScaleLayer.ModalReward);
+            ClearEncounterRoomModifiers();
+            _relicController?.ResetForNewRun();
             _metaModifiersAppliedForRun = false;
             _activeRunMetaModifiers = MetaSkillModifiers.Default;
             _activeRunLiquidForm = LiquidFormId.PureWater;
@@ -1006,6 +1055,13 @@ namespace Glassfall.Gameplay.Run
                 wetnessField,
                 contaminationSystem,
                 arcHunter != null ? arcHunter.PlayableBounds : null);
+            _relicController?.Configure(
+                this,
+                splitSystem,
+                combat,
+                wetnessField,
+                contaminationSystem,
+                _environmentDirector != null ? _environmentDirector.AvalancheRush : null);
         }
 
         private void BeginPreparationPhase()
@@ -1050,6 +1106,102 @@ namespace Glassfall.Gameplay.Run
         }
 
         private void BeginRecoveryAfterReward()
+        {
+            if (_progress == null || _progress.Phase != MicroRunPhase.RewardChoice)
+                return;
+
+            int nextEncounter = CurrentEncounter + 1;
+            if (_useBranchingRoomChoices &&
+                !_isChoosingNextRoom &&
+                nextEncounter < EncounterCount &&
+                !IsWorldFinalEncounter(nextEncounter))
+            {
+                BranchRoomRules.RollTwoDistinctOptions(
+                    _runSeed,
+                    nextEncounter,
+                    out _roomOptionA,
+                    out _roomOptionB);
+                _isChoosingNextRoom = true;
+                TimeScaleArbiter.SetLayer(TimeScaleLayer.ModalReward, 0f);
+                return;
+            }
+
+            EnterRecoveryPhaseInternal();
+        }
+
+        public bool TryChooseNextRoom(BranchRoomType chosen)
+        {
+            if (!_isChoosingNextRoom ||
+                chosen == BranchRoomType.None ||
+                (chosen != _roomOptionA && chosen != _roomOptionB))
+            {
+                return false;
+            }
+
+            _isChoosingNextRoom = false;
+            _roomOptionA = BranchRoomType.None;
+            _roomOptionB = BranchRoomType.None;
+            TimeScaleArbiter.ClearLayer(TimeScaleLayer.Hitstop);
+            TimeScaleArbiter.ClearLayer(TimeScaleLayer.ModalReward);
+
+            ApplyChosenBranchRoom(chosen);
+            EnterRecoveryPhaseInternal();
+            return true;
+        }
+
+        private void ApplyChosenBranchRoom(BranchRoomType chosen)
+        {
+            ClearEncounterRoomModifiers();
+            _activeEncounterRoomBuff = chosen;
+
+            switch (chosen)
+            {
+                case BranchRoomType.EliteStormWave:
+                    _activeEncounterXpMultiplier = 2f;
+                    _activeEncounterGuaranteesRelic = true;
+                    _supportDirector?.SetNextWaveIntensityMultiplier(1.30f);
+                    rewardController?.AddBonusRerollCharges(1);
+                    break;
+
+                case BranchRoomType.PurifyingSpring:
+                    contaminationSystem?.ApplyThermalCleanse(0.35f);
+                    if (splitSystem != null && splitSystem.PrimaryController != null)
+                        splitSystem.PrimaryController.SetMass(splitSystem.PrimaryController.CurrentMass + 3.0f);
+                    neutralSpawner?.AddWorldSpawnBudget(6);
+                    break;
+
+                case BranchRoomType.RelicVault:
+                    if (_relicController != null)
+                    {
+                        RelicId relic = RelicRules.PickStandardRelic(
+                            _runSeed + CurrentEncounter * 97 + 13,
+                            _relicController.GetSlotRelic(0),
+                            _relicController.GetSlotRelic(1));
+                        _relicController.TryEquipRelic(relic);
+                    }
+                    _environmentDirector?.AvalancheRush?.AddCharge(0.20f);
+                    break;
+
+                case BranchRoomType.PrismSurge:
+                    _environmentDirector?.AvalancheRush?.AddCharge(0.55f);
+                    combat?.SetEncounterTemporaryDamageMultiplier(1.15f);
+                    _environmentDirector?.SpawnBonusSpeedLane(
+                        arcHunter != null ? arcHunter.PlayableBounds : null,
+                        wetnessField,
+                        _runSeed + CurrentEncounter * 73);
+                    break;
+            }
+        }
+
+        private void ClearEncounterRoomModifiers()
+        {
+            _activeEncounterRoomBuff = BranchRoomType.None;
+            _activeEncounterXpMultiplier = 1f;
+            _activeEncounterGuaranteesRelic = false;
+            combat?.SetEncounterTemporaryDamageMultiplier(1f);
+        }
+
+        private void EnterRecoveryPhaseInternal()
         {
             if (_progress == null ||
                 !_progress.CompleteRewardChoice())
@@ -1351,6 +1503,19 @@ namespace Glassfall.Gameplay.Run
                 _environmentDirector = gameObject.AddComponent<GlassEnvironmentDirector>();
 
             _bossDirector = BossEncounterDirector.EnsureInstalled(this);
+            _relicController = ActiveRelicController.EnsureInstalled(this);
+            _relicController.Configure(
+                this,
+                splitSystem,
+                combat,
+                wetnessField,
+                contaminationSystem,
+                _environmentDirector != null ? _environmentDirector.AvalancheRush : null);
+            if (Application.isPlaying)
+            {
+                _relicHud = ActiveRelicHudOverlay.EnsureInstalled(this, _relicController);
+                _roomOverlay = BranchRoomChoiceOverlay.EnsureInstalled(this);
+            }
         }
 
         private void OnDestroy()
@@ -1361,11 +1526,13 @@ namespace Glassfall.Gameplay.Run
 
         private void HandleSupportEnemyDefeated(bool isHeatDryer)
         {
-            int xp = MetaSkillTreeRules.GetXpRewardForEnemy(
-                isHeatDryer: isHeatDryer,
-                isMiniBoss: false,
-                isWorldBoss: false,
-                worldIndex: CurrentWorldSegmentIndex);
+            int xp = Mathf.RoundToInt(
+                MetaSkillTreeRules.GetXpRewardForEnemy(
+                    isHeatDryer: isHeatDryer,
+                    isMiniBoss: false,
+                    isWorldBoss: false,
+                    worldIndex: CurrentWorldSegmentIndex) *
+                Mathf.Max(1f, _activeEncounterXpMultiplier));
             MetaProgressionStore.AwardXp(xp, flushToDisk: false);
         }
 
@@ -1692,6 +1859,12 @@ namespace Glassfall.Gameplay.Run
 
             _isWaveAssaultActive = false;
             _miniBossAlertRemaining = 0f;
+            _isChoosingNextRoom = false;
+            _roomOptionA = BranchRoomType.None;
+            _roomOptionB = BranchRoomType.None;
+            TimeScaleArbiter.ClearLayer(TimeScaleLayer.Hitstop);
+            TimeScaleArbiter.ClearLayer(TimeScaleLayer.ModalReward);
+            ClearEncounterRoomModifiers();
             _bossDirector?.EndBossEncounter(bossDefeated: false);
             _supportDirector?.ClearSupport(combat);
             combat?.SetEncounterActive(false);

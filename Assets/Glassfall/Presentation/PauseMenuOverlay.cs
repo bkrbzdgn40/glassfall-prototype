@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Glassfall.Gameplay.Builds;
+using Glassfall.Gameplay.Relics;
 using Glassfall.Gameplay.Rewards;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
@@ -375,7 +376,15 @@ namespace Glassfall.Presentation
 
             // --- SECTION 1: CORE RESONANCE BUILD ---
             DrawCoreBuildCard(new Rect(innerX, y, innerW, 92f), selectedBuild, alpha);
-            y += 108f;
+            y += 104f;
+
+            // --- SECTION 1B: EQUIPPED ACTIVE RELICS ([Q] / [E]) ---
+            ActiveRelicController relics = runController != null ? runController.RelicController : null;
+            if (relics != null && relics.HasAnyRelic)
+            {
+                DrawEquippedRelicsRow(new Rect(innerX, y, innerW, 60f), relics, alpha);
+                y += 72f;
+            }
 
             // --- SECTION 2: COLLECTED UPGRADES ---
             MidRunReward[] rawCollected = rewardController != null
@@ -440,6 +449,48 @@ namespace Glassfall.Presentation
             // --- SECTION 3: DIEGETIC DROPLET HEALTH LEGEND ---
             Rect legendRect = new Rect(innerX, panel.yMax - pad - legendHeight, innerW, legendHeight);
             DrawDiegeticHealthLegend(legendRect, alpha);
+        }
+
+        private void DrawEquippedRelicsRow(Rect rect, ActiveRelicController relics, float alpha)
+        {
+            const float gap = 12f;
+            float slotW = (rect.width - gap) * 0.5f;
+
+            for (int i = 0; i < RelicRules.SlotCount; i++)
+            {
+                Rect slotRect = new Rect(rect.x + i * (slotW + gap), rect.y, slotW, rect.height);
+                RelicId id = relics.GetSlotRelic(i);
+                string keyTag = i == 0 ? "[Q]" : "[E]";
+
+                if (id == RelicId.None)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, 0.58f * alpha);
+                    GlassUiTheme.DrawGlassPanel(slotRect, new Color(0.36f, 0.54f, 0.68f, 0.45f), topAccent: false);
+                    GUI.color = new Color(0.68f, 0.82f, 0.92f, 0.65f * alpha);
+                    GUI.Label(new Rect(slotRect.x + 14f, slotRect.y + 18f, slotRect.width - 28f, 22f), $"{keyTag} BOŞ YADİGÂR YUVASI", _cardDescStyle);
+                    continue;
+                }
+
+                RelicSpec spec = RelicRules.GetSpec(id);
+                Color accent = spec.IsBossCore ? new Color(1f, 0.84f, 0.28f, 1f) : spec.AccentColor;
+                GUI.color = new Color(1f, 1f, 1f, 0.94f * alpha);
+                GlassUiTheme.DrawGlassPanel(slotRect, accent, topAccent: spec.IsBossCore);
+
+                Texture2D icon = ActiveRelicHudOverlay.GetRelicIcon(id);
+                if (icon != null)
+                {
+                    GUI.color = new Color(spec.AccentColor.r, spec.AccentColor.g, spec.AccentColor.b, 0.98f * alpha);
+                    GUI.DrawTexture(new Rect(slotRect.x + 10f, slotRect.y + 10f, 40f, 40f), icon, ScaleMode.ScaleToFit, true);
+                }
+
+                float tx = slotRect.x + 58f;
+                float tw = slotRect.width - 68f;
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                GUI.Label(new Rect(tx, slotRect.y + 8f, tw, 20f), $"{keyTag} {spec.DisplayNameTr}", _cardEffectStyle);
+
+                GUI.color = new Color(0.80f, 0.92f, 0.98f, 0.88f * alpha);
+                GUI.Label(new Rect(tx, slotRect.y + 28f, tw, 26f), spec.DescriptionTr, _cardDescStyle);
+            }
         }
 
         private void DrawCoreBuildCard(Rect rect, MicroBuildChoice build, float alpha)

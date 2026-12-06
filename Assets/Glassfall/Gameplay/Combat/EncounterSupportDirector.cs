@@ -24,6 +24,7 @@ namespace Glassfall.Gameplay.Combat
         private float _spawnCooldown;
         private int _spawnSerial;
         private float _dryerChanceAccum;
+        private float _nextWaveIntensityMultiplier = 1f;
         private Vector2 _encounterCenter;
         private Func<Vector2> _playerPositionProvider;
         private SplitLinkCombat _combat;
@@ -54,6 +55,11 @@ namespace Glassfall.Gameplay.Combat
             }
         }
 
+        public void SetNextWaveIntensityMultiplier(float multiplier)
+        {
+            _nextWaveIntensityMultiplier = Mathf.Clamp(multiplier, 1f, 1.6f);
+        }
+
         public void BeginWaveAssault(
             int encounterIndex,
             Vector2 encounterCenter,
@@ -67,7 +73,24 @@ namespace Glassfall.Gameplay.Combat
             ClearSupport(combat);
 
             _encounterIndex = Mathf.Max(1, encounterIndex);
-            _waveProfile = WaveEncounterRules.GetProfileForEncounter(_encounterIndex);
+            WaveEncounterProfile baseProfile = WaveEncounterRules.GetProfileForEncounter(_encounterIndex);
+            float intensity = Mathf.Clamp(_nextWaveIntensityMultiplier, 1f, 1.6f);
+            _nextWaveIntensityMultiplier = 1f;
+            if (intensity > 1.01f)
+            {
+                _waveProfile = new WaveEncounterProfile(
+                    killTarget: Mathf.Max(baseProfile.KillTarget + 1, Mathf.RoundToInt(baseProfile.KillTarget * intensity)),
+                    maxDurationSeconds: baseProfile.MaxDurationSeconds * Mathf.Lerp(1f, intensity, 0.35f),
+                    maxConcurrentAlive: Mathf.Min(9, baseProfile.MaxConcurrentAlive + 1),
+                    initialBurstCount: Mathf.Min(6, baseProfile.InitialBurstCount + 1),
+                    spawnIntervalSeconds: Mathf.Max(0.55f, baseProfile.SpawnIntervalSeconds / Mathf.Lerp(1f, intensity, 0.55f)),
+                    dryerChance01: Mathf.Clamp01(baseProfile.DryerChance01 + 0.08f),
+                    dryerUnlockKillCount: baseProfile.DryerUnlockKillCount);
+            }
+            else
+            {
+                _waveProfile = baseProfile;
+            }
             _encounterCenter = encounterCenter;
             _playerPositionProvider = playerPositionProvider;
             _combat = combat;

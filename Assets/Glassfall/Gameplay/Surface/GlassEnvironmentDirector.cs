@@ -143,6 +143,34 @@ namespace Glassfall.Gameplay.Surface
             }
         }
 
+        public void SpawnBonusSpeedLane(
+            Collider2D playableBounds,
+            WetnessField wetness,
+            int seed)
+        {
+            if (playableBounds == null)
+                return;
+
+            Bounds b = playableBounds.bounds;
+            System.Random rng = new System.Random(unchecked(seed * 265443576 ^ 0x4A91));
+            float angleDeg = rng.Next(-28, 29);
+            float offsetX = ((float)rng.NextDouble() * 2f - 1f) * Mathf.Max(1.5f, b.extents.x * 0.42f);
+            float offsetY = ((float)rng.NextDouble() * 2f - 1f) * Mathf.Max(1.2f, b.extents.y * 0.36f);
+            Vector2 pos = new Vector2(b.center.x + offsetX, b.center.y + offsetY);
+
+            SurfaceZoneLayoutSpec spec = new SurfaceZoneLayoutSpec(
+                name: $"PrismSurge_SpeedLane_{_spawnedZones.Count}",
+                surfaceType: SurfaceType.HydrophobicLane,
+                position: pos,
+                size: new Vector2(4.4f, 1.55f),
+                rotationDegrees: angleDeg,
+                shapeVariant: SurfaceShapeVariant.CurvedRibbon,
+                shapeSeed: (float)(rng.NextDouble() * 100.0),
+                primaryColor: new Color(0.28f, 0.92f, 1f, 1f),
+                highlightColor: new Color(0.84f, 0.98f, 1f, 1f));
+            SpawnZone(spec, wetness);
+        }
+
         public void ClearDynamicZones()
         {
             for (int i = 0; i < _spawnedZones.Count; i++)

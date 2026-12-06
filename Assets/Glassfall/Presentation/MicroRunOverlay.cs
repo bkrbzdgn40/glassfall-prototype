@@ -127,6 +127,7 @@ namespace Glassfall.Presentation
 
             if (runController.Phase == MicroRunPhase.ChooseBuild ||
                 runController.Phase == MicroRunPhase.RewardChoice ||
+                runController.IsChoosingNextRoom ||
                 (rewardController != null && rewardController.IsChoosing))
             {
                 return;
@@ -401,6 +402,19 @@ namespace Glassfall.Presentation
                     new Rect(waveRect.x + 14f, waveRect.y + 29f, waveRect.width - 28f, 8f),
                     progress01,
                     waveAccent);
+            }
+
+            if (runController.Phase == MicroRunPhase.Encounter &&
+                (runController.ActiveEncounterRoomBuff == BranchRoomType.EliteStormWave ||
+                 runController.ActiveEncounterRoomBuff == BranchRoomType.PrismSurge))
+            {
+                BranchRoomSpec roomSpec = BranchRoomRules.GetSpec(runController.ActiveEncounterRoomBuff);
+                float badgeW = 240f;
+                float badgeY = runController.IsWaveAssaultActive ? 68f : 18f;
+                Rect badgeRect = new Rect((Screen.width - badgeW) * 0.5f, badgeY, badgeW, 24f);
+                GlassUiTheme.DrawGlassPill(badgeRect, roomSpec.AccentColor, 0.92f, 0.24f);
+                GUI.color = new Color(0.98f, 0.99f, 1f, 0.96f);
+                GUI.Label(badgeRect, roomSpec.HudBadgeTr, _microHudHintStyle);
             }
 
             if (runController.MiniBossAlertRemaining > 0.01f)

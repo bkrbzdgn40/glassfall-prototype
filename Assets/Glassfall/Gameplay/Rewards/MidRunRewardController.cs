@@ -91,6 +91,12 @@ namespace Glassfall.Gameplay.Rewards
             _remainingRerolls = Mathf.Max(0, charges);
         }
 
+        public void AddBonusRerollCharges(int delta)
+        {
+            if (delta > 0)
+                _remainingRerolls += delta;
+        }
+
         public MidRunReward GetActiveChoice(int index)
         {
             return index >= 0 && index < _activeChoices.Count

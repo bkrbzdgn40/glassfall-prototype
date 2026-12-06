@@ -332,6 +332,128 @@ namespace Glassfall.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator ActiveRelicsAndBranchRoomChoicesIntegrateCleanlyInLiveRun()
+        {
+            List<string> consoleErrors = new List<string>();
+            void OnLog(string condition, string stackTrace, LogType type)
+            {
+                if (type == LogType.Error || type == LogType.Exception)
+                    consoleErrors.Add($"{type}: {condition}");
+            }
+
+            Type store = Type.GetType(StoreTypeName, true);
+            Type profileType = Type.GetType(ProfileTypeName, true);
+            Type relicIdType = Type.GetType("Glassfall.Gameplay.Relics.RelicId, Assembly-CSharp", true);
+            Type branchRoomType = Type.GetType("Glassfall.Gameplay.Run.BranchRoomType, Assembly-CSharp", true);
+
+            Application.logMessageReceived += OnLog;
+            try
+            {
+                store.GetMethod("SetInMemoryProfileForTests", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, new object[] { Activator.CreateInstance(profileType) });
+
+                AsyncOperation loadOp = SceneManager.LoadSceneAsync("Prototype", LoadSceneMode.Single);
+                while (!loadOp.isDone)
+                    yield return null;
+                for (int i = 0; i < 6; i++)
+                    yield return null;
+
+                Component runCtrl = FindByTypeName("Glassfall.Gameplay.Run.MicroRunController, Assembly-CSharp");
+                Component buildCtrl = FindByTypeName("Glassfall.Gameplay.Builds.MicroBuildChoiceController, Assembly-CSharp");
+                Component dropletCtrl = FindByTypeName("Glassfall.Gameplay.Droplet.DropletController, Assembly-CSharp");
+                Component combat = FindByTypeName("Glassfall.Gameplay.Combat.SplitLinkCombat, Assembly-CSharp");
+                Component resonanceNode = FindByTypeName("Glassfall.Gameplay.Encounter.ResonanceNode, Assembly-CSharp", includeInactive: true);
+                Component arcHunter = FindByTypeName("Glassfall.Gameplay.Combat.ArcHunter, Assembly-CSharp", includeInactive: true);
+                Component rewardCtrl = FindByTypeName("Glassfall.Gameplay.Rewards.MidRunRewardController, Assembly-CSharp");
+                Component relicCtrl = (Component)GetProperty(runCtrl, "RelicController");
+
+                Assert.That(relicCtrl, Is.Not.Null, "ActiveRelicController must auto-install on MicroRunController");
+
+                // 1. Choose Build -> Complete Encounter 1 Wave + Mini-Boss -> First Standard Relic drops automatically!
+                Type buildEnum = Type.GetType("Glassfall.Gameplay.Builds.MicroBuildChoice, Assembly-CSharp", true);
+                Invoke(buildCtrl, "TryChoose", Enum.Parse(buildEnum, "ConductiveFocus"));
+                yield return null;
+
+                object progress = GetPrivateField(runCtrl, "_progress");
+                Invoke(progress, "CompletePreparation");
+                InvokeNonPublic(runCtrl, "BeginResonanceObjective");
+                yield return null;
+                InvokeNonPublic(resonanceNode, "Complete");
+                yield return null;
+
+                Vector2 encTarget = (Vector2)GetProperty(runCtrl, "CurrentEncounterTargetPosition");
+                MoveDroplet(dropletCtrl, encTarget + new Vector2(-1.6f, 0f));
+                for (int i = 0; i < 4; i++)
+                    yield return null;
+
+                Component support = runCtrl.GetComponent(Type.GetType("Glassfall.Gameplay.Combat.EncounterSupportDirector, Assembly-CSharp", true));
+                Invoke(support, "StepWaveForTest", 45f);
+                yield return null;
+                yield return null;
+
+                Invoke(combat, "ApplyBurstInRadius", (Vector2)arcHunter.transform.position, 5f, 300f, 0f);
+                yield return null;
+                yield return null;
+
+                Assert.That((bool)GetProperty(relicCtrl, "HasAnyRelic"), Is.True,
+                    "Defeating Encounter 1 Mini-Boss must award a Standard Active Relic");
+
+                // 2. Finish RewardChoice -> Branching Room Choice modal opens with 2 distinct doors & freezes Time.timeScale
+                if (rewardCtrl != null)
+                {
+                    if (!(bool)GetProperty(rewardCtrl, "IsChoosing"))
+                    {
+                        // Fast-forward completion beat so reward modal opens
+                        runCtrl.GetType()
+                            .GetField("_encounterCompletionBeatRemaining", BindingFlags.Instance | BindingFlags.NonPublic)
+                            .SetValue(runCtrl, 0f);
+                        yield return null;
+                        yield return null;
+                    }
+                    if ((bool)GetProperty(rewardCtrl, "IsChoosing"))
+                    {
+                        object firstChoice = Invoke(rewardCtrl, "GetActiveChoice", 0);
+                        Invoke(rewardCtrl, "TryChoose", firstChoice);
+                    }
+                }
+                yield return null;
+                yield return null;
+
+                Assert.That((bool)GetProperty(runCtrl, "IsChoosingNextRoom"), Is.True,
+                    "Branching Room 2-door choice must open between E1 and E2");
+                object optA = GetProperty(runCtrl, "ActiveRoomOptionA");
+                object optB = GetProperty(runCtrl, "ActiveRoomOptionB");
+                Assert.That(optA, Is.Not.EqualTo(optB), "Two offered room options must be distinct");
+                Assert.That(Time.timeScale, Is.EqualTo(0f).Within(0.001f), "TimeScale must be frozen during Room Choice");
+
+                // 3. Pick Option A -> unfreezes timeScale, advances to Recovery, and activates room buff
+                bool choseRoom = (bool)Invoke(runCtrl, "TryChooseNextRoom", optA);
+                Assert.That(choseRoom, Is.True);
+                Assert.That((bool)GetProperty(runCtrl, "IsChoosingNextRoom"), Is.False);
+                Assert.That(Time.timeScale, Is.EqualTo(1f).Within(0.001f), "TimeScale must restore after choosing Room");
+                Assert.That(GetProperty(runCtrl, "Phase").ToString(), Is.EqualTo("Recovery"));
+                Assert.That(GetProperty(runCtrl, "ActiveEncounterRoomBuff"), Is.EqualTo(optA));
+
+                // 4. Equip a World Boss Core Relic into slot 1 and activate slot 0 & slot 1 cleanly in Recovery
+                object bossCore = Enum.Parse(relicIdType, "FogWardenCore");
+                Assert.That((bool)Invoke(relicCtrl, "TryEquipRelic", bossCore, 1), Is.True);
+                Assert.That((bool)Invoke(relicCtrl, "TryActivateSlot", 0), Is.True);
+                Assert.That((bool)Invoke(relicCtrl, "TryActivateSlot", 1), Is.True);
+                Assert.That((bool)Invoke(relicCtrl, "IsSlotReady", 0), Is.False);
+                Assert.That((bool)Invoke(relicCtrl, "IsSlotReady", 1), Is.False);
+                yield return null;
+
+                Assert.That(consoleErrors, Is.Empty, "Console errors detected:\n" + string.Join("\n", consoleErrors));
+            }
+            finally
+            {
+                Application.logMessageReceived -= OnLog;
+                Time.timeScale = 1f;
+                store.GetMethod("ClearTestOverride", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
+            }
+        }
+
         private static void MoveDroplet(Component dropletCtrl, Vector2 pos)
         {
             dropletCtrl.transform.position = pos;
