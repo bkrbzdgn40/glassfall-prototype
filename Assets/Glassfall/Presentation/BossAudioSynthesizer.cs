@@ -42,6 +42,9 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetSealSlamClip()
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossSealSlam != null)
+                return bank.bossSealSlam;
             if (_sealSlamClip != null)
                 return _sealSlamClip;
 
@@ -154,6 +157,9 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetNameSlamClip()
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossNameSlam != null)
+                return bank.bossNameSlam;
             if (_nameSlamClip != null)
                 return _nameSlamClip;
 
@@ -267,6 +273,10 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetBossRoarClip(int worldIndex)
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossRoar != null)
+                return bank.bossRoar;
+
             int idx = Mathf.Clamp(worldIndex, 0, BossRoarClips.Length - 1);
             if (BossRoarClips[idx] != null)
                 return BossRoarClips[idx];
@@ -322,6 +332,15 @@ namespace Glassfall.Presentation
         public static AudioClip GetBossMusicLoopClip(int worldIndex)
         {
             int idx = Mathf.Clamp(worldIndex, 0, BossMusicClips.Length - 1);
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null &&
+                bank.worldBossMusic != null &&
+                idx < bank.worldBossMusic.Length &&
+                bank.worldBossMusic[idx] != null)
+            {
+                return bank.worldBossMusic[idx];
+            }
+
             if (BossMusicClips[idx] != null)
                 return BossMusicClips[idx];
 
@@ -428,6 +447,9 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetSlamImpactClip()
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossSlamImpact != null)
+                return bank.bossSlamImpact;
             if (_slamImpactClip != null)
                 return _slamImpactClip;
 
@@ -458,6 +480,9 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetSweepWhooshClip()
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossSweepWhoosh != null)
+                return bank.bossSweepWhoosh;
             if (_sweepWhooshClip != null)
                 return _sweepWhooshClip;
 
@@ -489,6 +514,9 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetMeteorImpactClip()
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossMeteorImpact != null)
+                return bank.bossMeteorImpact;
             if (_meteorImpactClip != null)
                 return _meteorImpactClip;
 
@@ -565,6 +593,9 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetStaggerBreakClip()
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossStaggerBreak != null)
+                return bank.bossStaggerBreak;
             if (_staggerBreakClip != null)
                 return _staggerBreakClip;
 
@@ -623,6 +654,9 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetPhaseTransitionCrackClip()
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossPhaseCrack != null)
+                return bank.bossPhaseCrack;
             if (_phaseTransitionCrackClip != null)
                 return _phaseTransitionCrackClip;
 
@@ -674,6 +708,9 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetCoreBeamFireClip()
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossCoreBeam != null)
+                return bank.bossCoreBeam;
             if (_coreBeamFireClip != null)
                 return _coreBeamFireClip;
 
@@ -729,6 +766,9 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetFinalHitBoomClip()
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossFinalHitBoom != null)
+                return bank.bossFinalHitBoom;
             if (_finalHitBoomClip != null)
                 return _finalHitBoomClip;
 
@@ -816,6 +856,9 @@ namespace Glassfall.Presentation
 
         public static AudioClip GetVictoryFanfareClip()
         {
+            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
+            if (bank != null && bank.bossVictoryFanfare != null)
+                return bank.bossVictoryFanfare;
             if (_victoryFanfareClip != null)
                 return _victoryFanfareClip;
 

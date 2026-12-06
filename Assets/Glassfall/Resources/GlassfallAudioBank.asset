@@ -13,24 +13,47 @@ MonoBehaviour:
   m_Name: GlassfallAudioBank
   m_EditorClassIdentifier: Assembly-CSharp::Glassfall.Presentation.GlassfallAudioBank
   rainOnGlassLoop: {fileID: 8300000, guid: c50e62cc84882e840b5e250c4d08edfd, type: 3}
+  mainMenuMusic: {fileID: 8300000, guid: ef7335d5083f2a94f8b60ac93638218f, type: 3}
+  worldGameplayMusic:
+  - {fileID: 8300000, guid: 51730219a4f37ab4d8dd22d3d9c900bc, type: 3}
+  - {fileID: 8300000, guid: 79ada751570a2044ebb035d40f432226, type: 3}
+  - {fileID: 8300000, guid: 8191796771962ee4aa66adb09ce3ff81, type: 3}
+  worldBossMusic:
+  - {fileID: 8300000, guid: 118d34f0543366141930997439bfe994, type: 3}
+  - {fileID: 8300000, guid: a584aa4c87c5e78429a68c81498b207f, type: 3}
+  - {fileID: 8300000, guid: ae1e99645c2d148499afbf63b78f0019, type: 3}
   collectPlips:
   - {fileID: 8300000, guid: 6b718abedd094cf428b2cf29544cd89b, type: 3}
   - {fileID: 8300000, guid: 86b4787fc1466e64884095c10f20fa33, type: 3}
   - {fileID: 8300000, guid: 7b09e1b0f1e3f414aacb758a5a4da64a, type: 3}
-  dropletPop: {fileID: 8300000, guid: ed14ac98a6716674e8165bef79643d74, type: 3}
-  splitZap: {fileID: 8300000, guid: a06da56467e6fb847b4610cd78b8ba6c, type: 3}
-  remergeBlob: {fileID: 8300000, guid: b75d23f46ae950c4cb91b17dd92affdc, type: 3}
-  snapMergeBoom: {fileID: 8300000, guid: 964824fc6474a5f43b8a7c4999eb73df, type: 3}
+  dropletPop: {fileID: 8300000, guid: f51a1a701b9658b4b85bca231bcbe6e7, type: 3}
+  splitZap: {fileID: 8300000, guid: eeda820aa475bbe48a6afd894f3b91c3, type: 3}
+  remergeBlob: {fileID: 8300000, guid: 24090a8187574fb4d97f5b763e3a4b0a, type: 3}
+  snapMergeBoom: {fileID: 8300000, guid: 4e04e22b4febce447b376e4af18602a0, type: 3}
   avalancheRush: {fileID: 8300000, guid: aff79a83bdb0d9849879db3f100bdb34, type: 3}
   wiperThunkSweep: {fileID: 8300000, guid: 0cac70ce05ac0824eb26783e65b5ba4c, type: 3}
   prismBeamRefract: {fileID: 8300000, guid: 5e4a8f1baa3fcd64693a098c32991199, type: 3}
   enemyShatter: {fileID: 8300000, guid: d3ebc359c7379284a83f48ce907e5b59, type: 3}
-  linkConductionLoop: {fileID: 8300000, guid: bff16fbe02790b744871686bc42b83de, type: 3}
-  hunterTelegraph: {fileID: 8300000, guid: 8fa978c1c247aa147a26629e187fdd8e, type: 3}
-  hunterCommit: {fileID: 8300000, guid: db7e121a0b49efb46bfbb3ddce78d355, type: 3}
-  contaminationHit: {fileID: 8300000, guid: ab5450c98e5c6ba449294af67e7d6373, type: 3}
+  lightningTelegraph: {fileID: 8300000, guid: 503132f2979ec694da7bf75f2127ab2e, type: 3}
+  lightningStrike: {fileID: 8300000, guid: 27fe261721cdb6844aaac1048239b68e, type: 3}
+  linkConductionLoop: {fileID: 8300000, guid: 1bb813e9c08a8ab4e83ef95275aa10a1, type: 3}
+  hunterTelegraph: {fileID: 8300000, guid: 0feaaf0b32dcc4145ab00c89325aced6, type: 3}
+  hunterCommit: {fileID: 8300000, guid: 6e4225db8b7ecfe4e8557c89986e1932, type: 3}
+  contaminationHit: {fileID: 8300000, guid: 064f8f8340a5710429628656e3cbee8f, type: 3}
   cleanseResonance: {fileID: 8300000, guid: c2421665f6b2f124e9863f8a23b58225, type: 3}
   encounterClear: {fileID: 8300000, guid: 0fbf051f9ccaade44b4d5a862d911132, type: 3}
   windowStabilized: {fileID: 8300000, guid: 88321384847060a4ba449856841921a6, type: 3}
+  defeatSting: {fileID: 8300000, guid: 44375d93284eb5f49a8ddd0281e2ed3b, type: 3}
+  bossSealSlam: {fileID: 8300000, guid: f8acbdaa785dae642b25ddf95ed8e94d, type: 3}
+  bossNameSlam: {fileID: 8300000, guid: 7d43b01e041c4c845b4abe0500e4447c, type: 3}
+  bossRoar: {fileID: 8300000, guid: ca626bcc11a969848a53c5f40e1c1acc, type: 3}
+  bossSlamImpact: {fileID: 8300000, guid: 6310e0f50ce62464abba3be00e4dc963, type: 3}
+  bossSweepWhoosh: {fileID: 8300000, guid: 89341eb43e4ea9f4a9c60856ceac3e43, type: 3}
+  bossMeteorImpact: {fileID: 8300000, guid: 136285c22ab0fa24ba2ad1736410cefe, type: 3}
+  bossCoreBeam: {fileID: 8300000, guid: d361f6b4bc31bcd409cbf9ae3105db9b, type: 3}
+  bossStaggerBreak: {fileID: 8300000, guid: 947da32c12ef9f54991a1f7c9d69a87d, type: 3}
+  bossPhaseCrack: {fileID: 8300000, guid: e50c4ecb5b33107468195a41afb649dd, type: 3}
+  bossFinalHitBoom: {fileID: 8300000, guid: 8bc1c7341ecec1045bb696368f81271e, type: 3}
+  bossVictoryFanfare: {fileID: 8300000, guid: 60baafe8352f734468a11063616070d1, type: 3}
   cardHover: {fileID: 8300000, guid: 8a58dbdbeba2ae749890b3fa1f48830a, type: 3}
   cardSelect: {fileID: 8300000, guid: 2f6475ae23548b14b9f55cd18c0ffc50, type: 3}

@@ -276,6 +276,7 @@ namespace Glassfall.Presentation
             if (_showSettings)
             {
                 DrawAudioSlider(innerX, ref y, innerW, "ANA SES", GlassfallAudioDirector.MasterVolume, v => GlassfallAudioDirector.MasterVolume = v, alpha);
+                DrawAudioSlider(innerX, ref y, innerW, "MÜZİK", GlassfallAudioDirector.MusicVolume, v => GlassfallAudioDirector.MusicVolume = v, alpha);
                 DrawAudioSlider(innerX, ref y, innerW, "YAĞMUR AMBİYANSI", GlassfallAudioDirector.RainVolume, v => GlassfallAudioDirector.RainVolume = v, alpha);
                 DrawAudioSlider(innerX, ref y, innerW, "EFEKTLER (SFX)", GlassfallAudioDirector.SfxVolume, v => GlassfallAudioDirector.SfxVolume = v, alpha);
 
@@ -562,7 +563,7 @@ namespace Glassfall.Presentation
             float next = GUI.HorizontalSlider(new Rect(x, y, width, 20f), current, 0f, 1f);
             if (!Mathf.Approximately(next, current))
                 onChanged?.Invoke(next);
-            y += 32f;
+            y += 26f;
         }
 
         private bool DrawLeftAlignedMenuButton(Rect rect, string label, Color accent, float alpha)

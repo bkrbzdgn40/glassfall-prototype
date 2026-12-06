@@ -1,3 +1,4 @@
+using Glassfall.Gameplay.Run;
 using UnityEngine;
 
 namespace Glassfall.Presentation
@@ -5,13 +6,14 @@ namespace Glassfall.Presentation
     /// <summary>
     /// Centralized runtime audio director for Glassfall.
     /// Automatically loads GlassfallAudioBank from Resources, runs the rain-on-glass ambient loop,
-    /// and plays pitch-varied one-shot SFX for combat, living-window events, and UI.
+    /// crossfades Main Menu, World 1-3 gameplay, and Boss music tracks, and plays pitch-varied one-shot SFX.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class GlassfallAudioDirector : MonoBehaviour
     {
         private const string AudioBankResourcePath = "GlassfallAudioBank";
         private const string PrefMasterVol = "Glassfall_MasterVol";
+        private const string PrefMusicVol = "Glassfall_MusicVol";
         private const string PrefRainVol = "Glassfall_RainVol";
         private const string PrefSfxVol = "Glassfall_SfxVol";
 
@@ -25,6 +27,7 @@ namespace Glassfall.Presentation
 
         [Header("Volumes")]
         [Range(0f, 1f)] [SerializeField] private float masterVolume = 0.90f;
+        [Range(0f, 1f)] [SerializeField] private float musicVolume = 0.58f;
         [Range(0f, 1f)] [SerializeField] private float rainLoopVolume = 0.28f;
         [Range(0f, 1f)] [SerializeField] private float sfxVolume = 0.85f;
 
@@ -38,6 +41,18 @@ namespace Glassfall.Presentation
                 dir.masterVolume = Mathf.Clamp01(value);
                 AudioListener.volume = dir.masterVolume;
                 PlayerPrefs.SetFloat(PrefMasterVol, dir.masterVolume);
+            }
+        }
+
+        public static float MusicVolume
+        {
+            get => GetOrCreate() != null ? GetOrCreate().musicVolume : 0.58f;
+            set
+            {
+                GlassfallAudioDirector dir = GetOrCreate();
+                if (dir == null) return;
+                dir.musicVolume = Mathf.Clamp01(value);
+                PlayerPrefs.SetFloat(PrefMusicVol, dir.musicVolume);
             }
         }
 
@@ -67,6 +82,12 @@ namespace Glassfall.Presentation
 
         private GlassfallAudioBank _bank;
         private AudioSource _rainSource;
+        private AudioSource _bgmSourceA;
+        private AudioSource _bgmSourceB;
+        private AudioSource _activeBgmSource;
+        private AudioClip _currentBgmClip;
+        private MicroRunController _cachedRunController;
+        private float _nextRunLookupTime;
         private AudioSource[] _sfxPool;
         private int _sfxPoolCursor;
         private AudioSource _bossRumbleSource;
@@ -122,6 +143,7 @@ namespace Glassfall.Presentation
             DontDestroyOnLoad(gameObject);
 
             masterVolume = PlayerPrefs.GetFloat(PrefMasterVol, masterVolume);
+            musicVolume = PlayerPrefs.GetFloat(PrefMusicVol, musicVolume);
             rainLoopVolume = PlayerPrefs.GetFloat(PrefRainVol, rainLoopVolume);
             sfxVolume = PlayerPrefs.GetFloat(PrefSfxVol, sfxVolume);
             AudioListener.volume = masterVolume;
@@ -132,6 +154,19 @@ namespace Glassfall.Presentation
             _rainSource.loop = true;
             _rainSource.playOnAwake = false;
             _rainSource.spatialBlend = 0f;
+
+            _bgmSourceA = gameObject.AddComponent<AudioSource>();
+            _bgmSourceA.loop = true;
+            _bgmSourceA.playOnAwake = false;
+            _bgmSourceA.spatialBlend = 0f;
+            _bgmSourceA.volume = 0f;
+
+            _bgmSourceB = gameObject.AddComponent<AudioSource>();
+            _bgmSourceB.loop = true;
+            _bgmSourceB.playOnAwake = false;
+            _bgmSourceB.spatialBlend = 0f;
+            _bgmSourceB.volume = 0f;
+            _activeBgmSource = _bgmSourceA;
 
             _sfxPool = new AudioSource[4];
             for (int i = 0; i < _sfxPool.Length; i++)
@@ -179,11 +214,14 @@ namespace Glassfall.Presentation
             float dt = Time.unscaledDeltaTime;
             bool paused = PauseMenuOverlay.IsPaused;
 
+            bool musicPlaying = _bossMusicActive || (_activeBgmSource != null && _activeBgmSource.isPlaying && _activeBgmSource.volume > 0.02f);
             float desiredDuck = _bossRumbleTargetIntensity > 0.05f
                 ? 0.25f
                 : _bossMusicActive
-                    ? 0.55f
-                    : 1f;
+                    ? 0.50f
+                    : musicPlaying
+                        ? 0.78f
+                        : 1f;
             _rainDuckMultiplier = Mathf.MoveTowards(_rainDuckMultiplier, desiredDuck, dt * 1.8f);
 
             if (_rainSource != null && _rainSource.isPlaying)
@@ -191,6 +229,8 @@ namespace Glassfall.Presentation
                 float targetVol = rainLoopVolume * masterVolume * _rainDuckMultiplier * (paused ? 0.45f : 1f);
                 _rainSource.volume = Mathf.MoveTowards(_rainSource.volume, targetVol, dt * 2.5f);
             }
+
+            UpdateAdaptiveBackgroundMusic(dt, paused);
 
             if (_bossRumbleSource != null)
             {
@@ -202,16 +242,103 @@ namespace Glassfall.Presentation
 
             if (_bossMusicSource != null)
             {
-                float baseBossMusicVol = _bossMusicEnraged ? 0.56f : 0.46f;
+                float baseBossMusicVol = _bossMusicEnraged ? 0.68f : 0.58f;
                 float targetMusic = _bossMusicActive
-                    ? baseBossMusicVol * masterVolume * (paused ? 0.30f : 1f)
+                    ? baseBossMusicVol * musicVolume * masterVolume * (paused ? 0.30f : 1f)
                     : 0f;
                 _bossMusicSource.volume = Mathf.MoveTowards(_bossMusicSource.volume, targetMusic, dt * _bossMusicFadeRate);
-                float targetPitch = _bossMusicEnraged ? 1.07f : 1.0f;
+                float targetPitch = _bossMusicEnraged ? 1.05f : 1.0f;
                 _bossMusicSource.pitch = Mathf.MoveTowards(_bossMusicSource.pitch, targetPitch, dt * 0.25f);
                 if (!_bossMusicActive && _bossMusicSource.volume <= 0.002f && _bossMusicSource.isPlaying)
                     _bossMusicSource.Stop();
             }
+        }
+
+        private void UpdateAdaptiveBackgroundMusic(float dt, bool paused)
+        {
+            if (_bank == null || _bgmSourceA == null || _bgmSourceB == null)
+                return;
+
+            AudioClip desiredClip = ResolveDesiredBackgroundMusic(out float trackGain);
+
+            if (desiredClip != _currentBgmClip)
+            {
+                _currentBgmClip = desiredClip;
+                if (desiredClip != null)
+                {
+                    AudioSource nextSource = _activeBgmSource == _bgmSourceA ? _bgmSourceB : _bgmSourceA;
+                    if (nextSource.clip != desiredClip)
+                    {
+                        nextSource.clip = desiredClip;
+                        nextSource.time = 0f;
+                    }
+                    if (!nextSource.isPlaying)
+                        nextSource.Play();
+                    _activeBgmSource = nextSource;
+                }
+            }
+
+            AudioSource inactiveSource = _activeBgmSource == _bgmSourceA ? _bgmSourceB : _bgmSourceA;
+            float fadeSpeed = 0.85f;
+
+            if (_activeBgmSource != null)
+            {
+                float targetVol = _currentBgmClip != null
+                    ? trackGain * musicVolume * masterVolume * (paused ? 0.32f : 1f)
+                    : 0f;
+                _activeBgmSource.volume = Mathf.MoveTowards(_activeBgmSource.volume, targetVol, dt * fadeSpeed);
+                if (_currentBgmClip == null && _activeBgmSource.volume <= 0.002f && _activeBgmSource.isPlaying)
+                    _activeBgmSource.Stop();
+            }
+
+            if (inactiveSource != null && inactiveSource.isPlaying)
+            {
+                inactiveSource.volume = Mathf.MoveTowards(inactiveSource.volume, 0f, dt * (fadeSpeed * 1.35f));
+                if (inactiveSource.volume <= 0.002f)
+                    inactiveSource.Stop();
+            }
+        }
+
+        private AudioClip ResolveDesiredBackgroundMusic(out float trackGain)
+        {
+            trackGain = 0.56f;
+
+            bool inMainMenu = MainMenuCanvasController.IsMenuOpen || MainMenuOverlay.IsMenuOpen;
+            if (inMainMenu)
+            {
+                trackGain = 0.58f;
+                return _bank.mainMenuMusic;
+            }
+
+            // Silence background gameplay music during Boss Intro, Boss Fight, or Run Summary/Defeat
+            if (_bossMusicActive || BossEncounterDirector.IsBossIntroActive || RunSummaryOverlay.IsSummaryOpen)
+                return null;
+
+            if (_cachedRunController == null && Time.unscaledTime >= _nextRunLookupTime)
+            {
+                _cachedRunController = FindAnyObjectByType<MicroRunController>();
+                _nextRunLookupTime = Time.unscaledTime + 0.5f;
+            }
+
+            if (_cachedRunController != null &&
+                (_cachedRunController.Phase == MicroRunPhase.Failed || _cachedRunController.Phase == MicroRunPhase.Complete))
+            {
+                return null;
+            }
+
+            int worldIdx = _cachedRunController != null
+                ? Mathf.Clamp(_cachedRunController.CurrentWorldSegmentIndex, 0, 2)
+                : 0;
+
+            if (_bank.worldGameplayMusic != null &&
+                worldIdx < _bank.worldGameplayMusic.Length &&
+                _bank.worldGameplayMusic[worldIdx] != null)
+            {
+                trackGain = worldIdx == 2 ? 0.52f : 0.50f;
+                return _bank.worldGameplayMusic[worldIdx];
+            }
+
+            return _bank.mainMenuMusic;
         }
 
         private void StartRainLoopIfAvailable()
@@ -387,11 +514,41 @@ namespace Glassfall.Presentation
             dir.PlayOneShotClip(dir._bank.cardSelect, 0.88f, 0.98f, 1.04f);
         }
 
+        public static void PlayLightningTelegraph()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null || dir._bank.lightningTelegraph == null)
+                return;
+
+            dir.PlayOneShotClip(dir._bank.lightningTelegraph, 0.72f, 0.96f, 1.06f);
+        }
+
+        public static void PlayLightningStrike()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.lightningStrike != null
+                ? dir._bank.lightningStrike
+                : dir._bank.splitZap;
+            dir.PlayOneShotClip(clip, 0.96f, 0.95f, 1.05f);
+        }
+
         public static void PlayDefeat()
         {
             GlassfallAudioDirector dir = GetOrCreate();
             if (dir == null || dir._bank == null)
                 return;
+
+            StopBossMusic(0.55f);
+            StopBossRumble();
+
+            if (dir._bank.defeatSting != null)
+            {
+                dir.PlayOneShotClip(dir._bank.defeatSting, 0.96f, 0.99f, 1.01f);
+                return;
+            }
 
             if (dir._bank.contaminationHit != null)
                 dir.PlayOneShotClip(dir._bank.contaminationHit, 1.0f, 0.62f, 0.68f);
@@ -461,7 +618,7 @@ namespace Glassfall.Presentation
             {
                 dir._bossMusicSource.time = 0f;
                 dir._bossMusicSource.pitch = 1f;
-                dir._bossMusicSource.volume = Mathf.Clamp01(0.28f * dir.masterVolume);
+                dir._bossMusicSource.volume = Mathf.Clamp01(0.28f * dir.musicVolume * dir.masterVolume);
                 dir._bossMusicSource.Play();
             }
         }
