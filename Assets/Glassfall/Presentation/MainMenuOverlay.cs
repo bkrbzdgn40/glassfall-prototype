@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Glassfall.Gameplay.Builds;
+using Glassfall.Gameplay.Meta;
 using UnityEngine;
 
 namespace Glassfall.Presentation
@@ -68,6 +69,9 @@ namespace Glassfall.Presentation
         private float _hoverPlay;
         private float _hoverHowTo;
         private float _hoverQuit;
+        private int _cachedMetaLevel = -1;
+        private int _cachedMetaAvail = -1;
+        private string _cachedSkillTreeLabel = string.Empty;
 
         private static Texture2D _dropletBodyTex;
         private static Texture2D _dropletHighlightTex;
@@ -227,9 +231,12 @@ namespace Glassfall.Presentation
                 Mathf.Sin(_elapsed * 1.10f + 2.8f) * 4f,
                 Mathf.Cos(_elapsed * 1.30f + 2.1f) * 5f);
 
-            bool mainInteractive = !_showHowToPlay && !_isStartingTransition && _menuFade > 0.5f;
+            bool skillTreeOpen = MetaSkillTreeOverlay.IsOpen;
+            bool mainInteractive = !_showHowToPlay && !skillTreeOpen && !_isStartingTransition && _menuFade > 0.5f;
             Vector2 mousePos = Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity;
+            Rect skillTreeBtnRect = new Rect(24f, 20f, 256f, 38f);
             bool pointerOverMenuButton =
+                skillTreeBtnRect.Contains(mousePos) ||
                 Vector2.Distance(mousePos, playAnimCenter) <= playRadius * 1.08f ||
                 Vector2.Distance(mousePos, howToAnimCenter) <= howToRadius * 1.08f ||
                 Vector2.Distance(mousePos, quitAnimCenter) <= quitRadius * 1.08f;
@@ -293,6 +300,35 @@ namespace Glassfall.Presentation
             {
                 SpawnBurst(quitAnimCenter, quitRadius, new Color(1f, 0.62f, 0.48f, 1f), 12);
                 QuitApplication();
+            }
+
+            // Permanent Meta Skill Tree pill (top-left, clear of center droplets & top-right counter)
+            if (!_showHowToPlay && !skillTreeOpen && !_isStartingTransition)
+            {
+                MetaProgressionProfile profile = MetaProgressionStore.Current;
+                int avail = profile.AvailableSkillPoints;
+                if (profile.Level != _cachedMetaLevel || avail != _cachedMetaAvail)
+                {
+                    _cachedMetaLevel = profile.Level;
+                    _cachedMetaAvail = avail;
+                    _cachedSkillTreeLabel = avail > 0
+                        ? $"★ YETENEK AĞACI  ·  +{avail} PUAN"
+                        : $"YETENEK AĞACI  ·  SV.{profile.Level}";
+                }
+
+                bool skillHover = skillTreeBtnRect.Contains(mousePos);
+                Color accent = avail > 0
+                    ? new Color(1f, 0.84f, 0.28f, 1f)
+                    : new Color(0.28f, 0.90f, 1f, 1f);
+                GlassUiTheme.DrawGlassPill(skillTreeBtnRect, accent, _menuFade, skillHover ? 0.34f : (avail > 0 ? 0.24f : 0.14f));
+                GUI.color = avail > 0
+                    ? new Color(1f, 0.96f, 0.82f, _menuFade)
+                    : new Color(0.92f, 0.98f, 1f, _menuFade);
+                if (GUI.Button(skillTreeBtnRect, _cachedSkillTreeLabel, _counterStyle))
+                {
+                    GlassfallAudioDirector.PlayCardSelect();
+                    MetaSkillTreeOverlay.Open(readOnly: false, showNextRunNotice: false);
+                }
             }
 
             // Popped droplet counter badge (appears playfully once player pops an ambient droplet)

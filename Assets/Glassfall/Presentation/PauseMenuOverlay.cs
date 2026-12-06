@@ -142,6 +142,13 @@ namespace Glassfall.Presentation
                 return;
             }
 
+            if (MetaSkillTreeOverlay.IsOpen || MetaSkillTreeOverlay.WasClosedThisFrame)
+            {
+                float dtModal = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
+                _fade = Mathf.MoveTowards(_fade, _isPaused ? 1f : 0f, dtModal * 8.5f);
+                return;
+            }
+
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 SetPaused(!_isPaused);
@@ -181,7 +188,7 @@ namespace Glassfall.Presentation
 
         private void OnGUI()
         {
-            if (_fade <= 0.01f)
+            if (_fade <= 0.01f || MetaSkillTreeOverlay.IsOpen)
                 return;
 
             CacheReferences();
@@ -300,6 +307,13 @@ namespace Glassfall.Presentation
                 {
                     GlassfallAudioDirector.PlayDropletPop(0.75f, 1.05f);
                     SetPaused(false);
+                }
+                y += btnH + btnGap;
+
+                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "YETENEK AĞACI  (GÖRÜNTÜLE)", new Color(1f, 0.84f, 0.30f, 1f), alpha))
+                {
+                    GlassfallAudioDirector.PlayCardSelect();
+                    MetaSkillTreeOverlay.Open(readOnly: true, showNextRunNotice: false);
                 }
                 y += btnH + btnGap;
 

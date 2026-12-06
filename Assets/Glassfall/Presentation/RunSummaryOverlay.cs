@@ -1,4 +1,5 @@
 using Glassfall.Gameplay.Builds;
+using Glassfall.Gameplay.Meta;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -171,7 +172,7 @@ namespace Glassfall.Presentation
 
         private void OnGUI()
         {
-            if (_fade <= 0.01f || runController == null || PauseMenuOverlay.IsPaused)
+            if (_fade <= 0.01f || runController == null || PauseMenuOverlay.IsPaused || MetaSkillTreeOverlay.IsOpen)
                 return;
 
             EnsureStyles();
@@ -194,7 +195,7 @@ namespace Glassfall.Presentation
             GUI.DrawTexture(new Rect(0f, 0f, sw, sh), Texture2D.whiteTexture);
 
             const float w = 540f;
-            float desiredH = showBossRetry ? 536f : 454f;
+            float desiredH = showBossRetry ? 618f : 546f;
             float h = Mathf.Min(desiredH, sh - 24f);
             float slide = (1f - _fade) * 24f;
             Rect box = new Rect((sw - w) * 0.5f, (sh - h) * 0.5f + slide, w, h);
@@ -285,11 +286,41 @@ namespace Glassfall.Presentation
             DrawStatRow(rowX, y, rowW, rowH, "Toplanan Silecek Boncuğu", WaveBeadsScooped.ToString(), _fade);
             y += rowH;
             DrawStatRow(rowX, y, rowW, rowH, "Fırtına Şimşeği İsabeti", StormStrikesLanded.ToString(), _fade);
+            y += rowH + 6f;
 
-            // Action buttons: Checkpoint Retry (when died to Boss!) / Restart Run & Main Menu
+            // Meta Progression XP & Level summary bar
+            MetaProgressionProfile metaProfile = MetaProgressionStore.Current;
+            int runXp = runController.RunXpEarned;
+            int runLvls = runController.RunLevelsGained;
+            int availPts = metaProfile.AvailableSkillPoints;
+            string xpSummary = runLvls > 0
+                ? $"+{runXp} XP  ·  SEVİYE {metaProfile.Level}  (★ +{runLvls} SEVİYE!)"
+                : $"+{runXp} XP  ·  SEVİYE {metaProfile.Level}";
+            GUI.color = runLvls > 0
+                ? new Color(1f, 0.90f, 0.38f, _fade)
+                : new Color(0.76f, 0.94f, 1f, 0.94f * _fade);
+            GUI.Label(new Rect(rowX, y, rowW, 20f), xpSummary, _recordBadgeStyle);
+
+            float xpBarProgress = 1f;
+            if (metaProfile.Level < MetaSkillTreeRules.MaxLevel)
+            {
+                MetaSkillTreeRules.ComputeLevelFromTotalXp(metaProfile.TotalXp, out int xpInto, out int needXp);
+                xpBarProgress = needXp > 0 ? Mathf.Clamp01(xpInto / (float)needXp) : 1f;
+            }
+            GlassUiTheme.DrawGlassBar(
+                new Rect(rowX, y + 22f, rowW, 7f),
+                xpBarProgress,
+                runLvls > 0 ? new Color(1f, 0.84f, 0.28f, _fade) : new Color(0.28f, 0.92f, 0.88f, _fade));
+
+            // Action buttons: Checkpoint Retry (when died to Boss!) / Skill Tree / Restart Run & Main Menu
+            float btnH = 40f;
+            float bottomBtnY = box.yMax - 54f;
+            float skillBtnY = bottomBtnY - btnH - 10f;
+
             if (showBossRetry)
             {
-                Rect cpBtn = new Rect(box.x + 44f, box.yMax - 118f, box.width - 88f, 44f);
+                float cpBtnY = skillBtnY - btnH - 10f;
+                Rect cpBtn = new Rect(box.x + 44f, cpBtnY, box.width - 88f, btnH);
                 string cpLabel = bossFail.Phase2CheckpointReached
                     ? "⚑ KONTROL NOKTASINDAN DEVAM ET (FAZ 2)"
                     : "↻ BOSS'U TEKRAR DENE";
@@ -304,9 +335,21 @@ namespace Glassfall.Presentation
                 }
             }
 
-            float btnY = box.yMax - 64f;
+            Rect skillBtn = new Rect(box.x + 44f, skillBtnY, box.width - 88f, btnH);
+            string skillLabel = availPts > 0
+                ? $"★ YETENEK AĞACI  (+{availPts} PUAN)"
+                : $"YETENEK AĞACI  ·  SEVİYE {metaProfile.Level}";
+            Color skillAccent = availPts > 0
+                ? new Color(1f, 0.84f, 0.28f, 1f)
+                : new Color(0.32f, 0.88f, 1f, 1f);
+            if (DrawActionPill(skillBtn, skillLabel, skillAccent, _fade))
+            {
+                GlassfallAudioDirector.PlayCardSelect();
+                MetaSkillTreeOverlay.Open(readOnly: false, showNextRunNotice: showBossRetry);
+            }
+
+            float btnY = bottomBtnY;
             float btnW = 204f;
-            float btnH = 42f;
             Rect retryRect = new Rect(box.x + 44f, btnY, btnW, btnH);
             Rect menuRect = new Rect(box.xMax - 44f - btnW, btnY, btnW, btnH);
 

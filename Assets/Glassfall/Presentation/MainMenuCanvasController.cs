@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Glassfall.Gameplay.Builds;
+using Glassfall.Gameplay.Meta;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -133,6 +134,10 @@ namespace Glassfall.Presentation
         private float _elapsed;
         private float _spawnCooldown;
         private int _poppedCount;
+        private GUIStyle _skillTreeBtnStyle;
+        private int _cachedMetaLevel = -1;
+        private int _cachedMetaAvail = -1;
+        private string _cachedSkillTreeBtnLabel = string.Empty;
 
         public void ConfigureReferences(
             MicroBuildChoiceController build,
@@ -259,6 +264,13 @@ namespace Glassfall.Presentation
                 howToPlayModal.SetActive(false);
             }
 
+            if (rootCanvasGroup != null && !_isStartingTransition)
+            {
+                bool blockForSkillTree = MetaSkillTreeOverlay.IsOpen;
+                rootCanvasGroup.interactable = !blockForSkillTree;
+                rootCanvasGroup.blocksRaycasts = !blockForSkillTree;
+            }
+
             AnimateMenuButtons(dt);
             StepAmbientDroplets(dt);
             StepSplashParticles(dt);
@@ -357,7 +369,7 @@ namespace Glassfall.Presentation
 
         private void HandlePlayClicked()
         {
-            if (_isStartingTransition)
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen)
                 return;
 
             GlassfallAudioDirector.PlayCardSelect();
@@ -371,7 +383,7 @@ namespace Glassfall.Presentation
 
         private void HandleHowToPlayClicked()
         {
-            if (_isStartingTransition)
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen)
                 return;
 
             GlassfallAudioDirector.PlayDropletPop(0.85f, 0.92f);
@@ -401,7 +413,7 @@ namespace Glassfall.Presentation
 
         private void HandleBackdropClicked()
         {
-            if (_isStartingTransition || (howToPlayModal != null && howToPlayModal.activeSelf))
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || (howToPlayModal != null && howToPlayModal.activeSelf))
                 return;
 
             if (effectsLayer == null || Mouse.current == null)
@@ -783,6 +795,60 @@ namespace Glassfall.Presentation
             Vector3 worldPos = source.TransformPoint(source.rect.center);
             Vector3 localPos = effectsLayer.InverseTransformPoint(worldPos);
             return new Vector2(localPos.x, localPos.y);
+        }
+
+        private void OnGUI()
+        {
+            if (!_isOpen ||
+                _isStartingTransition ||
+                MetaSkillTreeOverlay.IsOpen ||
+                (howToPlayModal != null && howToPlayModal.activeSelf))
+            {
+                return;
+            }
+
+            if (_skillTreeBtnStyle == null)
+            {
+                _skillTreeBtnStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 13,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _skillTreeBtnStyle.normal.textColor = Color.white;
+            }
+
+            MetaProgressionProfile profile = MetaProgressionStore.Current;
+            int avail = profile.AvailableSkillPoints;
+            if (profile.Level != _cachedMetaLevel || avail != _cachedMetaAvail)
+            {
+                _cachedMetaLevel = profile.Level;
+                _cachedMetaAvail = avail;
+                _cachedSkillTreeBtnLabel = avail > 0
+                    ? $"★ YETENEK AĞACI  ·  +{avail} PUAN"
+                    : $"YETENEK AĞACI  ·  SV.{profile.Level}";
+            }
+
+            GUI.depth = -140;
+            Color prev = GUI.color;
+            Rect btnRect = new Rect(24f, 22f, 260f, 38f);
+            bool hover = Event.current != null && btnRect.Contains(Event.current.mousePosition);
+            Color accent = avail > 0
+                ? new Color(1f, 0.84f, 0.28f, 1f)
+                : new Color(0.28f, 0.90f, 1f, 1f);
+
+            GlassUiTheme.DrawGlassPill(btnRect, accent, 0.96f, hover ? 0.34f : (avail > 0 ? 0.24f : 0.14f));
+            GUI.color = avail > 0
+                ? new Color(1f, 0.96f, 0.82f, 1f)
+                : new Color(0.92f, 0.98f, 1f, 1f);
+
+            if (GUI.Button(btnRect, _cachedSkillTreeBtnLabel, _skillTreeBtnStyle))
+            {
+                GlassfallAudioDirector.PlayCardSelect();
+                MetaSkillTreeOverlay.Open(readOnly: false, showNextRunNotice: false);
+            }
+
+            GUI.color = prev;
         }
     }
 }
