@@ -84,6 +84,53 @@ namespace Glassfall.Tests
         }
 
         [Test]
+        public void DynamicSurfaceZonesConfigureAspectAndDistinctDiegeticShaderModes()
+        {
+            GameObject dirObj = new GameObject("SurfaceDirTest");
+            GameObject boundsObj = new GameObject("BoundsTest");
+            GameObject dropletObj = new GameObject("DropletTest");
+            try
+            {
+                BoxCollider2D bounds = boundsObj.AddComponent<BoxCollider2D>();
+                bounds.size = new Vector2(36f, 20f);
+
+                Type dirType = Type.GetType("Glassfall.Gameplay.Surface.GlassEnvironmentDirector, Assembly-CSharp", true);
+                Component dir = dirObj.AddComponent(dirType);
+                Invoke(dir, "ApplyWorldTheme", 0, 12345, bounds, null, false);
+
+                Transform hydro = dirObj.transform.Find("HydrophobicLane_Dynamic/SurfaceVisual");
+                Transform warm = dirObj.transform.Find("WarmGlassPatch_Dynamic/SurfaceVisual");
+                Transform sticky = dirObj.transform.Find("StickyGrimeZone_Dynamic/SurfaceVisual");
+
+                Assert.That(hydro, Is.Not.Null, "HydrophobicLane_Dynamic visual missing");
+                Assert.That(warm, Is.Not.Null, "WarmGlassPatch_Dynamic visual missing");
+                Assert.That(sticky, Is.Not.Null, "StickyGrimeZone_Dynamic visual missing");
+
+                Material hydroMat = hydro.GetComponent<SpriteRenderer>().sharedMaterial;
+                Material warmMat = warm.GetComponent<SpriteRenderer>().sharedMaterial;
+                Material stickyMat = sticky.GetComponent<SpriteRenderer>().sharedMaterial;
+
+                Assert.That(hydroMat.GetFloat("_ZoneMode"), Is.EqualTo(0f).Within(0.01f));
+                Assert.That(warmMat.GetFloat("_ZoneMode"), Is.EqualTo(1f).Within(0.01f));
+                Assert.That(stickyMat.GetFloat("_ZoneMode"), Is.EqualTo(2f).Within(0.01f));
+                Assert.That(hydroMat.GetFloat("_Aspect"), Is.GreaterThan(2.5f), "Speed lane must pass aspect ratio to avoid squashed chevrons");
+
+                Type feedbackType = Type.GetType("Glassfall.Presentation.DropletSurfaceFeedback, Assembly-CSharp", true);
+                MethodInfo ensure = feedbackType.GetMethod("EnsureInstalled", BindingFlags.Public | BindingFlags.Static);
+                Component fb1 = (Component)ensure.Invoke(null, new object[] { dropletObj });
+                Component fb2 = (Component)ensure.Invoke(null, new object[] { dropletObj });
+                Assert.That(fb1, Is.Not.Null);
+                Assert.That(fb2, Is.SameAs(fb1), "EnsureInstalled must be idempotent");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(dropletObj);
+                UnityEngine.Object.DestroyImmediate(boundsObj);
+                UnityEngine.Object.DestroyImmediate(dirObj);
+            }
+        }
+
+        [Test]
         public void ContaminationSystemMinorHitAppliesSmallChipWithoutOverkilling()
         {
             GameObject go = new GameObject("ContaminationMinorHitTest");

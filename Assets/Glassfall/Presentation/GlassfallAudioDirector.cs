@@ -118,6 +118,9 @@ namespace Glassfall.Presentation
 
         public static GlassfallAudioDirector GetOrCreate()
         {
+            if (!Application.isPlaying)
+                return null;
+
             if (_instance != null)
                 return _instance;
 

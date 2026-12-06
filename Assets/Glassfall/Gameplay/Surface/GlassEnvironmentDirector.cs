@@ -197,59 +197,71 @@ namespace Glassfall.Gameplay.Surface
 
             if (!isNeonWorld)
             {
-                // World 1 (FOGGED_WINDOW): 1 cool ice-blue hydrophobic lane + 1 warm amber patch
+                // World 1 (FOGGED_WINDOW): 1 crisp hydrophobic speed lane + 1 heated defroster patch + 1 sticky slow-down grime pool
                 Vector2 lanePos = new Vector2(
-                    Mathf.Lerp(b.min.x + 3.5f, b.max.x - 3.5f, (float)rng.NextDouble()),
-                    Mathf.Lerp(b.min.y + 2.5f, b.max.y - 2.5f, (float)rng.NextDouble()));
+                    Mathf.Lerp(b.min.x + 4.5f, b.max.x - 4.5f, (float)rng.NextDouble()),
+                    Mathf.Lerp(b.min.y + 3.0f, b.max.y - 3.0f, (float)rng.NextDouble()));
                 SpawnZone(
                     "HydrophobicLane_Dynamic",
                     SurfaceType.HydrophobicLane,
                     lanePos,
-                    new Vector2(5.2f, 1.55f),
-                    new Color(0.45f, 0.92f, 1f, 0.14f),
-                    new Color(0.65f, 0.98f, 1f, 0.42f),
+                    new Vector2(5.4f, 1.65f),
+                    new Color(0.24f, 0.90f, 1.0f, 1f),
+                    new Color(0.84f, 1.0f, 1.0f, 1f),
                     wetness);
 
                 Vector2 warmPos = new Vector2(
                     b.center.x - (lanePos.x - b.center.x) * 0.7f,
                     b.center.y - (lanePos.y - b.center.y) * 0.7f);
                 warmPos = new Vector2(
-                    Mathf.Clamp(warmPos.x, b.min.x + 2.6f, b.max.x - 2.6f),
-                    Mathf.Clamp(warmPos.y, b.min.y + 2.2f, b.max.y - 2.2f));
+                    Mathf.Clamp(warmPos.x, b.min.x + 3.2f, b.max.x - 3.2f),
+                    Mathf.Clamp(warmPos.y, b.min.y + 2.6f, b.max.y - 2.6f));
                 SpawnZone(
                     "WarmGlassPatch_Dynamic",
                     SurfaceType.WarmPatch,
                     warmPos,
-                    new Vector2(3.4f, 2.4f),
-                    new Color(1f, 0.56f, 0.20f, 0.12f),
-                    new Color(1f, 0.68f, 0.30f, 0.36f),
+                    new Vector2(3.6f, 2.5f),
+                    new Color(0.95f, 0.42f, 0.12f, 1f),
+                    new Color(1.0f, 0.76f, 0.34f, 1f),
+                    wetness);
+
+                Vector2 stickyPos = new Vector2(
+                    Mathf.Clamp(b.center.x + (lanePos.y - b.center.y) * 0.8f, b.min.x + 3.2f, b.max.x - 3.2f),
+                    Mathf.Clamp(b.center.y - (lanePos.x - b.center.x) * 0.45f, b.min.y + 2.6f, b.max.y - 2.6f));
+                SpawnZone(
+                    "StickyGrimeZone_Dynamic",
+                    SurfaceType.DirtyGlass,
+                    stickyPos,
+                    new Vector2(3.2f, 2.3f),
+                    new Color(0.38f, 0.24f, 0.14f, 1f),
+                    new Color(0.96f, 0.56f, 0.22f, 1f),
                     wetness);
             }
             else
             {
-                // World 2 (NEON_WINDOW): 2 high-speed neon drift lanes (cyan + magenta) + 1 hot neon sign patch
+                // World 2 / 3: 2 high-speed neon lanes + 1 heated defroster sign patch + 1 sticky slow-down grime pool
                 Vector2 cyanLane = new Vector2(
-                    Mathf.Lerp(b.min.x + 4.0f, b.center.x - 1.2f, (float)rng.NextDouble()),
-                    Mathf.Lerp(b.center.y + 0.8f, b.max.y - 2.2f, (float)rng.NextDouble()));
+                    Mathf.Lerp(b.min.x + 4.2f, b.center.x - 1.2f, (float)rng.NextDouble()),
+                    Mathf.Lerp(b.center.y + 0.8f, b.max.y - 2.4f, (float)rng.NextDouble()));
                 SpawnZone(
                     "NeonHydroLane_Cyan",
                     SurfaceType.HydrophobicLane,
                     cyanLane,
-                    new Vector2(5.8f, 1.65f),
-                    new Color(0.18f, 0.96f, 1.15f, 0.16f),
-                    new Color(0.45f, 1.25f, 1.45f, 0.48f),
+                    new Vector2(5.8f, 1.70f),
+                    new Color(0.18f, 0.96f, 1.15f, 1f),
+                    new Color(0.75f, 1.0f, 1.0f, 1f),
                     wetness);
 
                 Vector2 magentaLane = new Vector2(
-                    Mathf.Lerp(b.center.x + 1.2f, b.max.x - 4.0f, (float)rng.NextDouble()),
-                    Mathf.Lerp(b.min.y + 2.2f, b.center.y - 0.8f, (float)rng.NextDouble()));
+                    Mathf.Lerp(b.center.x + 1.2f, b.max.x - 4.2f, (float)rng.NextDouble()),
+                    Mathf.Lerp(b.min.y + 2.4f, b.center.y - 0.8f, (float)rng.NextDouble()));
                 SpawnZone(
                     "NeonHydroLane_Magenta",
                     SurfaceType.HydrophobicLane,
                     magentaLane,
-                    new Vector2(5.8f, 1.65f),
-                    new Color(1.05f, 0.24f, 0.88f, 0.15f),
-                    new Color(1.30f, 0.52f, 1.15f, 0.46f),
+                    new Vector2(5.8f, 1.70f),
+                    new Color(1.0f, 0.26f, 0.88f, 1f),
+                    new Color(1.0f, 0.78f, 0.98f, 1f),
                     wetness);
 
                 Vector2 neonHeat = new Vector2(
@@ -260,8 +272,20 @@ namespace Glassfall.Gameplay.Surface
                     SurfaceType.WarmPatch,
                     neonHeat,
                     new Vector2(3.8f, 2.5f),
-                    new Color(1.15f, 0.34f, 0.42f, 0.14f),
-                    new Color(1.35f, 0.55f, 0.35f, 0.42f),
+                    new Color(1.0f, 0.38f, 0.16f, 1f),
+                    new Color(1.0f, 0.78f, 0.36f, 1f),
+                    wetness);
+
+                Vector2 neonSticky = new Vector2(
+                    Mathf.Clamp(b.center.x - (neonHeat.x - b.center.x) * 1.1f + 3.0f, b.min.x + 3.2f, b.max.x - 3.2f),
+                    Mathf.Clamp(b.center.y - (neonHeat.y - b.center.y) * 1.1f, b.min.y + 2.6f, b.max.y - 2.6f));
+                SpawnZone(
+                    "StickyGrimeZone_Dynamic",
+                    SurfaceType.DirtyGlass,
+                    neonSticky,
+                    new Vector2(3.2f, 2.3f),
+                    new Color(0.42f, 0.24f, 0.16f, 1f),
+                    new Color(0.98f, 0.56f, 0.22f, 1f),
                     wetness);
             }
         }
@@ -286,10 +310,10 @@ namespace Glassfall.Gameplay.Surface
             SurfaceZone zone = obj.AddComponent<SurfaceZone>();
             zone.ConfigureRuntimeSurface(type, size, wetness);
 
-            // Soft organic procedural glass-surface visual (no hard rectangle outlines)
+            // Crisp diegetic procedural glass-surface visual (aspect-corrected SDF, zero text labels)
             GameObject visualObj = new GameObject("SurfaceVisual");
             visualObj.transform.SetParent(obj.transform, false);
-            visualObj.transform.localScale = new Vector3(size.x * 1.18f, size.y * 1.18f, 1f);
+            visualObj.transform.localScale = new Vector3(size.x * 1.12f, size.y * 1.12f, 1f);
             SpriteRenderer sr = visualObj.AddComponent<SpriteRenderer>();
             sr.sprite = DropletPixelArtPresentation.GetOrCreateSharedQuadSprite();
             sr.sortingOrder = -3;
@@ -298,12 +322,20 @@ namespace Glassfall.Gameplay.Surface
             if (shader != null)
             {
                 Material mat = new Material(shader) { name = $"{zoneName}_Mat" };
-                mat.SetFloat("_ZoneMode", type == SurfaceType.WarmPatch ? 1f : 0f);
+                float mode = type == SurfaceType.WarmPatch
+                    ? 1f
+                    : type == SurfaceType.DirtyGlass
+                        ? 2f
+                        : 0f;
+                mat.SetFloat("_ZoneMode", mode);
+                mat.SetFloat("_Aspect", size.x / Mathf.Max(0.2f, size.y));
                 mat.SetColor("_PrimaryColor", new Color(fillColor.r, fillColor.g, fillColor.b, 1f));
                 mat.SetColor("_HighlightColor", new Color(borderColor.r, borderColor.g, borderColor.b, 1f));
-                mat.SetFloat("_Opacity", type == SurfaceType.WarmPatch ? 0.50f : 0.46f);
+                mat.SetFloat("_Opacity", type == SurfaceType.DirtyGlass ? 0.88f : 0.84f);
+                mat.SetFloat("_ActiveBoost", 0f);
                 sr.sharedMaterial = mat;
                 sr.color = Color.white;
+                zone.BindReactiveMaterial(mat);
                 _runtimeMaterials.Add(mat);
             }
             else

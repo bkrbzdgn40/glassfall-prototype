@@ -53,6 +53,7 @@ namespace Glassfall.Presentation
         private void Awake()
         {
             CacheDependencies();
+            DropletSurfaceFeedback.EnsureInstalled(gameObject);
             RefreshNow();
         }
 

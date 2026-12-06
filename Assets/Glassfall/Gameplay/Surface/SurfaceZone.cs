@@ -1,3 +1,4 @@
+using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Wetness;
 using UnityEngine;
 
@@ -50,9 +51,16 @@ namespace Glassfall.Gameplay.Surface
         [Min(0f)] [SerializeField] private float warmEvaporatePerSecond = 0.42f;
         [SerializeField] private WetnessField wetnessField;
 
+        private static readonly int ActiveBoostId = Shader.PropertyToID("_ActiveBoost");
+
         private BoxCollider2D _trigger;
+        private Material _reactiveMaterial;
+        private int _dropletsInside;
+        private float _activeIntensity01;
 
         public SurfaceType SurfaceType => surfaceType;
+        public bool HasDropletInside => _dropletsInside > 0;
+        public float ActiveIntensity01 => _activeIntensity01;
 
         public SurfaceModifiers Modifiers
         {
@@ -88,9 +96,42 @@ namespace Glassfall.Gameplay.Surface
                 _trigger.size = new Vector2(Mathf.Max(0.2f, boxSize.x), Mathf.Max(0.2f, boxSize.y));
         }
 
+        public void BindReactiveMaterial(Material material)
+        {
+            _reactiveMaterial = material;
+            if (_reactiveMaterial != null && _reactiveMaterial.HasProperty(ActiveBoostId))
+                _reactiveMaterial.SetFloat(ActiveBoostId, _activeIntensity01);
+        }
+
         private void Awake()
         {
             ConfigureTrigger();
+        }
+
+        private void Update()
+        {
+            float target = _dropletsInside > 0 ? 1f : 0f;
+            if (Mathf.Approximately(_activeIntensity01, target))
+                return;
+
+            _activeIntensity01 = Mathf.MoveTowards(
+                _activeIntensity01,
+                target,
+                Time.deltaTime * 5.5f);
+            if (_reactiveMaterial != null && _reactiveMaterial.HasProperty(ActiveBoostId))
+                _reactiveMaterial.SetFloat(ActiveBoostId, _activeIntensity01);
+        }
+
+        private void OnTriggerEnter2D(Collider2D other)
+        {
+            if (other != null && other.GetComponentInParent<DropletController>() != null)
+                _dropletsInside++;
+        }
+
+        private void OnTriggerExit2D(Collider2D other)
+        {
+            if (other != null && other.GetComponentInParent<DropletController>() != null)
+                _dropletsInside = Mathf.Max(0, _dropletsInside - 1);
         }
 
         private void FixedUpdate()
