@@ -970,24 +970,50 @@ namespace Glassfall.Presentation
                 return;
             }
 
-            float barWidth = Mathf.Min(400f, Screen.width * 0.34f);
+            bool isMiniBoss = _hunter.IsMiniBoss;
+            float barWidth = isMiniBoss
+                ? Mathf.Min(448f, Screen.width * 0.38f)
+                : Mathf.Min(400f, Screen.width * 0.34f);
             const float panelHeight = 52f;
             float left = (Screen.width - barWidth) * 0.5f;
             const float top = 16f;
             Rect panelRect = new Rect(left, top, barWidth, panelHeight);
 
-            Color accent = _hunter.IsTelegraphing || _hunter.IsCommittingAttack
-                ? new Color(1f, 0.80f, 0.25f, 0.95f)
-                : new Color(1f, 0.44f, 0.24f, 0.92f);
+            Color accent;
+            if (isMiniBoss)
+            {
+                accent = _hunter.IsTelegraphing || _hunter.IsCommittingAttack
+                    ? new Color(1f, 0.34f, 0.24f, 0.98f)
+                    : new Color(1f, 0.72f, 0.24f, 0.96f);
+            }
+            else
+            {
+                accent = _hunter.IsTelegraphing || _hunter.IsCommittingAttack
+                    ? new Color(1f, 0.80f, 0.25f, 0.95f)
+                    : new Color(1f, 0.44f, 0.24f, 0.92f);
+            }
 
             GlassUiTheme.DrawGlassPanel(panelRect, accent, topAccent: true);
 
-            string titleLabel = _hunter.MovementMode switch
+            string titleLabel;
+            if (isMiniBoss)
             {
-                ArcHunterMovementMode.Strafe => "ARK AVCISI  ·  YAN SÜZÜLME",
-                ArcHunterMovementMode.WetRoutePressure => "ARK AVCISI  ·  ISLAK ROTA",
-                _ => "ARK AVCISI  ·  TAKİP"
-            };
+                titleLabel = _hunter.MovementMode switch
+                {
+                    ArcHunterMovementMode.Strafe => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  YAN SÜZÜLME",
+                    ArcHunterMovementMode.WetRoutePressure => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  ISLAK ROTA",
+                    _ => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  TAKİP"
+                };
+            }
+            else
+            {
+                titleLabel = _hunter.MovementMode switch
+                {
+                    ArcHunterMovementMode.Strafe => "ARK AVCISI  ·  YAN SÜZÜLME",
+                    ArcHunterMovementMode.WetRoutePressure => "ARK AVCISI  ·  ISLAK ROTA",
+                    _ => "ARK AVCISI  ·  TAKİP"
+                };
+            }
 
             GUI.Label(
                 new Rect(panelRect.x + 14f, panelRect.y + 7f, panelRect.width - 28f, 22f),

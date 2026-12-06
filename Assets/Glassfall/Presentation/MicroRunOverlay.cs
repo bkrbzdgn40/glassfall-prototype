@@ -1,6 +1,7 @@
 using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Combat;
 using Glassfall.Gameplay.Droplet;
+using Glassfall.Gameplay.Meta;
 using Glassfall.Gameplay.Rewards;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
@@ -145,6 +146,7 @@ namespace Glassfall.Presentation
             if (runController.IsEncounterCompletionBeat)
             {
                 DrawEncounterClearedBeat();
+                DrawLevelUpToast();
                 return;
             }
 
@@ -156,10 +158,91 @@ namespace Glassfall.Presentation
             // Diegetic visual feedback + ultra-compact Player Micro-HUD during active gameplay:
             DrawCriticalEdgePulse();
             DrawCompactPlayerMicroHud();
+            DrawLevelUpToast();
         }
 
         private GUIStyle _microHudLabelStyle;
         private GUIStyle _microHudHintStyle;
+        private GUIStyle _waveTitleStyle;
+        private GUIStyle _toastStyle;
+        private int _cachedWaveKills = -1;
+        private int _cachedWaveTarget = -1;
+        private string _cachedWaveLabel = string.Empty;
+        private float _levelUpToastRemaining;
+        private string _cachedToastLabel = string.Empty;
+
+        private void OnEnable()
+        {
+            MetaProgressionStore.LevelUpOccurred -= HandleMetaLevelUp;
+            MetaProgressionStore.LevelUpOccurred += HandleMetaLevelUp;
+        }
+
+        private void OnDisable()
+        {
+            MetaProgressionStore.LevelUpOccurred -= HandleMetaLevelUp;
+        }
+
+        private void Update()
+        {
+            if (_levelUpToastRemaining > 0f && !PauseMenuOverlay.IsPaused)
+            {
+                _levelUpToastRemaining = Mathf.Max(
+                    0f,
+                    _levelUpToastRemaining - Time.unscaledDeltaTime);
+            }
+        }
+
+        private void HandleMetaLevelUp(int newLevel, int levelsGained)
+        {
+            _levelUpToastRemaining = 2.4f;
+            int points = Mathf.Max(1, levelsGained);
+            _cachedToastLabel = $"★ SEVİYE {newLevel}!   +{points} YETENEK PUANI";
+        }
+
+        private void DrawLevelUpToast()
+        {
+            if (_levelUpToastRemaining <= 0.01f ||
+                string.IsNullOrEmpty(_cachedToastLabel) ||
+                PauseMenuOverlay.IsPaused ||
+                MainMenuCanvasController.IsMenuOpen ||
+                MainMenuOverlay.IsMenuOpen)
+            {
+                return;
+            }
+
+            if (Event.current == null || Event.current.type != EventType.Repaint)
+                return;
+
+            if (_toastStyle == null)
+            {
+                _toastStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 13,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _toastStyle.normal.textColor = Color.white;
+            }
+
+            float alpha = Mathf.Clamp01(Mathf.Min(
+                (2.4f - _levelUpToastRemaining) / 0.18f,
+                _levelUpToastRemaining / 0.45f));
+            float slideY = (1f - alpha) * 10f;
+            float toastW = Mathf.Min(356f, Screen.width - 40f);
+            const float toastH = 34f;
+            Rect rect = new Rect(
+                (Screen.width - toastW) * 0.5f,
+                Mathf.Max(80f, Screen.height - 96f + slideY),
+                toastW,
+                toastH);
+
+            Color prev = GUI.color;
+            Color gold = new Color(1f, 0.84f, 0.28f, alpha);
+            GlassUiTheme.DrawGlassPill(rect, gold, alpha, 0.30f);
+            GUI.color = new Color(1f, 0.97f, 0.84f, alpha);
+            GUI.Label(rect, _cachedToastLabel, _toastStyle);
+            GUI.color = prev;
+        }
 
         private void DrawCompactPlayerMicroHud()
         {
@@ -266,6 +349,65 @@ namespace Glassfall.Presentation
                 GlassUiTheme.DrawGlassPill(hintRect, hintCol, 0.95f, 0.16f);
                 GUI.color = new Color(0.92f, 1f, 0.98f, 0.96f);
                 GUI.Label(hintRect, "REZONANS NODU ÜSTÜNDE BÖLÜN  [SPACE / SOL TIK]", _microHudHintStyle);
+            }
+            else if (runController.IsWaveAssaultActive)
+            {
+                if (_waveTitleStyle == null)
+                {
+                    _waveTitleStyle = new GUIStyle(GUI.skin.label)
+                    {
+                        fontSize = 12,
+                        fontStyle = FontStyle.Bold,
+                        alignment = TextAnchor.MiddleCenter
+                    };
+                    _waveTitleStyle.normal.textColor = Color.white;
+                }
+
+                int kills = runController.WaveKills;
+                int target = Mathf.Max(1, runController.WaveKillTarget);
+                if (kills != _cachedWaveKills || target != _cachedWaveTarget)
+                {
+                    _cachedWaveKills = kills;
+                    _cachedWaveTarget = target;
+                    _cachedWaveLabel = $"DALGA BASKISI  ·  {kills} / {target}";
+                }
+
+                float waveW = Mathf.Min(360f, Screen.width * 0.34f);
+                const float waveH = 46f;
+                Rect waveRect = new Rect((Screen.width - waveW) * 0.5f, 16f, waveW, waveH);
+                float progress01 = runController.WaveProgress01;
+                Color waveAccent = Color.Lerp(
+                    new Color(0.28f, 0.92f, 1f, 0.96f),
+                    new Color(1f, 0.72f, 0.24f, 0.98f),
+                    progress01 * 0.85f);
+
+                GlassUiTheme.DrawGlassPanel(waveRect, waveAccent, topAccent: true);
+                GUI.color = new Color(0.95f, 0.99f, 1f, 0.98f);
+                GUI.Label(
+                    new Rect(waveRect.x + 12f, waveRect.y + 5f, waveRect.width - 24f, 20f),
+                    _cachedWaveLabel,
+                    _waveTitleStyle);
+                GlassUiTheme.DrawGlassBar(
+                    new Rect(waveRect.x + 14f, waveRect.y + 29f, waveRect.width - 28f, 8f),
+                    progress01,
+                    waveAccent);
+            }
+
+            if (runController.MiniBossAlertRemaining > 0.01f)
+            {
+                float rem = runController.MiniBossAlertRemaining;
+                float alertAlpha = Mathf.Clamp01(Mathf.Min((1.65f - rem) / 0.14f, rem / 0.35f));
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 14f);
+                float alertW = Mathf.Min(380f, Screen.width - 40f);
+                const float alertH = 30f;
+                Rect alertRect = new Rect((Screen.width - alertW) * 0.5f, 76f, alertW, alertH);
+                Color alertCol = Color.Lerp(
+                    new Color(1f, 0.56f, 0.18f, alertAlpha),
+                    new Color(1f, 0.88f, 0.32f, alertAlpha),
+                    pulse);
+                GlassUiTheme.DrawGlassPill(alertRect, alertCol, alertAlpha, 0.34f);
+                GUI.color = new Color(1f, 0.97f, 0.88f, alertAlpha);
+                GUI.Label(alertRect, "⚠ MİNİ-BOSS BELİRDİ!  ·  ARK AVCISI", _microHudHintStyle);
             }
 
             GUI.color = prev;

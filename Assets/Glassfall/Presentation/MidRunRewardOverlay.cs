@@ -14,6 +14,7 @@ namespace Glassfall.Presentation
 
         private GUIStyle _headerStyle;
         private GUIStyle _hintStyle;
+        private GUIStyle _rerollButtonStyle;
 
         [Header("Reward Presentation")]
         [Min(0.01f)]
@@ -26,6 +27,8 @@ namespace Glassfall.Presentation
         private float _hover0;
         private float _hover1;
         private float _hover2;
+        private int _cachedRerollCount = -1;
+        private string _cachedRerollLabel = string.Empty;
 
         public void Configure(
             MicroRunController run,
@@ -170,6 +173,40 @@ namespace Glassfall.Presentation
                 "3",
                 0.14f,
                 ref _hover2);
+
+            if (rewardController.RemainingRerolls > 0)
+            {
+                int rerolls = rewardController.RemainingRerolls;
+                if (rerolls != _cachedRerollCount)
+                {
+                    _cachedRerollCount = rerolls;
+                    _cachedRerollLabel = $"↻ KARTLARI YENİLE ({rerolls})  [R]";
+                }
+
+                const float rerollW = 300f;
+                const float rerollH = 38f;
+                float rerollY = Mathf.Min(cardsTop + cardHeight + 18f, Screen.height - rerollH - 16f);
+                Rect rerollRect = new Rect((Screen.width - rerollW) * 0.5f, rerollY, rerollW, rerollH);
+                bool hover = Event.current != null && rerollRect.Contains(Event.current.mousePosition);
+                Color goldAccent = new Color(1f, 0.82f, 0.28f, 1f);
+
+                GlassUiTheme.DrawGlassPill(rerollRect, goldAccent, entryAlpha, hover ? 0.34f : 0.18f);
+                GUI.color = new Color(1f, 0.96f, 0.84f, entryAlpha);
+                if (GUI.Button(
+                        rerollRect,
+                        _cachedRerollLabel,
+                        _rerollButtonStyle))
+                {
+                    if (rewardController.TryRerollActiveChoices())
+                    {
+                        GlassfallAudioDirector.PlayCardSelect();
+                        _hover0 = 0f;
+                        _hover1 = 0f;
+                        _hover2 = 0f;
+                    }
+                }
+                GUI.color = previousColor;
+            }
         }
 
         private void DrawPrismRewardCard(
@@ -234,6 +271,14 @@ namespace Glassfall.Presentation
             };
             _hintStyle.normal.textColor =
                 new Color(0.82f, 0.90f, 1f, 0.92f);
+
+            _rerollButtonStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            _rerollButtonStyle.normal.textColor = Color.white;
         }
 
         private static bool IsSignatureBehaviorReward(MidRunReward reward)
