@@ -23,6 +23,8 @@ namespace Glassfall.Gameplay.Surface
         private AvalancheRushSystem _avalancheRush;
         private StormLightningDirector _stormLightning;
 
+        public AvalancheRushSystem AvalancheRush => _avalancheRush;
+
         public void InitializeForRun(
             int runSeed,
             MicroRunController run,

@@ -3,6 +3,7 @@ using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Combat;
 using Glassfall.Gameplay.Encounter;
 using Glassfall.Gameplay.Droplet;
+using Glassfall.Gameplay.Meta;
 using Glassfall.Gameplay.Rewards;
 using Glassfall.Gameplay.Surface;
 using Glassfall.Gameplay.Wetness;
@@ -130,9 +131,27 @@ namespace Glassfall.Gameplay.Run
         private GlassEnvironmentDirector _environmentDirector;
         private BossEncounterDirector _bossDirector;
         private BossFailureSnapshot _lastBossFailureSnapshot;
+        private MetaSkillModifiers _activeRunMetaModifiers = MetaSkillModifiers.Default;
+        private bool _metaModifiersAppliedForRun;
+        private bool _isWaveAssaultActive;
+        private float _miniBossAlertRemaining;
+        private bool _useWavePreludeForNonBossEncounters;
 
         public MicroRunPhase Phase =>
             _progress != null ? _progress.Phase : MicroRunPhase.ChooseBuild;
+        public MetaSkillModifiers ActiveRunMetaModifiers => _activeRunMetaModifiers;
+        public int RunXpEarned => MetaProgressionStore.RunXpEarned;
+        public int RunLevelsGained => MetaProgressionStore.RunLevelsGained;
+        public bool IsWaveAssaultActive => _isWaveAssaultActive && Phase == MicroRunPhase.Encounter;
+        public int WaveKills => _supportDirector != null ? _supportDirector.WaveKills : 0;
+        public int WaveKillTarget => _supportDirector != null ? _supportDirector.WaveKillTarget : 0;
+        public float WaveProgress01 => _supportDirector != null ? _supportDirector.WaveProgress01 : 0f;
+        public float MiniBossAlertRemaining => Mathf.Max(0f, _miniBossAlertRemaining);
+        public bool UseWavePreludeForNonBossEncounters
+        {
+            get => _useWavePreludeForNonBossEncounters;
+            set => _useWavePreludeForNonBossEncounters = value;
+        }
         public BossFailureSnapshot LastBossFailureSnapshot => _lastBossFailureSnapshot;
         public bool CanRetryBossFromCheckpoint =>
             Phase == MicroRunPhase.Failed && _lastBossFailureSnapshot.WasWorldBossFight;
@@ -735,6 +754,7 @@ namespace Glassfall.Gameplay.Run
             _failedFromPhase = MicroRunPhase.ChooseBuild;
             _activeWorldSegmentIndex = ResolveCurrentWorldSegmentIndex();
             _worldHandoffCount = 0;
+            _useWavePreludeForNonBossEncounters = Application.isPlaying;
             PrepareChooseBuildState();
             UpdateDiagnostics();
         }
@@ -764,6 +784,9 @@ namespace Glassfall.Gameplay.Run
                 _failureBeatRemaining = Mathf.Max(
                     0f,
                     _failureBeatRemaining - Time.unscaledDeltaTime);
+                _miniBossAlertRemaining = Mathf.Max(
+                    0f,
+                    _miniBossAlertRemaining - Time.unscaledDeltaTime);
             }
 
             if (Phase == MicroRunPhase.Failed)
@@ -824,10 +847,27 @@ namespace Glassfall.Gameplay.Run
                         break;
                     }
 
+                    if (_isWaveAssaultActive)
+                    {
+                        CheckWaveCompletionAndSpawnMiniBoss();
+                        break;
+                    }
+
                     if (arcHunter != null &&
                         arcHunter.IsDefeated &&
                         _progress.DefeatEncounter())
                     {
+                        int encounterXp = MetaSkillTreeRules.GetXpRewardForEnemy(
+                            isHeatDryer: false,
+                            isMiniBoss: arcHunter.IsMiniBoss,
+                            isWorldBoss: arcHunter.IsWorldBoss,
+                            worldIndex: arcHunter.IsWorldBoss
+                                ? arcHunter.BossWorldIndex
+                                : CurrentWorldSegmentIndex);
+                        MetaProgressionStore.AwardXp(encounterXp, flushToDisk: true);
+                        if (arcHunter.IsWorldBoss)
+                            MetaProgressionStore.RecordWorldBossDefeated(arcHunter.BossWorldIndex);
+
                         _bossDirector?.EndBossEncounter(bossDefeated: true);
                         _supportDirector?.ClearSupport(combat);
                         combat?.SetEncounterActive(false);
@@ -836,6 +876,9 @@ namespace Glassfall.Gameplay.Run
 
                         if (_progress.Phase == MicroRunPhase.Complete)
                         {
+                            MetaProgressionStore.AwardXp(
+                                MetaSkillTreeRules.RunVictoryBonusXp,
+                                flushToDisk: true);
                             ApplyNeutralPopulationPolicy();
                             _completedElapsedSeconds =
                                 Mathf.Max(0f, Time.time - _runStartedAt);
@@ -938,6 +981,11 @@ namespace Glassfall.Gameplay.Run
             _failureBeatRemaining = 0f;
             _failedFromPhase = MicroRunPhase.ChooseBuild;
             _awaitingEncounterArrival = false;
+            _isWaveAssaultActive = false;
+            _miniBossAlertRemaining = 0f;
+            _metaModifiersAppliedForRun = false;
+            _activeRunMetaModifiers = MetaSkillModifiers.Default;
+            MetaProgressionStore.ResetRunTracking();
             _activeWorldSegmentIndex = 0;
             _worldHandoffCount = 0;
             contaminationSystem?.ResetForNewRun();
@@ -958,6 +1006,7 @@ namespace Glassfall.Gameplay.Run
             _bossDirector?.EndBossEncounter(bossDefeated: false);
             combat?.SetEncounterActive(false);
             neutralSpawner?.BeginRun();
+            ApplyRunStartMetaModifiers();
             ApplyNeutralPopulationPolicy(true);
 
             if (resonanceNode != null)
@@ -1029,6 +1078,8 @@ namespace Glassfall.Gameplay.Run
         private void BeginCurrentEncounter()
         {
             _awaitingEncounterArrival = false;
+            _isWaveAssaultActive = false;
+            _miniBossAlertRemaining = 0f;
             ApplyWorldHandoffIfNeeded();
             ClearMassPhaseTarget();
             ApplyNeutralPopulationPolicy();
@@ -1072,11 +1123,20 @@ namespace Glassfall.Gameplay.Run
                     attackCooldown: 0.82f,
                     avoidanceRadius: 0.55f);
             }
+            else if (_useWavePreludeForNonBossEncounters)
+            {
+                arcHunter.ConfigureMiniBossTier(
+                    true,
+                    WaveEncounterRules.GetMiniBossHpMultiplier(CurrentWorldSegmentIndex),
+                    WaveEncounterRules.GetMiniBossScaleMultiplier());
+                arcHunter.ConfigureCombatCycle();
+            }
             else
             {
                 arcHunter.ConfigureBossTier(false);
                 arcHunter.ConfigureCombatCycle();
             }
+            arcHunter.SetMetaCritAndStaggerMultiplier(_activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier);
             arcHunter.ConfigureMovementMode(
                 ResolveMovementModeForEncounter(CurrentEncounter));
 
@@ -1117,6 +1177,7 @@ namespace Glassfall.Gameplay.Run
                 arcHunter != null ? arcHunter.PlayableBounds : null,
                 wetnessField,
                 playHandoffPulse: true);
+            _environmentDirector?.AvalancheRush?.ApplyWorldStartBonus();
         }
 
         private void ActivateCurrentEncounter()
@@ -1125,10 +1186,10 @@ namespace Glassfall.Gameplay.Run
                 return;
 
             _awaitingEncounterArrival = false;
-            arcHunter.gameObject.SetActive(true);
 
             if (arcHunter.IsWorldBoss)
             {
+                arcHunter.gameObject.SetActive(true);
                 if (_bossDirector == null)
                     _bossDirector = BossEncounterDirector.EnsureInstalled(this);
 
@@ -1156,6 +1217,27 @@ namespace Glassfall.Gameplay.Run
                 return;
             }
 
+            if (_useWavePreludeForNonBossEncounters)
+            {
+                if (_supportDirector == null)
+                    EnsurePhase2CombatSystems();
+
+                _isWaveAssaultActive = true;
+                arcHunter.gameObject.SetActive(false);
+                combat?.SetEncounterActive(true);
+                _supportDirector?.BeginWaveAssault(
+                    CurrentEncounter,
+                    arcHunter.transform.position,
+                    GetPlayerFocusPosition,
+                    combat,
+                    FindAnyObjectByType<Glassfall.Gameplay.Link.SplitLinkSystem>(),
+                    wetnessField,
+                    contaminationSystem,
+                    arcHunter.PlayableBounds);
+                return;
+            }
+
+            arcHunter.gameObject.SetActive(true);
             combat?.SetEncounterActive(true);
             _supportDirector?.SpawnSupportForEncounter(
                 CurrentEncounter,
@@ -1237,6 +1319,8 @@ namespace Glassfall.Gameplay.Run
             _supportDirector = GetComponent<EncounterSupportDirector>();
             if (_supportDirector == null)
                 _supportDirector = gameObject.AddComponent<EncounterSupportDirector>();
+            _supportDirector.SupportEnemyDefeated -= HandleSupportEnemyDefeated;
+            _supportDirector.SupportEnemyDefeated += HandleSupportEnemyDefeated;
 
             _snapMergeBurst = FindAnyObjectByType<SnapMergeBurstSystem>();
             if (_snapMergeBurst == null)
@@ -1258,6 +1342,146 @@ namespace Glassfall.Gameplay.Run
                 _environmentDirector = gameObject.AddComponent<GlassEnvironmentDirector>();
 
             _bossDirector = BossEncounterDirector.EnsureInstalled(this);
+        }
+
+        private void OnDestroy()
+        {
+            if (_supportDirector != null)
+                _supportDirector.SupportEnemyDefeated -= HandleSupportEnemyDefeated;
+        }
+
+        private void HandleSupportEnemyDefeated(bool isHeatDryer)
+        {
+            int xp = MetaSkillTreeRules.GetXpRewardForEnemy(
+                isHeatDryer: isHeatDryer,
+                isMiniBoss: false,
+                isWorldBoss: false,
+                worldIndex: CurrentWorldSegmentIndex);
+            MetaProgressionStore.AwardXp(xp, flushToDisk: false);
+        }
+
+        private void ApplyRunStartMetaModifiers()
+        {
+            if (_metaModifiersAppliedForRun)
+                return;
+
+            _metaModifiersAppliedForRun = true;
+            _activeRunMetaModifiers = MetaSkillTreeRules.EvaluateModifiers(MetaProgressionStore.Current);
+
+            if (splitSystem != null)
+            {
+                splitSystem.SetMetaSplitCostMultiplier(_activeRunMetaModifiers.SplitCostMultiplier);
+                if (splitSystem.PrimaryController != null)
+                {
+                    splitSystem.PrimaryController.SetMetaMoveSpeedMultiplier(
+                        _activeRunMetaModifiers.MoveSpeedMultiplier);
+                    if (_activeRunMetaModifiers.StartingMassBonus > 0f)
+                    {
+                        splitSystem.PrimaryController.SetMass(
+                            splitSystem.PrimaryController.CurrentMass +
+                            _activeRunMetaModifiers.StartingMassBonus);
+                    }
+                }
+
+                if (splitSystem.MirrorController != null)
+                {
+                    splitSystem.MirrorController.SetMetaMoveSpeedMultiplier(
+                        _activeRunMetaModifiers.MoveSpeedMultiplier);
+                }
+            }
+            else
+            {
+                DropletController fallbackDroplet = FindAnyObjectByType<DropletController>();
+                if (fallbackDroplet != null)
+                {
+                    fallbackDroplet.SetMetaMoveSpeedMultiplier(_activeRunMetaModifiers.MoveSpeedMultiplier);
+                    if (_activeRunMetaModifiers.StartingMassBonus > 0f)
+                    {
+                        fallbackDroplet.SetMass(
+                            fallbackDroplet.CurrentMass + _activeRunMetaModifiers.StartingMassBonus);
+                    }
+                }
+            }
+
+            DropletMergeSystem mergeSystem = FindAnyObjectByType<DropletMergeSystem>();
+            mergeSystem?.SetMetaCollectionMultiplier(
+                _activeRunMetaModifiers.MergedAttractionAndCollectionMultiplier);
+
+            MergedFormIdentity mergedIdentity = FindAnyObjectByType<MergedFormIdentity>();
+            mergedIdentity?.SetMetaAttractionMultiplier(
+                _activeRunMetaModifiers.MergedAttractionAndCollectionMultiplier);
+
+            combat?.SetMetaDamageMultiplier(_activeRunMetaModifiers.LinkDamageMultiplier);
+            _snapMergeBurst?.SetMetaShockwaveModifiers(
+                _activeRunMetaModifiers.SnapMergeDamageMultiplier,
+                _activeRunMetaModifiers.SnapMergeRadiusMultiplier);
+            arcHunter?.SetMetaCritAndStaggerMultiplier(
+                _activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier);
+            contaminationSystem?.SetMetaDamageMultiplier(
+                _activeRunMetaModifiers.ContaminationDamageMultiplier);
+
+            AvalancheRushSystem avalanche = _environmentDirector != null
+                ? _environmentDirector.AvalancheRush
+                : FindAnyObjectByType<AvalancheRushSystem>();
+            if (avalanche != null)
+            {
+                avalanche.SetMetaAvalancheModifiers(
+                    _activeRunMetaModifiers.WorldStartAvalancheCharge01,
+                    _activeRunMetaModifiers.AvalancheDurationBonusSeconds);
+                avalanche.ApplyWorldStartBonus();
+            }
+
+            if (rewardController != null)
+            {
+                rewardController.SetMetaRerollCharges(_activeRunMetaModifiers.RewardRerollCharges);
+                if (_activeRunMetaModifiers.GrantStarterPassiveReward)
+                    rewardController.TryGrantRandomStarterReward();
+            }
+        }
+
+        private void CheckWaveCompletionAndSpawnMiniBoss()
+        {
+            if (!_isWaveAssaultActive || arcHunter == null)
+                return;
+
+            if (_supportDirector != null && !_supportDirector.IsWaveComplete)
+                return;
+
+            _isWaveAssaultActive = false;
+            _supportDirector?.SwitchToMiniBossTrickle();
+
+            // Place Mini-Boss safely away from the player if the player is standing on the beacon
+            Vector2 playerPos = GetPlayerFocusPosition();
+            Vector2 spawnPos = arcHunter.transform.position;
+            if (Vector2.Distance(spawnPos, playerPos) < 2.6f)
+            {
+                Vector2 offsetDir = (spawnPos - playerPos).sqrMagnitude > 0.01f
+                    ? (spawnPos - playerPos).normalized
+                    : Vector2.right;
+                spawnPos = playerPos + offsetDir * 3.4f;
+                if (arcHunter.PlayableBounds != null)
+                {
+                    Bounds b = arcHunter.PlayableBounds.bounds;
+                    spawnPos.x = Mathf.Clamp(spawnPos.x, b.min.x + 1.2f, b.max.x - 1.2f);
+                    spawnPos.y = Mathf.Clamp(spawnPos.y, b.min.y + 1.2f, b.max.y - 1.2f);
+                }
+                arcHunter.transform.position = spawnPos;
+            }
+
+            if (!arcHunter.IsMiniBoss)
+            {
+                arcHunter.ConfigureMiniBossTier(
+                    true,
+                    WaveEncounterRules.GetMiniBossHpMultiplier(CurrentWorldSegmentIndex),
+                    WaveEncounterRules.GetMiniBossScaleMultiplier());
+            }
+            arcHunter.SetMetaCritAndStaggerMultiplier(
+                _activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier);
+            arcHunter.gameObject.SetActive(true);
+            combat?.SetEncounterActive(true);
+            _miniBossAlertRemaining = 1.65f;
+            if (Application.isPlaying && !Application.isBatchMode)
+                GlassfallAudioDirector.PlayPrismBeamRefract();
         }
 
         private bool IsPlayerNearEncounterTarget()
@@ -1415,9 +1639,13 @@ namespace Glassfall.Gameplay.Run
                 _lastBossFailureSnapshot = default;
             }
 
+            _isWaveAssaultActive = false;
+            _miniBossAlertRemaining = 0f;
             _bossDirector?.EndBossEncounter(bossDefeated: false);
+            _supportDirector?.ClearSupport(combat);
             combat?.SetEncounterActive(false);
             neutralSpawner?.SetPopulationRefillActive(false);
+            MetaProgressionStore.Save();
 
             if (resonanceNode != null)
                 resonanceNode.gameObject.SetActive(false);
@@ -1511,6 +1739,7 @@ namespace Glassfall.Gameplay.Run
                     avoidanceRadius: 0.55f);
                 arcHunter.ConfigureMovementMode(ResolveMovementModeForEncounter(CurrentEncounter));
             }
+            arcHunter.SetMetaCritAndStaggerMultiplier(_activeRunMetaModifiers.BossCoreCritAndStaggerMultiplier);
 
             _bossDirector.ResumeBossFromCheckpoint(
                 arcHunter,

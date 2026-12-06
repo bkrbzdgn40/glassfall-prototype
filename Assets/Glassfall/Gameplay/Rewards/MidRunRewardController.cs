@@ -55,6 +55,8 @@ namespace Glassfall.Gameplay.Rewards
         private float _timeScaleBeforeFreeze = 1f;
         private System.Random _choiceRandom;
         private static int _sessionSeedSerial;
+        private int _remainingRerolls;
+        private MidRunReward _starterAlchemyReward = MidRunReward.None;
 
         private readonly List<MidRunReward> _activeChoices =
             new List<MidRunReward>(3);
@@ -81,6 +83,13 @@ namespace Glassfall.Gameplay.Rewards
         public int RecentHistoryLength => recentHistoryLength;
         public int SelectedOneTimeRewardCount => _selectedOneTimeRewards.Count;
         public int CompletedRewardStepCount => _completedRewardsByStep.Count;
+        public int RemainingRerolls => Mathf.Max(0, _remainingRerolls);
+        public MidRunReward StarterAlchemyReward => _starterAlchemyReward;
+
+        public void SetMetaRerollCharges(int charges)
+        {
+            _remainingRerolls = Mathf.Max(0, charges);
+        }
 
         public MidRunReward GetActiveChoice(int index)
         {
@@ -179,6 +188,94 @@ namespace Glassfall.Gameplay.Rewards
             {
                 TryChoose(GetActiveChoice(2));
             }
+            else if (RemainingRerolls > 0 && Keyboard.current.rKey.wasPressedThisFrame)
+            {
+                if (TryRerollActiveChoices())
+                    Glassfall.Presentation.GlassfallAudioDirector.PlayCardSelect();
+            }
+        }
+
+        public bool TryRerollActiveChoices()
+        {
+            if (!IsChoosing || _remainingRerolls <= 0)
+                return false;
+
+            EnsureReferences();
+            BuildSupportedRewardPool();
+            if (_supportedRewards.Count == 0)
+                return false;
+
+            EnsureChoiceRandom();
+            string currentSig = CreateChoiceSignature(_activeChoices.ToArray());
+            MidRunReward[] bestChoices = null;
+
+            for (int attempt = 0; attempt < MidRunRewardRules.PoolSize + 4; attempt++)
+            {
+                int rotation = _choiceRandom.Next(int.MaxValue);
+                MidRunReward[] candidate = MidRunRewardRules.BuildChoices(
+                    _activeRewardStep,
+                    _supportedRewards,
+                    _selectedOneTimeRewards,
+                    rotation + attempt * 7);
+                if (candidate.Length == 0)
+                    continue;
+
+                bestChoices = candidate;
+                string candSig = CreateChoiceSignature(candidate);
+                if (candSig != currentSig)
+                    break;
+            }
+
+            if (bestChoices == null || bestChoices.Length == 0)
+                return false;
+
+            _remainingRerolls--;
+            _activeChoices.Clear();
+            _activeChoices.AddRange(bestChoices);
+            string newSig = CreateChoiceSignature(bestChoices);
+            if (!_offeredChoiceHistory.Contains(newSig))
+            {
+                _offeredChoiceHistory.Add(newSig);
+                TrimHistory(_offeredChoiceHistory);
+            }
+            UpdateDiagnostics();
+            RewardChoiceOffered?.Invoke(
+                _activeRewardStep,
+                GetActiveChoice(0),
+                GetActiveChoice(1),
+                GetActiveChoice(2));
+            return true;
+        }
+
+        public MidRunReward TryGrantRandomStarterReward()
+        {
+            if (_starterAlchemyReward != MidRunReward.None)
+                return _starterAlchemyReward;
+
+            EnsureReferences();
+            BuildSupportedRewardPool();
+            if (_supportedRewards.Count == 0)
+                return MidRunReward.None;
+
+            EnsureChoiceRandom();
+            int startIdx = _choiceRandom.Next(_supportedRewards.Count);
+            for (int offset = 0; offset < _supportedRewards.Count; offset++)
+            {
+                MidRunReward candidate = _supportedRewards[(startIdx + offset) % _supportedRewards.Count];
+                if (candidate == MidRunReward.None || _selectedOneTimeRewards.Contains(candidate))
+                    continue;
+
+                if (!ApplyReward(candidate))
+                    continue;
+
+                _starterAlchemyReward = candidate;
+                if (MidRunRewardRules.GetRepeatPolicy(candidate) == MidRunRewardRepeatPolicy.OneTime)
+                    _selectedOneTimeRewards.Add(candidate);
+                UpdateDiagnostics();
+                return candidate;
+            }
+
+            return MidRunReward.None;
         }
 
         public bool BeginRewardChoice(int rewardStep)
@@ -294,6 +391,8 @@ namespace Glassfall.Gameplay.Rewards
             _activeRewardStep = 0;
             _firstReward = MidRunReward.None;
             _secondReward = MidRunReward.None;
+            _starterAlchemyReward = MidRunReward.None;
+            _remainingRerolls = 0;
             _selectedAtUnscaledTime = -1f;
             _activeChoices.Clear();
             _selectedHistory.Clear();

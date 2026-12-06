@@ -34,6 +34,8 @@ namespace Glassfall.Gameplay.Surface
         private float _charge01;
         private bool _isRushing;
         private float _rushRemaining;
+        private float _metaWorldStartCharge01;
+        private float _metaExtraDurationSeconds;
         private int _comboCount;
         private float _impactTickCooldown;
         private float _wakeVfxCooldown;
@@ -70,7 +72,7 @@ namespace Glassfall.Gameplay.Surface
 
         public void ResetState()
         {
-            _charge01 = 0.25f;
+            _charge01 = Mathf.Max(0.25f, _metaWorldStartCharge01);
             _isRushing = false;
             _rushRemaining = 0f;
             _comboCount = 0;
@@ -78,6 +80,19 @@ namespace Glassfall.Gameplay.Surface
             _wakeVfxCooldown = 0f;
             if (_contamination != null)
                 _contamination.IsShielded = false;
+        }
+
+        public void SetMetaAvalancheModifiers(float worldStartCharge01, float extraDurationSeconds)
+        {
+            _metaWorldStartCharge01 = Mathf.Clamp01(worldStartCharge01);
+            _metaExtraDurationSeconds = Mathf.Max(0f, extraDurationSeconds);
+            ApplyWorldStartBonus();
+        }
+
+        public void ApplyWorldStartBonus()
+        {
+            if (!_isRushing && _metaWorldStartCharge01 > _charge01)
+                _charge01 = _metaWorldStartCharge01;
         }
 
         private void OnDisable()
@@ -123,7 +138,8 @@ namespace Glassfall.Gameplay.Surface
             if (_isRushing)
             {
                 _rushRemaining -= dt;
-                _charge01 = Mathf.Clamp01(_rushRemaining / Mathf.Max(0.1f, rushDurationSeconds));
+                float effectiveDuration = Mathf.Max(0.1f, rushDurationSeconds + _metaExtraDurationSeconds);
+                _charge01 = Mathf.Clamp01(_rushRemaining / effectiveDuration);
 
                 Vector2 pos = primary.transform.position;
                 _wetnessField?.DepositWorld(pos, 1.35f, 0.85f);
@@ -215,7 +231,7 @@ namespace Glassfall.Gameplay.Surface
                 _splitSystem.TryForceMerge();
 
             _isRushing = true;
-            _rushRemaining = rushDurationSeconds;
+            _rushRemaining = rushDurationSeconds + _metaExtraDurationSeconds;
             _comboCount = 0;
             _impactTickCooldown = 0f;
             _wakeVfxCooldown = 0f;

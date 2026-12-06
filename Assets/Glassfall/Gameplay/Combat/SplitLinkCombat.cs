@@ -839,10 +839,17 @@ namespace Glassfall.Gameplay.Combat
             return _runtimeHitPadding;
         }
 
+        private float _metaDamageMultiplier = 1f;
+
+        public void SetMetaDamageMultiplier(float multiplier)
+        {
+            _metaDamageMultiplier = Mathf.Clamp(multiplier, 0.5f, 3f);
+        }
+
         private float GetRuntimeDamagePerSecond()
         {
             EnsureRuntimeInitialized();
-            return _runtimeDamagePerSecond;
+            return _runtimeDamagePerSecond * _metaDamageMultiplier;
         }
 
         private float GetRuntimeConductivityActivationThreshold()

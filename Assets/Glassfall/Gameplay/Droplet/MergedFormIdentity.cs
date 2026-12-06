@@ -54,13 +54,14 @@ namespace Glassfall.Gameplay.Droplet
         private readonly List<Collider2D> _overlapBuffer = new List<Collider2D>(32);
         private float _runtimeAttractionRadiusMultiplier = 1f;
         private float _runtimeBodyShoveMultiplier = 1f;
+        private float _metaAttractionMultiplier = 1f;
 
         public bool MergedAbilitiesActive =>
             _controller != null &&
             CanUseMergedAbilities(_controller.IsSplitForm);
 
         public float AttractionRadiusFromSurface =>
-            attractionRadiusFromSurface * _runtimeAttractionRadiusMultiplier;
+            attractionRadiusFromSurface * _runtimeAttractionRadiusMultiplier * _metaAttractionMultiplier;
         public float MaximumAttractionSpeed => maximumAttractionSpeed;
         public float BaseBodyShoveSpeed =>
             baseBodyShoveSpeed * _runtimeBodyShoveMultiplier;
@@ -128,6 +129,11 @@ namespace Glassfall.Gameplay.Droplet
         {
             _runtimeBodyShoveMultiplier =
                 Mathf.Max(0f, shoveMultiplier);
+        }
+
+        public void SetMetaAttractionMultiplier(float multiplier)
+        {
+            _metaAttractionMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
         }
 
         public static bool CanUseMergedAbilities(bool isSplitForm)

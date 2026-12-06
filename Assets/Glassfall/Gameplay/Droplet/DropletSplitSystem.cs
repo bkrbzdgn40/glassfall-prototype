@@ -160,6 +160,13 @@ namespace Glassfall.Gameplay.Droplet
             _runtimeSeparationDistanceBonus = Mathf.Max(0f, distanceBonus);
         }
 
+        private float _metaSplitCostMultiplier = 1f;
+
+        public void SetMetaSplitCostMultiplier(float multiplier)
+        {
+            _metaSplitCostMultiplier = Mathf.Clamp(multiplier, 0.25f, 2f);
+        }
+
         public static float CalculateSeparationResistance01(
             float separation,
             float resistanceStartDistance,
@@ -489,7 +496,7 @@ namespace Glassfall.Gameplay.Droplet
         private float GetRuntimeSplitCostRatio()
         {
             EnsureRuntimeSplitCostInitialized();
-            return _runtimeSplitCostRatio;
+            return Mathf.Clamp(_runtimeSplitCostRatio * _metaSplitCostMultiplier, 0f, 0.99f);
         }
 
         private void EnsureRuntimeSplitCostInitialized()

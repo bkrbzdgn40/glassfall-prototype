@@ -20,9 +20,9 @@ namespace Glassfall.Gameplay.Droplet
         public float MaxSpeed => _movement != null
             ? _movement.GetEffectiveMaxSpeed(
                 SurfaceSpeedMultiplier * WetnessSpeedMultiplier *
-                FormSpeedMultiplier)
+                FormSpeedMultiplier * _metaMoveSpeedMultiplier)
             : maxSpeed * CalculateSpeedModifier(mass) *
-              FormSpeedMultiplier *
+              FormSpeedMultiplier * _metaMoveSpeedMultiplier *
               SurfaceSpeedMultiplier * WetnessSpeedMultiplier;
 
         public float BaseMaxSpeed => maxSpeed;
@@ -118,6 +118,7 @@ namespace Glassfall.Gameplay.Droplet
         private bool _isSplitForm;
         private bool _acceptOneShotCommands = true;
         private bool _massHotkeysEnabled = true;
+        private float _metaMoveSpeedMultiplier = 1f;
 
         private void Awake()
         {
@@ -177,7 +178,7 @@ namespace Glassfall.Gameplay.Droplet
                 command.MoveDirection * _movementInputPolarity,
                 dt,
                 SurfaceSpeedMultiplier * WetnessSpeedMultiplier *
-                FormSpeedMultiplier,
+                FormSpeedMultiplier * _metaMoveSpeedMultiplier,
                 SurfaceDragMultiplier * WetnessDragMultiplier,
                 SurfaceAccelerationMultiplier,
                 SurfaceResponseMultiplier);
@@ -251,6 +252,11 @@ namespace Glassfall.Gameplay.Droplet
         public void ConfigureMergedMovement(float speedMultiplier)
         {
             mergedSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.75f, 1f);
+        }
+
+        public void SetMetaMoveSpeedMultiplier(float multiplier)
+        {
+            _metaMoveSpeedMultiplier = Mathf.Clamp(multiplier, 0.5f, 2f);
         }
 
         public void ResetToSpawn()
