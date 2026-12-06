@@ -154,6 +154,7 @@ namespace Glassfall.Gameplay.Surface
                 Mathf.Clamp(focus.y + offset.y, b.min.y + 1.2f, b.max.y - 1.2f));
             _telegraphing = true;
             _telegraphElapsed = 0f;
+            GlassfallAudioDirector.PlayLightningTelegraph();
         }
 
         private void ExecuteStrike()
@@ -196,7 +197,7 @@ namespace Glassfall.Gameplay.Surface
                 vfx.PlayWaterSplashDroplets(_strikePos, 10, 1.3f);
             }
 
-            GlassfallAudioDirector.PlaySplitZap();
+            GlassfallAudioDirector.PlayLightningStrike();
             FindAnyObjectByType<CameraFeedbackTarget>()?.PlayCombatImpact(0.85f);
         }
 
