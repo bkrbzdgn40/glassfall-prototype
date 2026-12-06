@@ -1,3 +1,4 @@
+using System;
 using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Link;
 using Glassfall.Gameplay.Wetness;
@@ -30,6 +31,8 @@ namespace Glassfall.Gameplay.Combat
         private bool _takingLinkDamage;
         private float _conductivity01;
         private float _nextSparkTime;
+
+        public event Action<HeatDryer> Defeated;
 
         public Vector2 Position => transform.position;
         public float InteractionRadius => interactionRadius;
@@ -147,6 +150,7 @@ namespace Glassfall.Gameplay.Combat
                     4);
             }
             _linkSystem?.TryAddCombinedMassReward(massReward);
+            Defeated?.Invoke(this);
             gameObject.SetActive(false);
         }
 

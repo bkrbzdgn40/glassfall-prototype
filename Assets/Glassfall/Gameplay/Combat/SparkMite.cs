@@ -1,3 +1,4 @@
+using System;
 using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Link;
 using Glassfall.Gameplay.Run;
@@ -40,6 +41,8 @@ namespace Glassfall.Gameplay.Combat
         private float _nextContactTime;
         private float _spawnedAtTime;
         private float _nextSparkTime;
+
+        public event Action<SparkMite> Defeated;
 
         public Vector2 Position => transform.position;
         public float InteractionRadius => interactionRadius;
@@ -187,6 +190,7 @@ namespace Glassfall.Gameplay.Combat
                     2);
             }
             _linkSystem?.TryAddCombinedMassReward(massReward);
+            Defeated?.Invoke(this);
             gameObject.SetActive(false);
         }
 
