@@ -492,8 +492,10 @@ namespace Glassfall.Presentation
                 combatPulse = 0.94f;
             }
 
+            float miniBossScale = _hunter.MiniBossScaleMultiplier;
+            _stalkerSpriteVisual?.SetWorldSizeMultiplier(miniBossScale);
             transform.localScale =
-                Vector3.one * conductivePulse * hitPulse * combatPulse * entranceScale;
+                Vector3.one * conductivePulse * hitPulse * combatPulse * entranceScale * miniBossScale;
 
             // Continuous cutting sparks + micro hit-jitter while link slices the hunter
             if (takingLinkDamage)

@@ -110,14 +110,19 @@ namespace Glassfall.Gameplay.Rewards
 
         public MidRunReward[] CopyCollectedRewards()
         {
-            if (_completedRewardsByStep.Count == 0)
+            bool hasStarter = _starterAlchemyReward != MidRunReward.None;
+            int total = _completedRewardsByStep.Count + (hasStarter ? 1 : 0);
+            if (total == 0)
                 return Array.Empty<MidRunReward>();
 
             List<int> steps = new List<int>(_completedRewardsByStep.Keys);
             steps.Sort();
-            MidRunReward[] result = new MidRunReward[steps.Count];
+            MidRunReward[] result = new MidRunReward[total];
+            int writeIdx = 0;
+            if (hasStarter)
+                result[writeIdx++] = _starterAlchemyReward;
             for (int i = 0; i < steps.Count; i++)
-                result[i] = _completedRewardsByStep[steps[i]];
+                result[writeIdx++] = _completedRewardsByStep[steps[i]];
             return result;
         }
 

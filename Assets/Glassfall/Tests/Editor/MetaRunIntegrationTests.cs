@@ -211,6 +211,103 @@ namespace Glassfall.Tests
             }
         }
 
+        [Test]
+        public void CoreBreakerAppliesSingleMultiplierToCoreCritStaggerWithoutDoubleScaling()
+        {
+            GameObject hunterObj = new GameObject("CoreBreakerStaggerTest");
+            try
+            {
+                Type hunterType = Type.GetType(HunterTypeName, true);
+                Type zoneType = Type.GetType("Glassfall.Gameplay.Combat.BossHitZone, Assembly-CSharp", true);
+                Component hunter = hunterObj.AddComponent(hunterType);
+
+                // Baseline (1.0x meta)
+                Invoke(hunter, "ConfigureBossTier", true, "TEST BOSS", 12f, 1.38f, 0);
+                Invoke(hunter, "SetMetaCritAndStaggerMultiplier", 1.0f);
+                object coreZone = Enum.Parse(zoneType, "CoreCrit");
+                Invoke(hunter, "ApplyBossPrecisionDamage", 2.0f, coreZone, Vector2.zero, true);
+                float baseStagger01 = (float)GetProp(hunter, "BossStagger01");
+
+                // Max CoreBreaker (1.24x meta)
+                Invoke(hunter, "ConfigureBossTier", true, "TEST BOSS", 12f, 1.38f, 0);
+                Invoke(hunter, "SetMetaCritAndStaggerMultiplier", 1.24f);
+                Invoke(hunter, "ApplyBossPrecisionDamage", 2.0f, coreZone, Vector2.zero, true);
+                float boostedStagger01 = (float)GetProp(hunter, "BossStagger01");
+
+                Assert.That(baseStagger01, Is.GreaterThan(0f));
+                float ratio = boostedStagger01 / baseStagger01;
+                Assert.That(ratio, Is.EqualTo(1.24f).Within(0.015f),
+                    "CoreBreaker must scale CoreCrit stagger by 1.24x, not 1.24^2 = 1.54x");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(hunterObj);
+            }
+        }
+
+        [Test]
+        public void MiniBossScaleMultiplierPreservedOnArcHunterAndPixelSprite()
+        {
+            GameObject hunterObj = new GameObject("MiniBossScaleTest");
+            try
+            {
+                Component hunter = hunterObj.AddComponent(Type.GetType(HunterTypeName, true));
+                Component spriteVis = hunterObj.AddComponent(
+                    Type.GetType("Glassfall.Presentation.PixelEnemySpriteVisual, Assembly-CSharp", true));
+                Type archType = Type.GetType("Glassfall.Presentation.PixelEnemyArchetype, Assembly-CSharp", true);
+                Invoke(spriteVis, "Configure", Enum.Parse(archType, "GlassStalker"), 1.32f);
+
+                Invoke(hunter, "ConfigureMiniBossTier", true, 1.35f, 1.18f);
+                Assert.That((float)GetProp(hunter, "MiniBossScaleMultiplier"), Is.EqualTo(1.18f).Within(0.001f));
+
+                Invoke(spriteVis, "SetWorldSizeMultiplier", 1.18f);
+                Assert.That((float)GetProp(spriteVis, "EffectiveWorldSize"), Is.EqualTo(1.32f * 1.18f).Within(0.005f));
+
+                // Resetting or configuring WorldBoss must clear MiniBossScaleMultiplier back to 1.0f
+                Invoke(hunter, "ConfigureBossTier", true, "BOSS", 12f, 1.38f, 0);
+                Assert.That((float)GetProp(hunter, "MiniBossScaleMultiplier"), Is.EqualTo(1.0f).Within(0.001f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(hunterObj);
+            }
+        }
+
+        [Test]
+        public void StarterAlchemyRewardAppearsInCollectedRewardsAndDropletExposesMetaSpeed()
+        {
+            GameObject root = new GameObject("StarterCollectedTestRoot");
+            GameObject player = new GameObject("Player");
+            try
+            {
+                player.AddComponent<Rigidbody2D>();
+                player.AddComponent<CircleCollider2D>();
+                player.AddComponent(Type.GetType(InputTypeName, true));
+                Component droplet = player.AddComponent(Type.GetType(DropletTypeName, true));
+                Component split = player.AddComponent(Type.GetType(SplitTypeName, true));
+                Component merge = player.AddComponent(Type.GetType("Glassfall.Gameplay.Droplet.DropletMergeSystem, Assembly-CSharp", true));
+                Component link = root.AddComponent(Type.GetType(LinkTypeName, true));
+                Invoke(link, "Configure", split);
+                Component combat = root.AddComponent(Type.GetType(CombatTypeName, true));
+                Invoke(combat, "Configure", link, null);
+                Component rewards = root.AddComponent(Type.GetType(RewardCtrlTypeName, true));
+                Invoke(rewards, "Configure", split, merge, combat, null, null, null, null);
+
+                Invoke(droplet, "SetMetaMoveSpeedMultiplier", 1.15f);
+                Assert.That((float)GetProp(droplet, "MetaMoveSpeedMultiplier"), Is.EqualTo(1.15f).Within(0.001f));
+
+                object granted = Invoke(rewards, "TryGrantRandomStarterReward");
+                Array collected = (Array)Invoke(rewards, "CopyCollectedRewards");
+                Assert.That(collected.Length, Is.EqualTo(1), "StarterAlchemy reward must appear in CopyCollectedRewards for Pause Menu");
+                Assert.That(collected.GetValue(0).ToString(), Is.EqualTo(granted.ToString()));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(player);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
         private static string CaptureOfferSignature(Component rewards)
         {
             return $"{Invoke(rewards, "GetActiveChoice", 0)}|{Invoke(rewards, "GetActiveChoice", 1)}|{Invoke(rewards, "GetActiveChoice", 2)}";

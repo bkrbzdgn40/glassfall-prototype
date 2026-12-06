@@ -106,21 +106,24 @@ namespace Glassfall.Tests.PlayMode
                 int runXp = (int)GetProperty(runCtrl, "RunXpEarned");
                 Assert.That(runXp, Is.GreaterThanOrEqualTo(85), "Defeating Mini-Boss must bank at least 85 XP");
 
-                // 5. Level up & spend 1 point via MetaSkillTreeOverlay flow
+                // 5. Level up & spend 2 points via MetaSkillTreeOverlay flow (StartingMass + SurfaceSpeed)
                 store.GetMethod("AwardXp", BindingFlags.Public | BindingFlags.Static)
-                    .Invoke(null, new object[] { 120, false });
+                    .Invoke(null, new object[] { 320, false });
                 skillOverlay.GetMethod("Open", BindingFlags.Public | BindingFlags.Static)
                     .Invoke(null, new object[] { false, false });
                 Assert.That((bool)skillOverlay.GetProperty("IsOpen", BindingFlags.Public | BindingFlags.Static).GetValue(null), Is.True);
 
-                bool invested = (bool)store.GetMethod("TryInvestPoint", BindingFlags.Public | BindingFlags.Static)
+                bool investedMass = (bool)store.GetMethod("TryInvestPoint", BindingFlags.Public | BindingFlags.Static)
                     .Invoke(null, new object[] { Enum.Parse(nodeIdType, "StartingMass") });
-                Assert.That(invested, Is.True, "Should invest 1 skill point into StartingMass");
+                bool investedSpeed = (bool)store.GetMethod("TryInvestPoint", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, new object[] { Enum.Parse(nodeIdType, "SurfaceSpeed") });
+                Assert.That(investedMass, Is.True, "Should invest 1 skill point into StartingMass");
+                Assert.That(investedSpeed, Is.True, "Should invest 1 skill point into SurfaceSpeed");
 
                 skillOverlay.GetMethod("Close", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
                 Assert.That((bool)skillOverlay.GetProperty("IsOpen", BindingFlags.Public | BindingFlags.Static).GetValue(null), Is.False);
 
-                // 6. Start a fresh run (reload Prototype) -> verify StartingMass (+1.5) applies at run start!
+                // 6. Start a fresh run (reload Prototype) -> verify StartingMass (+1.5) & SurfaceSpeed mirror inheritance!
                 AsyncOperation reloadOp = SceneManager.LoadSceneAsync("Prototype", LoadSceneMode.Single);
                 while (!reloadOp.isDone)
                     yield return null;
@@ -130,6 +133,7 @@ namespace Glassfall.Tests.PlayMode
                 runCtrl = FindByTypeName("Glassfall.Gameplay.Run.MicroRunController, Assembly-CSharp");
                 buildCtrl = FindByTypeName("Glassfall.Gameplay.Builds.MicroBuildChoiceController, Assembly-CSharp");
                 dropletCtrl = FindByTypeName("Glassfall.Gameplay.Droplet.DropletController, Assembly-CSharp");
+                Component splitSys = FindByTypeName("Glassfall.Gameplay.Droplet.DropletSplitSystem, Assembly-CSharp");
 
                 float massBeforeRun = (float)GetProperty(dropletCtrl, "CurrentMass");
                 Invoke(buildCtrl, "TryChoose", Enum.Parse(buildEnum, "ConductiveFocus"));
@@ -143,6 +147,17 @@ namespace Glassfall.Tests.PlayMode
                 Assert.That(massBonus, Is.EqualTo(1.5f).Within(0.001f));
                 Assert.That(massAfterRunStart, Is.GreaterThanOrEqualTo(massBeforeRun + 1.4f),
                     "StartingMass skill node must apply to next run's droplet mass");
+
+                // Split droplet and verify Mirror inherits SurfaceSpeed (1.05x) cleanly!
+                Invoke(dropletCtrl, "SetMass", 14f);
+                yield return new WaitForFixedUpdate();
+                InvokeNonPublic(splitSys, "TrySplit", Vector2.right);
+                yield return null;
+                Component mirrorCtrl = (Component)GetProperty(splitSys, "MirrorController");
+                Assert.That(mirrorCtrl, Is.Not.Null, "MirrorController should exist after split");
+                Assert.That((float)GetProperty(mirrorCtrl, "MetaMoveSpeedMultiplier"), Is.EqualTo(1.05f).Within(0.001f),
+                    "Mirror droplet must inherit SurfaceSpeed meta move-speed multiplier on split");
+
                 Assert.That(consoleErrors, Is.Empty, "Console errors detected:\n" + string.Join("\n", consoleErrors));
             }
             finally

@@ -1450,15 +1450,15 @@ namespace Glassfall.Gameplay.Run
             _isWaveAssaultActive = false;
             _supportDirector?.SwitchToMiniBossTrickle();
 
-            // Place Mini-Boss safely away from the player if the player is standing on the beacon
+            // Place Mini-Boss safely away from the player (>= 4.5u per spec) so it never spawns inside melee range
             Vector2 playerPos = GetPlayerFocusPosition();
             Vector2 spawnPos = arcHunter.transform.position;
-            if (Vector2.Distance(spawnPos, playerPos) < 2.6f)
+            if (Vector2.Distance(spawnPos, playerPos) < 4.5f)
             {
                 Vector2 offsetDir = (spawnPos - playerPos).sqrMagnitude > 0.01f
                     ? (spawnPos - playerPos).normalized
                     : Vector2.right;
-                spawnPos = playerPos + offsetDir * 3.4f;
+                spawnPos = playerPos + offsetDir * 4.6f;
                 if (arcHunter.PlayableBounds != null)
                 {
                     Bounds b = arcHunter.PlayableBounds.bounds;

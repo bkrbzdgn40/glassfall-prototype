@@ -360,8 +360,8 @@ namespace Glassfall.Presentation
                         spec.EffectSummaryTr,
                         _nodeEffectStyle);
 
-                    // Transparent button hit area
-                    if (GUI.Button(cardRect, GUIContent.none, GUIStyle.none))
+                    // Transparent button hit area (ignore clicks while fading out)
+                    if (_isOpen && GUI.Button(cardRect, GUIContent.none, GUIStyle.none))
                     {
                         if (canInvest && MetaProgressionStore.TryInvestPoint(spec.Id))
                         {
@@ -438,7 +438,7 @@ namespace Glassfall.Presentation
                 bool hover = respecRect.Contains(mousePos);
                 GlassUiTheme.DrawGlassPill(respecRect, new Color(1f, 0.56f, 0.36f, 1f), alpha, hover ? 0.34f : 0.16f);
                 GUI.color = new Color(1f, 0.92f, 0.88f, alpha);
-                if (GUI.Button(respecRect, "↺ PUANLARI SIFIRLA", _buttonStyle))
+                if (_isOpen && GUI.Button(respecRect, "↺ PUANLARI SIFIRLA", _buttonStyle))
                 {
                     MetaProgressionStore.RespecAll();
                     GlassfallAudioDirector.PlayDropletPop(0.82f, 0.90f);
@@ -450,7 +450,7 @@ namespace Glassfall.Presentation
             bool closeHover = closeRect.Contains(mousePos);
             GlassUiTheme.DrawGlassPill(closeRect, new Color(0.24f, 0.94f, 0.88f, 1f), alpha, closeHover ? 0.36f : 0.18f);
             GUI.color = new Color(0.95f, 1f, 0.99f, alpha);
-            if (GUI.Button(closeRect, "KAPAT  [ESC]", _buttonStyle))
+            if (_isOpen && GUI.Button(closeRect, "KAPAT  [ESC]", _buttonStyle))
             {
                 GlassfallAudioDirector.PlayDropletPop(0.75f, 1.0f);
                 Close();

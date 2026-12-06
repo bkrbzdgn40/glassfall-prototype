@@ -23,6 +23,7 @@ namespace Glassfall.Gameplay.Combat
         private float _waveElapsed;
         private float _spawnCooldown;
         private int _spawnSerial;
+        private float _dryerChanceAccum;
         private Vector2 _encounterCenter;
         private Func<Vector2> _playerPositionProvider;
         private SplitLinkCombat _combat;
@@ -82,6 +83,7 @@ namespace Glassfall.Gameplay.Combat
             _waveElapsed = 0f;
             _spawnCooldown = _waveProfile.SpawnIntervalSeconds * 0.65f;
             _spawnSerial = 0;
+            _dryerChanceAccum = 0f;
 
             if (_combat == null || _linkSystem == null)
                 return;
@@ -153,7 +155,16 @@ namespace Glassfall.Gameplay.Combat
                         for (int b = 0; b < batch; b++)
                         {
                             bool canDryer = _wetnessField != null && _waveKills >= _waveProfile.DryerUnlockKillCount;
-                            bool spawnDryer = canDryer && ((_spawnSerial % 5) / 5f) < _waveProfile.DryerChance01;
+                            bool spawnDryer = false;
+                            if (canDryer && _waveProfile.DryerChance01 > 0f)
+                            {
+                                _dryerChanceAccum += _waveProfile.DryerChance01;
+                                if (_dryerChanceAccum >= 1f)
+                                {
+                                    _dryerChanceAccum -= 1f;
+                                    spawnDryer = true;
+                                }
+                            }
                             SpawnSingleEnemy(spawnDryer, playerPos, isOpeningPack: false, b, batch);
                         }
                     }

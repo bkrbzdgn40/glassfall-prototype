@@ -24,6 +24,7 @@ namespace Glassfall.Presentation
 
         private PixelEnemyArchetype _archetype;
         private float _worldSize = 1.0f;
+        private float _worldSizeMultiplier = 1.0f;
         private GameObject _visualChild;
         private SpriteRenderer _renderer;
         private Material _unlitMat;
@@ -36,13 +37,21 @@ namespace Glassfall.Presentation
         private float _hitFlash;
         private bool _isHidden;
 
+        public float EffectiveWorldSize => _worldSize * _worldSizeMultiplier;
+
         public void Configure(PixelEnemyArchetype archetype, float desiredWorldSize)
         {
             _archetype = archetype;
             _worldSize = Mathf.Max(0.25f, desiredWorldSize);
+            _worldSizeMultiplier = 1f;
             _lastPosition = transform.position;
             EnsureVisual();
             LoadFrames();
+        }
+
+        public void SetWorldSizeMultiplier(float multiplier)
+        {
+            _worldSizeMultiplier = Mathf.Max(0.25f, multiplier);
         }
 
         public void SetHidden(bool hidden)
@@ -94,7 +103,7 @@ namespace Glassfall.Presentation
             _lastPosition = transform.position;
 
             float parentScale = Mathf.Max(0.2f, transform.localScale.x);
-            float baseScale = _worldSize / parentScale;
+            float baseScale = EffectiveWorldSize / parentScale;
 
             switch (_archetype)
             {

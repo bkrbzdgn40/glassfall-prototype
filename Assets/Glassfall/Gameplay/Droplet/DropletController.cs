@@ -254,6 +254,8 @@ namespace Glassfall.Gameplay.Droplet
             mergedSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.75f, 1f);
         }
 
+        public float MetaMoveSpeedMultiplier => _metaMoveSpeedMultiplier;
+
         public void SetMetaMoveSpeedMultiplier(float multiplier)
         {
             _metaMoveSpeedMultiplier = Mathf.Clamp(multiplier, 0.5f, 2f);

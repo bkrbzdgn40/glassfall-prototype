@@ -451,6 +451,7 @@ namespace Glassfall.Gameplay.Droplet
                 mirrorObject.GetComponent<DropletWetnessSensor>();
             mirrorWetness?.Refresh(mirrorPosition);
             mirrorController.ConfigureSplitRole(-1f, false, false, true);
+            mirrorController.SetMetaMoveSpeedMultiplier(_primaryController.MetaMoveSpeedMultiplier);
 
             _primaryController.ConfigureSplitRole(1f, true, false, true);
             _primaryController.SetMass(childMass);

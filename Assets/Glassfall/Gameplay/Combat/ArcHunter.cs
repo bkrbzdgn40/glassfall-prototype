@@ -284,6 +284,7 @@ namespace Glassfall.Gameplay.Combat
 
         // Mini-Boss & Meta Skill Tree bonuses
         private bool _isMiniBoss;
+        private float _miniBossScaleMultiplier = 1f;
         private float _metaCritAndStaggerMultiplier = 1f;
 
         public event Action<BossCombatPopupEvent> BossCombatPopup;
@@ -300,6 +301,7 @@ namespace Glassfall.Gameplay.Combat
             : Mathf.Clamp01(_health / EffectiveMaxHealth);
         public bool IsWorldBoss => _isWorldBoss;
         public bool IsMiniBoss => _isMiniBoss;
+        public float MiniBossScaleMultiplier => _isMiniBoss ? _miniBossScaleMultiplier : 1f;
         public bool IsPhase2Enraged => _isPhase2Enraged;
         public int BossWorldIndex => _bossWorldIndex;
         public string BossDisplayTitle => _bossDisplayTitle;
@@ -604,6 +606,7 @@ namespace Glassfall.Gameplay.Combat
         {
             _isWorldBoss = isWorldBoss;
             _isMiniBoss = false;
+            _miniBossScaleMultiplier = 1f;
             _isPhase2Enraged = false;
             _bossWorldIndex = worldIndex;
             _bossDisplayTitle = displayTitle;
@@ -623,15 +626,14 @@ namespace Glassfall.Gameplay.Combat
         {
             _isWorldBoss = false;
             _isMiniBoss = enabled;
+            _miniBossScaleMultiplier = enabled ? Mathf.Max(1f, scaleMultiplier) : 1f;
             _isPhase2Enraged = false;
             _bossDisplayTitle = null;
             _effectiveMaxHealth = enabled
                 ? Mathf.Max(0.1f, maxHealth * Mathf.Max(1f, healthMultiplier))
                 : maxHealth;
             _health = _effectiveMaxHealth;
-            transform.localScale = enabled
-                ? Vector3.one * Mathf.Max(1f, scaleMultiplier)
-                : Vector3.one;
+            transform.localScale = Vector3.one * _miniBossScaleMultiplier;
             ResetBossFairFightState(active: false);
             UpdateDiagnostics();
         }
@@ -766,14 +768,17 @@ namespace Glassfall.Gameplay.Combat
                 ? BossHitZone.StaggerCrit
                 : (inDesperation && zone == BossHitZone.CoreCrit ? BossHitZone.CoreCrit : zone);
 
-            float mult = BossFairFightRules.CalculateDamageMultiplier(resolvedZone, inPunish);
+            float baseMult = BossFairFightRules.CalculateDamageMultiplier(resolvedZone, inPunish);
+            float mult = baseMult;
             if (resolvedZone == BossHitZone.CoreCrit || resolvedZone == BossHitZone.StaggerCrit)
                 mult *= _metaCritAndStaggerMultiplier;
             float scaledRaw = isBurst ? rawAmount * BossFairFightRules.BossBurstDamageScale : rawAmount;
+            float preMetaDamage = scaledRaw * baseMult;
             float finalDamage = scaledRaw * mult;
             if (isBurst)
             {
                 float maxSingleBurst = EffectiveMaxHealth * BossFairFightRules.BossSingleHitMaxHpFraction;
+                preMetaDamage = Mathf.Min(preMetaDamage, maxSingleBurst);
                 finalDamage = Mathf.Min(finalDamage, maxSingleBurst);
             }
 
@@ -787,7 +792,8 @@ namespace Glassfall.Gameplay.Combat
             }
 
             // Step 10 (Part 2): Build Stagger bar (heavily from Core Crits & Bursts, barely from Armor).
-            float staggerGain = BossFairFightRules.CalculateStaggerGain(resolvedZone, finalDamage, isBurst) * _metaCritAndStaggerMultiplier;
+            // Use pre-meta damage so CoreBreaker scales stagger once by _metaCritAndStaggerMultiplier (not squared).
+            float staggerGain = BossFairFightRules.CalculateStaggerGain(resolvedZone, preMetaDamage, isBurst) * _metaCritAndStaggerMultiplier;
             if (staggerGain > 0f && _bossFightState != BossFightState.Staggered && !inDesperation)
             {
                 _bossStaggerCurrent = Mathf.Min(BossStaggerMax, _bossStaggerCurrent + staggerGain);
