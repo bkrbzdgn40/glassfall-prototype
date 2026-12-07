@@ -237,11 +237,20 @@ namespace Glassfall.Presentation
                 targetEnvelope,
                 unscaledDeltaTime / Mathf.Max(0.01f, fadeSeconds));
 
-            if (conductionLoopSource == null || conductionLoopClip == null)
+            AudioClip activeConduction = Application.isPlaying
+                ? (GlassfallAudioDirector.GetActiveConductionLoopClip() ?? conductionLoopClip)
+                : conductionLoopClip;
+
+            if (conductionLoopSource == null || activeConduction == null)
                 return;
 
-            if (conductionLoopSource.clip != conductionLoopClip)
-                conductionLoopSource.clip = conductionLoopClip;
+            if (conductionLoopSource.clip != activeConduction)
+            {
+                bool wasPlaying = conductionLoopSource.isPlaying;
+                conductionLoopSource.clip = activeConduction;
+                if (wasPlaying && _conductionEnvelope > 0.001f)
+                    conductionLoopSource.Play();
+            }
 
             if (_conductionEnvelope > 0.001f && !conductionLoopSource.isPlaying)
                 conductionLoopSource.Play();

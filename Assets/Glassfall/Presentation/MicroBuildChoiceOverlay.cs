@@ -114,14 +114,9 @@ namespace Glassfall.Presentation
             float top = (Screen.height - totalHeight) * 0.5f;
 
             GUI.Label(
-                new Rect(left, top, totalWidth, 44f),
+                new Rect(left, top + 14f, totalWidth, 44f),
                 "REZONANSINI SEÇ",
                 _headerStyle);
-
-            GUI.Label(
-                new Rect(left, top + 44f, totalWidth, 26f),
-                "Bir prizma kartına tıkla veya  1  ·  2  ·  3  tuşlarına bas",
-                _hintStyle);
 
             // Top-right quick Liquid Form badge & switcher before locking in Build
             if (_liquidPillStyle == null)

@@ -1,6 +1,7 @@
 using System;
 using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Link;
+using Glassfall.Gameplay.Run;
 using Glassfall.Gameplay.Wetness;
 using Glassfall.Presentation;
 using UnityEngine;
@@ -10,20 +11,35 @@ namespace Glassfall.Gameplay.Combat
     [DisallowMultipleComponent]
     public sealed class HeatDryer : MonoBehaviour, ISplitLinkTarget
     {
-        private const int RingSegments = 32;
+        private const int RingSegments = 36;
+        private const float SafeMassFloor = 2.6f;
 
         [SerializeField] private float maxHealth = 7.0f;
-        [SerializeField] private float moveSpeed = 1.35f;
+        [SerializeField] private float moveSpeed = 1.45f;
         [SerializeField] private float interactionRadius = 0.40f;
         [SerializeField] private float dryRadius = 1.65f;
         [SerializeField] private float evaporatePerSecond = 0.85f;
         [SerializeField] private float massReward = 1.0f;
 
+        [Header("Thermal Combat")]
+        [SerializeField] private float spawnGraceSeconds = 0.90f;
+        [SerializeField] private float auraScorchInterval = 0.80f;
+        [SerializeField] private float auraContaminationPerTick = 0.045f;
+        [SerializeField] private float auraMassEvapPerSecond = 0.32f;
+        [SerializeField] private float pulseTriggerRadius = 1.45f;
+        [SerializeField] private float overheatChargeDuration = 0.65f;
+        [SerializeField] private float overheatCooldown = 2.55f;
+        [SerializeField] private float overheatContamination = 0.095f;
+        [SerializeField] private float contactContamination = 0.055f;
+        [SerializeField] private float contactCooldown = 1.35f;
+
         private SplitLinkSystem _linkSystem;
         private WetnessField _wetnessField;
+        private ContaminationSystem _contamination;
         private Collider2D _playableBounds;
         private LineRenderer _coreRing;
         private LineRenderer _heatAuraRing;
+        private LineRenderer _overheatTelegraphRing;
         private Material _ringMaterial;
         private PixelEnemySpriteVisual _spriteVisual;
         private float _health;
@@ -31,25 +47,50 @@ namespace Glassfall.Gameplay.Combat
         private bool _takingLinkDamage;
         private float _conductivity01;
         private float _nextSparkTime;
+        private float _spawnedAtTime;
+        private float _auraExposureTimer;
+        private float _nextSizzleVfxTime;
+        private float _nextContactTime;
+        private float _nextOverheatTime;
+        private float _overheatChargeElapsed;
+        private bool _isChargingOverheat;
+        private bool _isScorchingPlayer;
+        private float _overheatFlashRemaining;
         private bool _enteredPlayableBounds = true;
 
         public event Action<HeatDryer> Defeated;
 
         public Vector2 Position => transform.position;
         public float InteractionRadius => interactionRadius;
+        public float DryRadius => dryRadius;
         public bool IsDefeated => _defeated;
         public bool IsActiveTarget => !_defeated && isActiveAndEnabled && gameObject.activeInHierarchy;
+        public bool IsChargingOverheat => _isChargingOverheat;
+        public bool IsScorchingPlayer => _isScorchingPlayer;
+        public float OverheatCharge01 => _isChargingOverheat
+            ? Mathf.Clamp01(_overheatChargeElapsed / Mathf.Max(overheatChargeDuration, 0.05f))
+            : 0f;
 
         public void Configure(
             SplitLinkSystem linkSystem,
             WetnessField wetnessField,
-            Collider2D bounds)
+            Collider2D bounds,
+            ContaminationSystem contamination = null)
         {
             _linkSystem = linkSystem;
             _wetnessField = wetnessField;
             _playableBounds = bounds;
+            _contamination = contamination != null ? contamination : FindAnyObjectByType<ContaminationSystem>();
             _health = maxHealth;
             _defeated = false;
+            _spawnedAtTime = Time.time;
+            _auraExposureTimer = 0f;
+            _nextContactTime = Time.time + spawnGraceSeconds;
+            _nextOverheatTime = Time.time + spawnGraceSeconds + 0.55f;
+            _isChargingOverheat = false;
+            _isScorchingPlayer = false;
+            _overheatChargeElapsed = 0f;
+            _overheatFlashRemaining = 0f;
             _enteredPlayableBounds = IsInsidePlayableBounds(transform.position);
             EnsureVisuals();
         }
@@ -57,6 +98,9 @@ namespace Glassfall.Gameplay.Combat
         private void Awake()
         {
             _health = maxHealth;
+            _spawnedAtTime = Time.time;
+            _nextContactTime = Time.time + spawnGraceSeconds;
+            _nextOverheatTime = Time.time + spawnGraceSeconds + 0.55f;
             EnsureVisuals();
         }
 
@@ -86,24 +130,40 @@ namespace Glassfall.Gameplay.Combat
             if (_defeated)
                 return;
 
+            StepBehavior(Time.deltaTime);
+            UpdateVisuals();
+        }
+
+        public void StepCombatForTest(float dt)
+        {
+            if (_defeated)
+                return;
+
+            StepBehavior(Mathf.Max(0f, dt));
+        }
+
+        private void StepBehavior(float dt)
+        {
+            if (_contamination == null)
+                _contamination = FindAnyObjectByType<ContaminationSystem>();
+
+            if (_overheatFlashRemaining > 0f)
+                _overheatFlashRemaining = Mathf.Max(0f, _overheatFlashRemaining - dt);
+
             Vector2 current = transform.position;
             if (!_enteredPlayableBounds && IsInsidePlayableBounds(current))
                 _enteredPlayableBounds = true;
 
+            DropletController nearest = GetNearestDroplet();
+            Vector2 toPlayer = nearest != null
+                ? (Vector2)nearest.transform.position - current
+                : Vector2.zero;
+            float distToPlayer = toPlayer.magnitude;
+            Vector2 toPlayerDir = distToPlayer > 0.001f ? toPlayer / distToPlayer : Vector2.zero;
+            bool farFromPlayer = nearest != null && distToPlayer > 6.8f;
+
             Vector2 moveDir;
             float speedMult = 1f;
-            bool farFromPlayer = false;
-            Vector2 toPlayerDir = Vector2.zero;
-            if (_linkSystem != null && _linkSystem.SplitSystem != null &&
-                _linkSystem.SplitSystem.PrimaryTransform != null)
-            {
-                Vector2 toPlayer = (Vector2)_linkSystem.SplitSystem.PrimaryTransform.position - current;
-                float dist = toPlayer.magnitude;
-                farFromPlayer = dist > 7.5f;
-                if (dist > 0.001f)
-                    toPlayerDir = toPlayer / dist;
-            }
-
             if (!_enteredPlayableBounds || farFromPlayer)
             {
                 moveDir = toPlayerDir.sqrMagnitude > 0.001f
@@ -111,17 +171,216 @@ namespace Glassfall.Gameplay.Combat
                     : (_playableBounds != null
                         ? ((Vector2)_playableBounds.bounds.center - current).normalized
                         : Vector2.zero);
-                speedMult = !_enteredPlayableBounds ? 1.55f : 1.45f;
+                speedMult = !_enteredPlayableBounds ? 1.60f : 1.45f;
+            }
+            else if (_isChargingOverheat)
+            {
+                // Slow menacing lock-on while charging the thermal burst.
+                moveDir = distToPlayer > 0.55f ? toPlayerDir : Vector2.zero;
+                speedMult = 0.28f;
+            }
+            else if (nearest != null && distToPlayer < 0.72f)
+            {
+                // Strafe/pressure around the player instead of sitting dead still on top of them.
+                Vector2 perp = new Vector2(-toPlayerDir.y, toPlayerDir.x);
+                moveDir = (perp * 0.75f - toPlayerDir * 0.45f).normalized;
+                speedMult = 0.90f;
             }
             else
             {
-                moveDir = ChooseWettestDirection(current);
+                Vector2 wetDir = ChooseWettestDirection(current);
+                if (nearest != null && distToPlayer <= 4.2f && toPlayerDir.sqrMagnitude > 0.001f)
+                    moveDir = (wetDir * 0.45f + toPlayerDir * 0.55f).normalized;
+                else
+                    moveDir = wetDir;
             }
 
-            Vector2 next = current + moveDir * (moveSpeed * speedMult * Time.deltaTime);
+            Vector2 next = current + moveDir * (moveSpeed * speedMult * dt);
             transform.position = _enteredPlayableBounds ? Constrain(next) : next;
 
-            UpdateVisuals();
+            // Recompute after movement for accurate combat checks
+            current = transform.position;
+            if (nearest != null)
+            {
+                toPlayer = (Vector2)nearest.transform.position - current;
+                distToPlayer = toPlayer.magnitude;
+            }
+
+            bool graceEnded = Time.time >= _spawnedAtTime + spawnGraceSeconds;
+            StepThermalCombat(dt, nearest, toPlayer, distToPlayer, graceEnded);
+        }
+
+        private void StepThermalCombat(
+            float dt,
+            DropletController nearest,
+            Vector2 toPlayer,
+            float distToPlayer,
+            bool graceEnded)
+        {
+            _isScorchingPlayer = false;
+            if (nearest == null || !graceEnded)
+            {
+                _auraExposureTimer = Mathf.Max(0f, _auraExposureTimer - dt * 1.5f);
+                return;
+            }
+
+            float playerRadius = nearest.CurrentRadius;
+            float auraReach = dryRadius + playerRadius;
+            bool insideAura = distToPlayer <= auraReach;
+
+            // 1. Overheat Thermal Pulse Attack (Telegraph -> Blast -> Recoil)
+            if (_isChargingOverheat)
+            {
+                _overheatChargeElapsed += dt;
+                if (Time.time >= _nextSizzleVfxTime)
+                {
+                    _nextSizzleVfxTime = Time.time + 0.14f;
+                    CombatVfxDirector.GetOrCreate()?.PlayHitSparks(
+                        transform.position,
+                        new Color(1.65f, 0.72f, 0.22f, 1f),
+                        3,
+                        0.85f);
+                }
+
+                if (_overheatChargeElapsed >= overheatChargeDuration)
+                    DetonateOverheatPulse();
+            }
+            else if (Time.time >= _nextOverheatTime && distToPlayer <= pulseTriggerRadius + playerRadius)
+            {
+                _isChargingOverheat = true;
+                _overheatChargeElapsed = 0f;
+                GlassfallAudioDirector.PlayHeatDryerCharge();
+            }
+
+            // 2. Continuous Thermal Aura Burn + Mass Evaporation
+            if (insideAura)
+            {
+                _isScorchingPlayer = true;
+                float evapMult = Mathf.Clamp(nearest.LiquidWarmEvaporationMultiplier, 0.4f, 1.8f);
+
+                // Gently boil off droplet mass while trapped inside the heat field
+                if (auraMassEvapPerSecond > 0f && nearest.CurrentMass > SafeMassFloor)
+                {
+                    float nextMass = Mathf.Max(
+                        SafeMassFloor,
+                        nearest.CurrentMass - auraMassEvapPerSecond * evapMult * dt);
+                    nearest.SetMass(nextMass);
+                }
+
+                if (Time.time >= _nextSizzleVfxTime && !_isChargingOverheat)
+                {
+                    _nextSizzleVfxTime = Time.time + 0.28f;
+                    CombatVfxDirector.GetOrCreate()?.PlayHitSparks(
+                        nearest.transform.position,
+                        new Color(1.55f, 0.68f, 0.20f, 0.92f),
+                        2,
+                        0.72f);
+                }
+
+                _auraExposureTimer += dt;
+                if (_auraExposureTimer >= auraScorchInterval)
+                {
+                    _auraExposureTimer -= auraScorchInterval;
+                    float tickDamage = auraContaminationPerTick * Mathf.Lerp(1f, evapMult, 0.65f);
+                    _contamination?.ApplyMinorContaminationHit(tickDamage);
+                    GlassfallAudioDirector.PlayHeatDryerSizzle();
+                }
+            }
+            else
+            {
+                _auraExposureTimer = Mathf.Max(0f, _auraExposureTimer - dt * 1.4f);
+            }
+
+            // 3. Direct Core Contact Scorch & Bounce (never sits harmlessly on top of player)
+            if (Time.time >= _nextContactTime && distToPlayer <= interactionRadius + playerRadius)
+            {
+                _nextContactTime = Time.time + contactCooldown;
+                float evapMult = Mathf.Clamp(nearest.LiquidWarmEvaporationMultiplier, 0.4f, 1.8f);
+                _contamination?.ApplyMinorContaminationHit(contactContamination * Mathf.Lerp(1f, evapMult, 0.4f));
+                GlassfallAudioDirector.PlayHeatDryerSizzle();
+                CombatVfxDirector.GetOrCreate()?.PlayHitSparks(
+                    nearest.transform.position,
+                    new Color(1.65f, 0.58f, 0.16f, 1f),
+                    5,
+                    1.05f);
+
+                Vector2 awayDir = distToPlayer > 0.001f ? -toPlayer / distToPlayer : Vector2.right;
+                transform.position = Constrain((Vector2)transform.position + awayDir * 1.25f);
+            }
+        }
+
+        private void DetonateOverheatPulse()
+        {
+            _isChargingOverheat = false;
+            _overheatChargeElapsed = 0f;
+            _nextOverheatTime = Time.time + overheatCooldown;
+            _overheatFlashRemaining = 0.28f;
+
+            Vector2 center = transform.position;
+            float blastRadius = dryRadius * 1.08f;
+
+            CombatVfxDirector.GetOrCreate()?.PlayHeatPulseBurst(center, blastRadius);
+            GlassfallAudioDirector.PlayHeatDryerPulse();
+
+            // Check both primary & mirror droplets inside the thermal blast
+            bool hitAny = false;
+            Vector2 recoilFrom = Vector2.zero;
+            if (_linkSystem != null && _linkSystem.SplitSystem != null)
+            {
+                hitAny |= TryApplyOverheatHit(_linkSystem.SplitSystem.PrimaryController, center, blastRadius, ref recoilFrom);
+                if (_linkSystem.IsSplit)
+                    hitAny |= TryApplyOverheatHit(_linkSystem.SplitSystem.MirrorController, center, blastRadius, ref recoilFrom);
+            }
+
+            // Also evaporate a stronger burst of wet trails around the dryer
+            _wetnessField?.EvaporateWorld(center, blastRadius * 1.15f, 0.55f);
+
+            if (hitAny && recoilFrom.sqrMagnitude > 0.0001f)
+            {
+                Vector2 away = (center - recoilFrom).normalized;
+                transform.position = Constrain(center + away * 0.95f);
+            }
+        }
+
+        private bool TryApplyOverheatHit(
+            DropletController droplet,
+            Vector2 center,
+            float blastRadius,
+            ref Vector2 hitOrigin)
+        {
+            if (droplet == null || !droplet.gameObject.activeInHierarchy)
+                return false;
+
+            Vector2 pos = droplet.transform.position;
+            float dist = Vector2.Distance(center, pos);
+            if (dist > blastRadius + droplet.CurrentRadius)
+                return false;
+
+            float evapMult = Mathf.Clamp(droplet.LiquidWarmEvaporationMultiplier, 0.4f, 1.8f);
+            _contamination?.ApplyMinorContaminationHit(overheatContamination * Mathf.Lerp(1f, evapMult, 0.5f));
+            if (droplet.CurrentMass > SafeMassFloor)
+            {
+                droplet.SetMass(Mathf.Max(SafeMassFloor, droplet.CurrentMass - 0.55f * evapMult));
+            }
+            hitOrigin = pos;
+            return true;
+        }
+
+        private DropletController GetNearestDroplet()
+        {
+            if (_linkSystem == null || _linkSystem.SplitSystem == null)
+                return null;
+
+            DropletController primary = _linkSystem.SplitSystem.PrimaryController;
+            DropletController mirror = _linkSystem.SplitSystem.MirrorController;
+            if (!_linkSystem.IsSplit || mirror == null || !mirror.gameObject.activeInHierarchy)
+                return primary;
+            if (primary == null || !primary.gameObject.activeInHierarchy)
+                return mirror;
+
+            float d1 = Vector2.SqrMagnitude((Vector2)primary.transform.position - (Vector2)transform.position);
+            float d2 = Vector2.SqrMagnitude((Vector2)mirror.transform.position - (Vector2)transform.position);
+            return d1 <= d2 ? primary : mirror;
         }
 
         public void SetConductivity(float value)
@@ -168,11 +427,12 @@ namespace Glassfall.Gameplay.Combat
             _takingLinkDamage = false;
             _conductivity01 = 0f;
             CombatVfxDirector vfx = CombatVfxDirector.GetOrCreate();
-            vfx?.PlayEnemyShatter(
+            vfx?.PlayEnemyDeathBurst(
                 transform.position,
+                _spriteVisual,
                 new Color(1.55f, 0.55f, 0.16f, 1f),
                 new Color(1.65f, 1.25f, 0.45f, 1f),
-                scale: 1.12f,
+                scale: 1.15f,
                 isBoss: false);
             if (_linkSystem != null && _linkSystem.SplitSystem != null)
             {
@@ -270,7 +530,13 @@ namespace Glassfall.Gameplay.Combat
             GameObject auraObj = new GameObject("HeatAuraRing");
             auraObj.transform.SetParent(transform, false);
             _heatAuraRing = auraObj.AddComponent<LineRenderer>();
-            ConfigureRing(_heatAuraRing, dryRadius, 0.045f, 3);
+            ConfigureRing(_heatAuraRing, dryRadius, 0.055f, 3);
+
+            GameObject telegraphObj = new GameObject("HeatOverheatTelegraph");
+            telegraphObj.transform.SetParent(transform, false);
+            _overheatTelegraphRing = telegraphObj.AddComponent<LineRenderer>();
+            ConfigureRing(_overheatTelegraphRing, dryRadius, 0.085f, 4);
+            _overheatTelegraphRing.enabled = false;
         }
 
         private void ConfigureRing(LineRenderer lr, float radius, float width, int sortingOrder)
@@ -301,7 +567,7 @@ namespace Glassfall.Gameplay.Combat
             if (_coreRing == null || _heatAuraRing == null)
                 return;
 
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6.5f);
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * (_isChargingOverheat ? 18f : 6.5f));
             float hp01 = Mathf.Clamp01(_health / Mathf.Max(maxHealth, 0.01f));
 
             Color core = new Color(1.45f, 0.55f, 0.15f, Mathf.Lerp(0.55f, 1f, hp01));
@@ -324,13 +590,44 @@ namespace Glassfall.Gameplay.Combat
             _coreRing.endColor = core;
 
             if (_spriteVisual != null)
-                _spriteVisual.SetCombatEmphasis(false, _takingLinkDamage);
+                _spriteVisual.SetCombatEmphasis(_isChargingOverheat || _overheatFlashRemaining > 0f, _takingLinkDamage);
 
-            Color aura = new Color(1.25f, 0.42f, 0.10f, 0.20f + pulse * 0.14f);
+            float charge01 = OverheatCharge01;
+            float flash01 = Mathf.Clamp01(_overheatFlashRemaining / 0.28f);
+            Color baseAura = _isScorchingPlayer
+                ? new Color(1.55f, 0.48f, 0.12f, 0.42f + pulse * 0.22f)
+                : new Color(1.25f, 0.42f, 0.10f, 0.24f + pulse * 0.14f);
+            Color hotAura = new Color(1.75f, 0.86f, 0.28f, 0.78f + pulse * 0.18f);
+            Color aura = Color.Lerp(baseAura, hotAura, Mathf.Max(charge01, flash01));
+
             _heatAuraRing.startColor = aura;
             _heatAuraRing.endColor = aura;
-            float auraScale = 0.94f + pulse * 0.08f;
+            float auraWidth = Mathf.Lerp(0.052f, 0.125f, Mathf.Max(charge01, flash01));
+            _heatAuraRing.startWidth = auraWidth;
+            _heatAuraRing.endWidth = auraWidth;
+            float auraScale = _isChargingOverheat
+                ? Mathf.Lerp(0.95f, 1.08f, charge01)
+                : (0.95f + pulse * 0.06f + flash01 * 0.14f);
             _heatAuraRing.transform.localScale = new Vector3(auraScale, auraScale, 1f);
+
+            if (_overheatTelegraphRing != null)
+            {
+                _overheatTelegraphRing.enabled = _isChargingOverheat;
+                if (_isChargingOverheat)
+                {
+                    float fillScale = Mathf.Lerp(0.24f, 1.06f, charge01);
+                    _overheatTelegraphRing.transform.localScale = new Vector3(fillScale, fillScale, 1f);
+                    Color teleCol = Color.Lerp(
+                        new Color(1.55f, 0.50f, 0.14f, 0.55f),
+                        new Color(1.85f, 1.25f, 0.55f, 0.95f),
+                        charge01);
+                    _overheatTelegraphRing.startColor = teleCol;
+                    _overheatTelegraphRing.endColor = teleCol;
+                    float w = Mathf.Lerp(0.05f, 0.14f, charge01);
+                    _overheatTelegraphRing.startWidth = w;
+                    _overheatTelegraphRing.endWidth = w;
+                }
+            }
         }
     }
 }

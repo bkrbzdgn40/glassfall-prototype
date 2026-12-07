@@ -122,18 +122,12 @@ namespace Glassfall.Presentation
             float cardsY = Mathf.Clamp((sh - cardH) * 0.54f, 128f, sh - cardH - 42f);
 
             // Header block
-            float headerY = Mathf.Max(26f, cardsY - 94f);
-            GUI.color = new Color(0.36f, 0.94f, 1f, 0.90f * alpha);
+            float headerY = Mathf.Max(26f, cardsY - 76f);
+            GUI.color = new Color(GlassUiTheme.ChampagneGold.r, GlassUiTheme.ChampagneGold.g, GlassUiTheme.ChampagneGold.b, 0.90f * alpha);
             GUI.Label(new Rect(0f, headerY, sw, 18f), "CAM GEÇİDİ AYRIMI", _overlineStyle);
 
             GUI.color = new Color(0.96f, 0.99f, 1f, alpha);
             GUI.Label(new Rect(0f, headerY + 20f, sw, 32f), _cachedHeader, _titleStyle);
-
-            GUI.color = new Color(0.74f, 0.89f, 0.98f, 0.86f * alpha);
-            GUI.Label(
-                new Rect(0f, headerY + 54f, sw, 20f),
-                "Bir sonraki karşılaşma öncesi rotanı belirle  ·  [1] veya [2] ile seç",
-                _subtitleStyle);
 
             BranchRoomType optA = _runController.ActiveRoomOptionA;
             BranchRoomType optB = _runController.ActiveRoomOptionB;

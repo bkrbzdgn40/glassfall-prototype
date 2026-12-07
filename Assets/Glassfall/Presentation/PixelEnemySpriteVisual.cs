@@ -21,6 +21,7 @@ namespace Glassfall.Presentation
         private const string DropletsSortingLayerName = "Droplets";
 
         private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>(8);
+        private static readonly Dictionary<Sprite, Sprite[]> ChunkCache = new Dictionary<Sprite, Sprite[]>(8);
 
         private PixelEnemyArchetype _archetype;
         private float _worldSize = 1.0f;
@@ -38,6 +39,33 @@ namespace Glassfall.Presentation
         private bool _isHidden;
 
         public float EffectiveWorldSize => _worldSize * _worldSizeMultiplier;
+        public PixelEnemyArchetype Archetype => _archetype;
+        public Sprite CurrentSprite => _renderer != null && _renderer.sprite != null ? _renderer.sprite : _frame0;
+        public float CurrentFacingAngle => _facingAngle;
+
+        public static Sprite[] GetShatterChunkSprites(Sprite source)
+        {
+            if (source == null || source.texture == null)
+                return null;
+
+            if (ChunkCache.TryGetValue(source, out Sprite[] cached) && cached != null && cached.Length == 4)
+                return cached;
+
+            Texture2D tex = source.texture;
+            Rect r = source.rect;
+            float halfW = r.width * 0.5f;
+            float halfH = r.height * 0.5f;
+            float ppu = Mathf.Max(1f, source.pixelsPerUnit);
+
+            Sprite[] chunks = new Sprite[4];
+            chunks[0] = Sprite.Create(tex, new Rect(r.x, r.y + halfH, halfW, halfH), new Vector2(0.5f, 0.5f), ppu);
+            chunks[1] = Sprite.Create(tex, new Rect(r.x + halfW, r.y + halfH, halfW, halfH), new Vector2(0.5f, 0.5f), ppu);
+            chunks[2] = Sprite.Create(tex, new Rect(r.x, r.y, halfW, halfH), new Vector2(0.5f, 0.5f), ppu);
+            chunks[3] = Sprite.Create(tex, new Rect(r.x + halfW, r.y, halfW, halfH), new Vector2(0.5f, 0.5f), ppu);
+
+            ChunkCache[source] = chunks;
+            return chunks;
+        }
 
         public void Configure(PixelEnemyArchetype archetype, float desiredWorldSize)
         {

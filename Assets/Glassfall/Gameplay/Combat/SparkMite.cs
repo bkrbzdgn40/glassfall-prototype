@@ -195,11 +195,12 @@ namespace Glassfall.Gameplay.Combat
             _takingLinkDamage = false;
             _conductivity01 = 0f;
             CombatVfxDirector vfx = CombatVfxDirector.GetOrCreate();
-            vfx?.PlayEnemyShatter(
+            vfx?.PlayEnemyDeathBurst(
                 transform.position,
+                _spriteVisual,
                 new Color(1.45f, 0.40f, 1.05f, 1f),
                 new Color(0.55f, 1.50f, 1.65f, 1f),
-                scale: 0.78f,
+                scale: 0.84f,
                 isBoss: false);
             if (_linkSystem != null && _linkSystem.SplitSystem != null)
             {

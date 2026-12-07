@@ -136,18 +136,11 @@ namespace Glassfall.Presentation
                 (Screen.height - cardHeight) * 0.5f - 58f);
 
             GUI.Label(
-                new Rect(left, top, totalWidth, 44f),
-                $"BİR YÜKSELTME SEÇ  ·  ADIM {rewardStep}",
+                new Rect(left, top + 12f, totalWidth, 44f),
+                $"YÜKSELTME SEÇ  ·  ADIM {rewardStep}",
                 _headerStyle);
 
-            GUI.Label(
-                new Rect(left, top + 44f, totalWidth, 26f),
-                rewardController.IsGameplayFrozen
-                    ? "DURAKLATILDI  ·  Bir prizma kartına tıkla veya  1  ·  2  ·  3  tuşlarına bas"
-                    : "Bir prizma kartına tıkla veya  1  ·  2  ·  3  tuşlarına bas",
-                _hintStyle);
-
-            float cardsTop = top + 82f;
+            float cardsTop = top + 70f;
 
             MidRunReward first = rewardController.GetActiveChoice(0);
             MidRunReward second = rewardController.GetActiveChoice(1);

@@ -320,15 +320,10 @@ namespace Glassfall.Presentation
                         : $"YETENEK AĞACI  ·  SV.{profile.Level}";
                 }
 
-                bool skillHover = skillTreeBtnRect.Contains(mousePos);
                 Color accent = avail > 0
-                    ? new Color(1f, 0.84f, 0.28f, 1f)
-                    : new Color(0.28f, 0.90f, 1f, 1f);
-                GlassUiTheme.DrawGlassPill(skillTreeBtnRect, accent, _menuFade, skillHover ? 0.34f : (avail > 0 ? 0.24f : 0.14f));
-                GUI.color = avail > 0
-                    ? new Color(1f, 0.96f, 0.82f, _menuFade)
-                    : new Color(0.92f, 0.98f, 1f, _menuFade);
-                if (GUI.Button(skillTreeBtnRect, _cachedSkillTreeLabel, _counterStyle))
+                    ? GlassUiTheme.ChampagneGold
+                    : GlassUiTheme.RefractiveAqua;
+                if (GlassUiTheme.DrawPrismButton(skillTreeBtnRect, _cachedSkillTreeLabel, accent, _counterStyle, _menuFade, highlighted: avail > 0, controlKey: "MenuOverlay_SkillTree"))
                 {
                     GlassfallAudioDirector.PlayCardSelect();
                     MetaSkillTreeOverlay.Open(readOnly: false, showNextRunNotice: false);
@@ -341,15 +336,13 @@ namespace Glassfall.Presentation
                     _cachedLiquidLabel = $"💧 SIVI: {LiquidFormRules.GetSpec(selectedForm).DisplayNameTr}";
                 }
 
-                bool liquidHover = liquidFormBtnRect.Contains(mousePos);
                 Color liquidAccent = LiquidFormRules.GetSpec(selectedForm).AccentColor;
-                GlassUiTheme.DrawGlassPill(liquidFormBtnRect, liquidAccent, _menuFade, liquidHover ? 0.34f : 0.16f);
-                GUI.color = new Color(0.94f, 0.98f, 1f, _menuFade);
-                if (GUI.Button(liquidFormBtnRect, _cachedLiquidLabel, _counterStyle))
+                if (GlassUiTheme.DrawPrismButton(liquidFormBtnRect, _cachedLiquidLabel, liquidAccent, _counterStyle, _menuFade, controlKey: "MenuOverlay_LiquidForm"))
                 {
                     GlassfallAudioDirector.PlayCardSelect();
                     LiquidFormOverlay.Open(showNextRunNotice: false);
                 }
+                GlassUiTheme.DrawActiveWaterSplashes();
             }
 
             // Popped droplet counter badge (appears playfully once player pops an ambient droplet)
@@ -362,22 +355,13 @@ namespace Glassfall.Presentation
                 GUI.Label(counterRect, $"DAĞITILAN: {_poppedCount}", _counterStyle);
             }
 
-            // Bottom subtle playful hint
-            if (!_showHowToPlay)
-            {
-                GUI.color = new Color(0.72f, 0.88f, 0.96f, 0.78f * _menuFade);
-                GUI.Label(
-                    new Rect(0f, sh - 44f, sw, 28f),
-                    "Boş su damlacıklarına tıklayıp onları dağıtabilirsin",
-                    _hintStyle);
-            }
-
             // Background empty-glass click ripple
             if (mainInteractive &&
                 Event.current != null &&
                 Event.current.type == EventType.MouseDown &&
                 Event.current.button == 0)
             {
+                GlassfallAudioDirector.PlayMenuGlassRipple(0.50f);
                 Vector2 mouse = Event.current.mousePosition;
                 _ripples.Add(new WaterRipple
                 {
@@ -564,6 +548,8 @@ namespace Glassfall.Presentation
 
                 if (mouseClick && hovered)
                 {
+                    float radius01 = Mathf.Clamp01((d.Radius - 18f) / 22f);
+                    GlassfallAudioDirector.PlayMenuBubblePop(radius01, 0.88f);
                     SpawnBurst(d.Position, d.Radius, d.Tint, Mathf.RoundToInt(Mathf.Lerp(7f, 13f, d.Radius / 36f)));
                     _ambientDroplets.RemoveAt(i);
                     _poppedCount++;
@@ -748,7 +734,7 @@ namespace Glassfall.Presentation
             GUI.DrawTexture(new Rect(box.x - 26f, box.y - 26f, box.width + 52f, box.height + 52f), _softGlowTex);
 
             GUI.color = new Color(1f, 1f, 1f, 0.97f * alpha);
-            GUI.DrawTexture(box, _modalShellTex);
+            GlassUiTheme.DrawGlassPanel(box, GlassUiTheme.ChampagneGold, topAccent: true);
 
             GUI.color = new Color(0.86f, 0.98f, 1f, alpha);
             GUI.Label(new Rect(box.x, box.y + 24f, box.width, 38f), "NASIL OYNANIR", _modalHeaderStyle);
@@ -788,16 +774,13 @@ namespace Glassfall.Presentation
                 new Color(0.68f, 0.92f, 1f, alpha),
                 alpha);
 
-            // Back button pill
-            Rect closeRect = new Rect(box.x + (box.width - 170f) * 0.5f, box.yMax - 58f, 170f, 36f);
-            bool hoverClose = closeRect.Contains(Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity);
-            GUI.color = new Color(0.22f, 0.88f, 0.96f, (hoverClose ? 0.38f : 0.20f) * alpha);
-            GUI.DrawTexture(closeRect, _pillTex);
-            GUI.color = new Color(1f, 1f, 1f, alpha);
-            if (GUI.Button(closeRect, "GERİ DÖN", _closeButtonStyle))
+            // Back button prism blade
+            Rect closeRect = new Rect(box.x + (box.width - 178f) * 0.5f, box.yMax - 58f, 178f, 38f);
+            if (GlassUiTheme.DrawPrismButton(closeRect, "GERİ DÖN", GlassUiTheme.RefractiveAqua, _closeButtonStyle, alpha, controlKey: "HowTo_Back"))
             {
                 _showHowToPlay = false;
             }
+            GlassUiTheme.DrawActiveWaterSplashes();
         }
 
         private void DrawHowToRow(Rect rect, string title, string body, Color accent, float alpha)

@@ -635,6 +635,7 @@ namespace Glassfall.Presentation
                 {
                     if (canInvest && MetaProgressionStore.TryInvestPoint(spec.Id))
                     {
+                        GlassUiTheme.SpawnWaterSplash(pos, frameCol);
                         GlassfallAudioDirector.PlayCardSelect();
                         RefreshCachedProfileStrings();
                     }
@@ -713,7 +714,7 @@ namespace Glassfall.Presentation
             }
             else if (_readOnly)
             {
-                actionLine = "Salt Okunur (Ana Menü / Koşu Sonunda Harca)";
+                actionLine = "Salt Okunur";
                 actionCol = new Color(0.74f, 0.84f, 0.94f, 0.88f * alpha);
             }
             else if (canInvest)
@@ -767,13 +768,10 @@ namespace Glassfall.Presentation
             const float btnH = 38f;
             float btnY = top + 10f;
 
-            const float closeW = 136f;
+            const float closeW = 148f;
             cursorX -= closeW;
             Rect closeRect = new Rect(cursorX, btnY, closeW, btnH);
-            bool closeHover = closeRect.Contains(mousePos);
-            GlassUiTheme.DrawGlassPill(closeRect, new Color(0.24f, 0.94f, 0.88f, 1f), alpha, closeHover ? 0.36f : 0.18f);
-            GUI.color = new Color(0.95f, 1f, 0.99f, alpha);
-            if (_isOpen && GUI.Button(closeRect, "KAPAT  [ESC]", _buttonStyle))
+            if (_isOpen && GlassUiTheme.DrawPrismButton(closeRect, "KAPAT  [ESC]", GlassUiTheme.RefractiveAqua, _buttonStyle, alpha, controlKey: "SkillTree_Close"))
             {
                 GlassfallAudioDirector.PlayDropletPop(0.75f, 1.0f);
                 Close();
@@ -784,10 +782,7 @@ namespace Glassfall.Presentation
                 const float respecW = 166f;
                 cursorX -= (respecW + 10f);
                 Rect respecRect = new Rect(cursorX, btnY, respecW, btnH);
-                bool hover = respecRect.Contains(mousePos);
-                GlassUiTheme.DrawGlassPill(respecRect, new Color(1f, 0.56f, 0.36f, 1f), alpha, hover ? 0.34f : 0.16f);
-                GUI.color = new Color(1f, 0.92f, 0.88f, alpha);
-                if (_isOpen && GUI.Button(respecRect, "↺ SIFIRLA", _buttonStyle))
+                if (_isOpen && GlassUiTheme.DrawPrismButton(respecRect, "↺ SIFIRLA", new Color(1f, 0.56f, 0.36f, 1f), _buttonStyle, alpha, controlKey: "SkillTree_Respec"))
                 {
                     MetaProgressionStore.RespecAll();
                     GlassfallAudioDirector.PlayDropletPop(0.82f, 0.90f);
@@ -797,13 +792,10 @@ namespace Glassfall.Presentation
 
             if (_panOffset.sqrMagnitude > 4f || Mathf.Abs(_zoom - 1f) > 0.02f)
             {
-                const float resetW = 112f;
+                const float resetW = 128f;
                 cursorX -= (resetW + 10f);
                 Rect resetRect = new Rect(cursorX, btnY, resetW, btnH);
-                bool rHover = resetRect.Contains(mousePos);
-                GlassUiTheme.DrawGlassPill(resetRect, new Color(0.42f, 0.82f, 1f, 1f), alpha, rHover ? 0.32f : 0.15f);
-                GUI.color = new Color(0.92f, 0.98f, 1f, alpha);
-                if (_isOpen && GUI.Button(resetRect, "⌖ MERKEZLE", _buttonStyle))
+                if (_isOpen && GlassUiTheme.DrawPrismButton(resetRect, "⌖ MERKEZLE", new Color(0.42f, 0.82f, 1f, 1f), _buttonStyle, alpha, controlKey: "SkillTree_Center"))
                 {
                     _panOffset = Vector2.zero;
                     _zoom = 1f;
@@ -814,23 +806,18 @@ namespace Glassfall.Presentation
             cursorX -= (ptsW + 10f);
             Rect ptsRect = new Rect(cursorX, btnY, ptsW, btnH);
             bool hasPoints = profile.AvailableSkillPoints > 0;
-            Color ptsAccent = hasPoints ? new Color(1f, 0.84f, 0.28f, 1f) : new Color(0.45f, 0.62f, 0.76f, 0.85f);
-            GlassUiTheme.DrawGlassPill(ptsRect, ptsAccent, alpha, hasPoints ? 0.32f : 0.14f);
+            Color ptsAccent = hasPoints ? GlassUiTheme.ChampagneGold : new Color(0.45f, 0.62f, 0.76f, 0.85f);
+            GlassUiTheme.DrawGlassPill(ptsRect, ptsAccent, alpha, hasPoints ? 0.34f : 0.14f);
             GUI.color = hasPoints ? new Color(1f, 0.96f, 0.82f, alpha) : new Color(0.78f, 0.88f, 0.96f, 0.86f * alpha);
             GUI.Label(ptsRect, _cachedPointsLabel, _pillLabelStyle);
+            GlassUiTheme.DrawActiveWaterSplashes();
 
-            // Bottom subtle contextual hint / notice pill
-            string noticeText = _readOnly
-                ? "Salt Okunur Görünüm  ·  Yetenek puanları Ana Menü veya Koşu Sonunda harcanır"
-                : _showNextRunNotice
-                    ? "Değişiklikler bir sonraki yeni koşuda geçerli olur (Boss kontrol noktası mevcut yapıyı korur)"
-                    : "Düğümlere tıklayarak puan yatır  ·  Sürükle: Kaydır  ·  Tekerlek: Yakınlaştır  ·  Sıfırlama ücretsiz";
-            Color noticeCol = _showNextRunNotice
-                ? new Color(1f, 0.88f, 0.42f, 0.94f * alpha)
-                : new Color(0.70f, 0.86f, 0.96f, 0.78f * alpha);
-
-            GUI.color = noticeCol;
-            GUI.Label(new Rect(pad, sh - 34f, sw - pad * 2f, 22f), noticeText, _noticeStyle);
+            if (_readOnly || _showNextRunNotice)
+            {
+                string noticeText = _readOnly ? "Salt Okunur" : "Sonraki koşuda aktif";
+                GUI.color = new Color(GlassUiTheme.ChampagneGold.r, GlassUiTheme.ChampagneGold.g, GlassUiTheme.ChampagneGold.b, 0.88f * alpha);
+                GUI.Label(new Rect(pad, sh - 32f, sw - pad * 2f, 20f), noticeText, _noticeStyle);
+            }
         }
 
         private void UpdateHoveredPathFlags(MetaSkillNodeSpec[] specs)

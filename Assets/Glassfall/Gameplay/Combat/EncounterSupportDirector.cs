@@ -260,7 +260,7 @@ namespace Glassfall.Gameplay.Combat
                 dryerObj.transform.position = spawnPos;
 
                 HeatDryer dryer = dryerObj.AddComponent<HeatDryer>();
-                dryer.Configure(_linkSystem, _wetnessField, _playableBounds);
+                dryer.Configure(_linkSystem, _wetnessField, _playableBounds, _contamination);
                 dryer.Defeated += HandleHeatDryerDefeated;
 
                 _combat.RegisterTarget(dryer);

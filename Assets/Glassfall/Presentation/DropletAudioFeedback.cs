@@ -78,12 +78,8 @@ namespace Glassfall.Presentation
 
         private void HandleSplit(SplitResult result)
         {
-            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
-            if (bank != null && bank.splitZap != null)
-            {
-                GlassfallAudioDirector.PlaySplitZap();
+            if (GlassfallAudioDirector.PlaySplitZap())
                 return;
-            }
 
             PlayOneShot(splitClip, splitVolume, _authoredPitch);
         }

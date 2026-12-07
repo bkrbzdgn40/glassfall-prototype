@@ -30,10 +30,41 @@ MonoBehaviour:
   splitZap: {fileID: 8300000, guid: eeda820aa475bbe48a6afd894f3b91c3, type: 3}
   remergeBlob: {fileID: 8300000, guid: 24090a8187574fb4d97f5b763e3a4b0a, type: 3}
   snapMergeBoom: {fileID: 8300000, guid: 4e04e22b4febce447b376e4af18602a0, type: 3}
+  skinAudioSets:
+  - collect: {fileID: 0}
+    split: {fileID: 0}
+    remerge: {fileID: 0}
+    snapMergeBoom: {fileID: 0}
+    conductionLoop: {fileID: 0}
+  - collect: {fileID: 8300000, guid: 7e45631455eda094ba0a2b12f10e79b5, type: 3}
+    split: {fileID: 8300000, guid: f9759f603283b2642b9bb32ec695fd24, type: 3}
+    remerge: {fileID: 8300000, guid: 53e84bec241fe7247983956c7ae32acf, type: 3}
+    snapMergeBoom: {fileID: 8300000, guid: 1bd76e081e5ce5546a9e94a6b747d4e4, type: 3}
+    conductionLoop: {fileID: 8300000, guid: 7d28b0806c327ed4a800eaabbf19ce6e, type: 3}
+  - collect: {fileID: 8300000, guid: 815c6f39cbe8f054eb057887288941ce, type: 3}
+    split: {fileID: 8300000, guid: 8db4c463f97375c498af41c1077ad974, type: 3}
+    remerge: {fileID: 8300000, guid: ee9da985126a4ff4d8a2747f5733d0d7, type: 3}
+    snapMergeBoom: {fileID: 8300000, guid: 91c60ae47e94ded429f15ec0a449a88a, type: 3}
+    conductionLoop: {fileID: 8300000, guid: 397edd8bfe9fa4446a67bf382226fa9d, type: 3}
+  - collect: {fileID: 8300000, guid: a72450dfc44b7b04b86198b422d7b5ac, type: 3}
+    split: {fileID: 8300000, guid: 7efe28fe4b517434cb2a439d049cc859, type: 3}
+    remerge: {fileID: 8300000, guid: e3dbd45340660ba4b9070d9c60dcd20d, type: 3}
+    snapMergeBoom: {fileID: 8300000, guid: 8d5c04d8a7ffb5848aae0fdf19957765, type: 3}
+    conductionLoop: {fileID: 8300000, guid: 6811b838f6b838e4b8ed35555195014d, type: 3}
+  - collect: {fileID: 8300000, guid: c1a7762b0db35034ea708709c6d65637, type: 3}
+    split: {fileID: 8300000, guid: 367d41c7d584e6e43a9ed940068515c7, type: 3}
+    remerge: {fileID: 8300000, guid: 4b0952ec203abf244ba401d0221816af, type: 3}
+    snapMergeBoom: {fileID: 8300000, guid: aa509cabfba8ed6458d7a36f782f679b, type: 3}
+    conductionLoop: {fileID: 8300000, guid: f5b1df8f5bf0e534496a58d5f9c291b1, type: 3}
   avalancheRush: {fileID: 8300000, guid: aff79a83bdb0d9849879db3f100bdb34, type: 3}
   wiperThunkSweep: {fileID: 8300000, guid: 0cac70ce05ac0824eb26783e65b5ba4c, type: 3}
   prismBeamRefract: {fileID: 8300000, guid: 5e4a8f1baa3fcd64693a098c32991199, type: 3}
   enemyShatter: {fileID: 8300000, guid: d3ebc359c7379284a83f48ce907e5b59, type: 3}
+  enemyShatterSpark: {fileID: 8300000, guid: 414550eb28eb34443b7cf01899f7d027, type: 3}
+  enemyShatterHeat: {fileID: 8300000, guid: d9982fd47814dae4da9c408796f26a65, type: 3}
+  heatDryerCharge: {fileID: 8300000, guid: 461883691f6289646ace524b564a4957, type: 3}
+  heatDryerSizzle: {fileID: 8300000, guid: 3bf136832d7f0a54d8aaede03d527a09, type: 3}
+  heatDryerPulse: {fileID: 8300000, guid: f8553d4b325aadb4982dcb14a2fa9739, type: 3}
   lightningTelegraph: {fileID: 8300000, guid: 503132f2979ec694da7bf75f2127ab2e, type: 3}
   lightningStrike: {fileID: 8300000, guid: 27fe261721cdb6844aaac1048239b68e, type: 3}
   linkConductionLoop: {fileID: 8300000, guid: 1bb813e9c08a8ab4e83ef95275aa10a1, type: 3}
@@ -45,6 +76,13 @@ MonoBehaviour:
   windowStabilized: {fileID: 8300000, guid: 88321384847060a4ba449856841921a6, type: 3}
   defeatSting: {fileID: 8300000, guid: 44375d93284eb5f49a8ddd0281e2ed3b, type: 3}
   bossSealSlam: {fileID: 8300000, guid: f8acbdaa785dae642b25ddf95ed8e94d, type: 3}
+  bossSealWorldClips:
+  - {fileID: 8300000, guid: 5ad038bdafeec034e99f29211b2e1380, type: 3}
+  - {fileID: 8300000, guid: 0d3f6eacf5159c34e8702730cf97b1c9, type: 3}
+  - {fileID: 8300000, guid: 1440e31c21c71f146b1392fb99d16a46, type: 3}
+  bossBarrierLoop: {fileID: 8300000, guid: 005f4a9c6d7f7234c8d182a2fa80edb2, type: 3}
+  bossBarrierBounce: {fileID: 8300000, guid: 48919d7105d4dcb489896ea76c1c98b6, type: 3}
+  bossBarrierShatter: {fileID: 8300000, guid: 0b88c2b4ff95eff459d2df213bdb877a, type: 3}
   bossNameSlam: {fileID: 8300000, guid: 7d43b01e041c4c845b4abe0500e4447c, type: 3}
   bossRoar: {fileID: 8300000, guid: ca626bcc11a969848a53c5f40e1c1acc, type: 3}
   bossSlamImpact: {fileID: 8300000, guid: 6310e0f50ce62464abba3be00e4dc963, type: 3}
@@ -55,5 +93,12 @@ MonoBehaviour:
   bossPhaseCrack: {fileID: 8300000, guid: e50c4ecb5b33107468195a41afb649dd, type: 3}
   bossFinalHitBoom: {fileID: 8300000, guid: 8bc1c7341ecec1045bb696368f81271e, type: 3}
   bossVictoryFanfare: {fileID: 8300000, guid: 60baafe8352f734468a11063616070d1, type: 3}
+  menuBubblePops:
+  - {fileID: 8300000, guid: 53dbee89ec5e18e43b3022d420f0a65b, type: 3}
+  - {fileID: 8300000, guid: 45edec7d791b33645aabb55367eee65b, type: 3}
+  - {fileID: 8300000, guid: 0d049c54ee093f74cbfd391b289be922, type: 3}
+  menuGlassRipple: {fileID: 8300000, guid: d2b856f1d89fdde47a842448a9719c85, type: 3}
+  menuUiWaterClick: {fileID: 8300000, guid: aedca2a4c2dd0da4da4b4ace4572fd4e, type: 3}
+  menuUiWaterHover: {fileID: 8300000, guid: 7b520a427c6b9c2468da655a966c307f, type: 3}
   cardHover: {fileID: 8300000, guid: 8a58dbdbeba2ae749890b3fa1f48830a, type: 3}
   cardSelect: {fileID: 8300000, guid: 2f6475ae23548b14b9f55cd18c0ffc50, type: 3}

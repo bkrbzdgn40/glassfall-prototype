@@ -280,12 +280,25 @@ namespace Glassfall.Presentation
                     _wasDefeated = true;
                     CombatVfxDirector vfx = CombatVfxDirector.GetOrCreate();
                     bool triggerExtraHitstop = !_hunter.IsWorldBoss || _hunter.BossState != BossFightState.Dying;
-                    vfx?.PlayEnemyShatter(
-                        transform.position,
-                        new Color(1.50f, 0.48f, 0.20f, 1f),
-                        new Color(0.55f, 1.55f, 1.70f, 1f),
-                        scale: 1.35f,
-                        isBoss: triggerExtraHitstop);
+                    if (!_hunter.IsWorldBoss && _stalkerSpriteVisual != null)
+                    {
+                        vfx?.PlayEnemyDeathBurst(
+                            transform.position,
+                            _stalkerSpriteVisual,
+                            new Color(1.50f, 0.48f, 0.20f, 1f),
+                            new Color(0.55f, 1.55f, 1.70f, 1f),
+                            scale: 1.25f,
+                            isBoss: triggerExtraHitstop);
+                    }
+                    else
+                    {
+                        vfx?.PlayEnemyShatter(
+                            transform.position,
+                            new Color(1.50f, 0.48f, 0.20f, 1f),
+                            new Color(0.55f, 1.55f, 1.70f, 1f),
+                            scale: 1.35f,
+                            isBoss: triggerExtraHitstop);
+                    }
 
                     Glassfall.Gameplay.Droplet.DropletSplitSystem playerSplit =
                         FindAnyObjectByType<Glassfall.Gameplay.Droplet.DropletSplitSystem>();

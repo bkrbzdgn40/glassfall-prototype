@@ -274,24 +274,7 @@ namespace Glassfall.Editor
                 TextAnchor.MiddleCenter);
             counterGo.SetActive(false);
 
-            // 8. Bottom hint
-            GameObject hintGo = CreateAnchoredChild(
-                "BottomHintText",
-                canvasGo.transform,
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(820f, 42f),
-                new Vector2(0f, 28f));
-            UnityEngine.UI.Text hintText = hintGo.AddComponent<UnityEngine.UI.Text>();
-            hintText.font = uiFont;
-            hintText.text = "Boş su damlacıklarına tıklayıp onları dağıtabilirsin";
-            hintText.fontSize = 20;
-            hintText.alignment = TextAnchor.MiddleCenter;
-            hintText.color = new Color(0.74f, 0.88f, 0.96f, 0.82f);
-            hintText.raycastTarget = false;
-
-            // 9. How To Play Modal (starts inactive, easy to toggle & edit in Hierarchy)
+            // 8. How To Play Modal (starts inactive, easy to toggle & edit in Hierarchy)
             GameObject modalRoot = CreateStretchChild("HowToPlayModal", canvasGo.transform);
             UnityEngine.UI.Image modalDim = modalRoot.AddComponent<UnityEngine.UI.Image>();
             modalDim.color = new Color(0.01f, 0.02f, 0.05f, 0.72f);

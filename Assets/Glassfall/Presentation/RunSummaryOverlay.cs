@@ -415,11 +415,9 @@ namespace Glassfall.Presentation
 
         private bool DrawActionPill(Rect rect, string label, Color accent, float alpha)
         {
-            bool hover = rect.Contains(Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity);
-            GUI.color = new Color(accent.r, accent.g, accent.b, (hover ? 0.36f : 0.18f) * alpha);
-            GUI.DrawTexture(rect, _pillTex);
-            GUI.color = new Color(1f, 1f, 1f, alpha);
-            return GUI.Button(rect, label, _buttonStyle);
+            bool clicked = GlassUiTheme.DrawPrismButton(rect, label, accent, _buttonStyle, alpha, controlKey: $"RunSummary_{label}");
+            GlassUiTheme.DrawActiveWaterSplashes();
+            return clicked;
         }
 
         private void EnsureStyles()

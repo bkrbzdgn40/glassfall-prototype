@@ -8,8 +8,13 @@ namespace Glassfall.Presentation
     {
         private const string DropletsSortingLayerName = "Droplets";
         private const int RingSegments = 36;
+        private const int MaxActiveShards = 96;
+        private const int MaxActivePuffs = 48;
 
         private static CombatVfxDirector _instance;
+        private static Sprite _softPuffSprite;
+        private static Sprite _glassShardSprite;
+        private static Sprite _starGlintSprite;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
@@ -17,11 +22,14 @@ namespace Glassfall.Presentation
             _instance = null;
         }
 
-        private readonly List<ShardParticle> _shards = new List<ShardParticle>(48);
+        private readonly List<ShardParticle> _shards = new List<ShardParticle>(64);
         private readonly List<RingPulse> _rings = new List<RingPulse>(12);
         private readonly List<ConvergeMote> _convergeMotes = new List<ConvergeMote>(24);
         private readonly List<MassOrb> _massOrbs = new List<MassOrb>(24);
         private readonly List<GhostTrail> _ghosts = new List<GhostTrail>(16);
+        private readonly List<VaporPuff> _puffs = new List<VaporPuff>(32);
+        private readonly List<ElectricArc> _arcs = new List<ElectricArc>(12);
+        private readonly Stack<SpriteRenderer> _spritePool = new Stack<SpriteRenderer>(64);
 
         private Material _ringMaterial;
         private CameraFeedbackTarget _cameraFeedback;
@@ -35,12 +43,39 @@ namespace Glassfall.Presentation
             public Transform Transform;
             public SpriteRenderer Renderer;
             public Vector2 Velocity;
+            public Vector2 Gravity;
             public float SpinSpeed;
             public float Elapsed;
             public float Duration;
             public Vector3 StartScale;
             public Color BaseColor;
+            public Color FlashColor;
+            public float FlashPortion;
             public float Drag;
+            public bool Pooled;
+        }
+
+        private sealed class VaporPuff
+        {
+            public Transform Transform;
+            public SpriteRenderer Renderer;
+            public Vector2 Velocity;
+            public float SpinSpeed;
+            public float Elapsed;
+            public float Duration;
+            public float StartScale;
+            public float EndScale;
+            public Color BaseColor;
+            public float Drag;
+        }
+
+        private sealed class ElectricArc
+        {
+            public LineRenderer Line;
+            public float Elapsed;
+            public float Duration;
+            public float StartWidth;
+            public Color BaseColor;
         }
 
         private sealed class RingPulse
@@ -138,6 +173,8 @@ namespace Glassfall.Presentation
             UpdateHitstop(Time.unscaledDeltaTime);
             float dt = Time.unscaledDeltaTime;
             UpdateShards(dt);
+            UpdatePuffs(dt);
+            UpdateArcs(dt);
             UpdateRings(dt);
             UpdateConvergeMotes(dt);
             UpdateMassOrbs(dt);
@@ -168,6 +205,295 @@ namespace Glassfall.Presentation
             }
         }
 
+        public void PlayEnemyDeathBurst(
+            Vector2 position,
+            PixelEnemySpriteVisual enemyVisual,
+            Color primaryColor,
+            Color accentColor,
+            float scale = 1f,
+            bool isBoss = false)
+        {
+            PixelEnemyArchetype archetype = enemyVisual != null
+                ? enemyVisual.Archetype
+                : PixelEnemyArchetype.GlassStalker;
+
+            GlassfallAudioDirector.PlayEnemyShatterByArchetype(archetype, isBoss);
+
+            float safeScale = Mathf.Max(0.55f, scale);
+            Sprite sourceSprite = enemyVisual != null ? enemyVisual.CurrentSprite : null;
+            float worldSize = enemyVisual != null ? enemyVisual.EffectiveWorldSize : safeScale;
+            float facingAngle = enemyVisual != null ? enemyVisual.CurrentFacingAngle : 0f;
+
+            // 1. Brief hot-white pop silhouette of the enemy's actual sprite so it never vanishes dryly on frame 0
+            if (sourceSprite != null)
+            {
+                SpawnSpriteFlashPop(
+                    position,
+                    sourceSprite,
+                    facingAngle,
+                    worldSize,
+                    Color.Lerp(accentColor, Color.white, 0.72f),
+                    duration: isBoss ? 0.14f : 0.085f);
+
+                // 2. Real 4-quadrant body fracture pieces cut directly from the enemy's pixel-art texture
+                Sprite[] chunks = PixelEnemySpriteVisual.GetShatterChunkSprites(sourceSprite);
+                if (chunks != null && chunks.Length == 4)
+                {
+                    Vector2[] quadOffsets =
+                    {
+                        new Vector2(-0.24f,  0.24f),
+                        new Vector2( 0.24f,  0.24f),
+                        new Vector2(-0.24f, -0.24f),
+                        new Vector2( 0.24f, -0.24f)
+                    };
+
+                    float rad = facingAngle * Mathf.Deg2Rad;
+                    float cos = Mathf.Cos(rad);
+                    float sin = Mathf.Sin(rad);
+                    Color coolTint = archetype == PixelEnemyArchetype.HeatDryer
+                        ? new Color(0.58f, 0.36f, 0.26f, 1f)
+                        : archetype == PixelEnemyArchetype.SparkMite
+                            ? new Color(0.75f, 0.65f, 0.92f, 1f)
+                            : new Color(0.76f, 0.90f, 1f, 1f);
+
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Vector2 localOff = quadOffsets[i] * worldSize;
+                        Vector2 rotOff = new Vector2(
+                            localOff.x * cos - localOff.y * sin,
+                            localOff.x * sin + localOff.y * cos);
+                        Vector2 dir = (rotOff.sqrMagnitude > 0.0001f ? rotOff.normalized : Random.insideUnitCircle.normalized);
+                        dir = (dir + Random.insideUnitCircle * 0.28f).normalized;
+
+                        float spd = Random.Range(2.1f, isBoss ? 4.4f : 3.3f) * Mathf.Sqrt(safeScale);
+                        SpawnPooledShard(
+                            position + rotOff * 0.55f,
+                            dir * spd,
+                            new Vector2(0f, -1.65f),
+                            new Vector3(worldSize, worldSize, 1f),
+                            facingAngle + Random.Range(-14f, 14f),
+                            Random.Range(-340f, 340f),
+                            Random.Range(isBoss ? 0.52f : 0.36f, isBoss ? 0.78f : 0.56f),
+                            coolTint,
+                            flashColor: Color.Lerp(accentColor, Color.white, 0.65f),
+                            flashPortion: 0.30f,
+                            drag: 2.8f,
+                            sprite: chunks[i],
+                            sortingOrderOffset: 4);
+                    }
+                }
+            }
+
+            // 3. Sharp impact star glint at the fracture core (replaces boring flat expanding ring!)
+            SpawnVaporPuff(
+                position,
+                Vector2.zero,
+                startScale: 0.45f * safeScale,
+                endScale: (isBoss ? 2.65f : 1.55f) * safeScale,
+                spinSpeed: Random.Range(-90f, 90f),
+                duration: isBoss ? 0.24f : 0.16f,
+                color: new Color(
+                    Mathf.Min(1.7f, accentColor.r * 1.15f + 0.35f),
+                    Mathf.Min(1.7f, accentColor.g * 1.15f + 0.35f),
+                    Mathf.Min(1.7f, accentColor.b * 1.15f + 0.35f),
+                    0.95f),
+                drag: 1f,
+                sprite: GetStarGlintSprite(),
+                sortingOrderOffset: 5);
+
+            // 4. Archetype-specific organic secondary reaction (smoke/steam puffs, jagged arcs, faceted splinters)
+            switch (archetype)
+            {
+                case PixelEnemyArchetype.SparkMite:
+                {
+                    // Snappy short-circuit electric arcs + tiny ion smoke puffs + faceted violet splinters
+                    for (int a = 0; a < 3; a++)
+                    {
+                        float ang = (a / 3f) * Mathf.PI * 2f + Random.Range(-0.45f, 0.45f);
+                        Vector2 end = position + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * (Random.Range(0.75f, 1.35f) * safeScale);
+                        SpawnElectricArc(position, end, accentColor, 0.065f * safeScale, Random.Range(0.14f, 0.24f));
+                    }
+
+                    for (int p = 0; p < 3; p++)
+                    {
+                        Vector2 drift = Random.insideUnitCircle * (1.25f * safeScale) + Vector2.up * 0.35f;
+                        SpawnVaporPuff(
+                            position + Random.insideUnitCircle * (0.14f * safeScale),
+                            drift,
+                            0.24f * safeScale,
+                            0.78f * safeScale,
+                            Random.Range(-70f, 70f),
+                            Random.Range(0.28f, 0.44f),
+                            new Color(primaryColor.r * 0.55f, primaryColor.g * 0.45f, primaryColor.b * 0.72f, 0.46f),
+                            drag: 3.4f,
+                            sprite: GetSoftPuffSprite(),
+                            sortingOrderOffset: 2);
+                    }
+
+                    SpawnFacetedSplinters(position, primaryColor, accentColor, 5, safeScale * 0.85f);
+                    break;
+                }
+
+                case PixelEnemyArchetype.HeatDryer:
+                {
+                    // Billowing pressurized steam clouds + glowing ember sparks (feels like a popped brass boiler!)
+                    for (int p = 0; p < 5; p++)
+                    {
+                        float ang = (p / 5f) * Mathf.PI * 2f + Random.Range(-0.35f, 0.35f);
+                        Vector2 vel = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * Random.Range(0.85f, 2.0f) + Vector2.up * Random.Range(0.45f, 1.15f);
+                        bool hotCloud = p % 2 == 0;
+                        Color puffCol = hotCloud
+                            ? new Color(1.35f, 0.52f, 0.16f, 0.54f)
+                            : new Color(0.86f, 0.84f, 0.82f, 0.48f);
+                        SpawnVaporPuff(
+                            position + Random.insideUnitCircle * (0.18f * safeScale),
+                            vel,
+                            0.30f * safeScale,
+                            Random.Range(0.95f, 1.45f) * safeScale,
+                            Random.Range(-55f, 55f),
+                            Random.Range(0.40f, 0.66f),
+                            puffCol,
+                            drag: 2.5f,
+                            sprite: GetSoftPuffSprite(),
+                            sortingOrderOffset: hotCloud ? 3 : 2);
+                    }
+
+                    SpawnFacetedSplinters(position, primaryColor, accentColor, 7, safeScale * 0.95f);
+                    break;
+                }
+
+                default:
+                {
+                    // GlassStalker / Crystal hunter: crisp glass splinters + cold mist puffs
+                    for (int p = 0; p < 4; p++)
+                    {
+                        Vector2 vel = Random.insideUnitCircle * (1.7f * safeScale);
+                        SpawnVaporPuff(
+                            position + Random.insideUnitCircle * (0.16f * safeScale),
+                            vel,
+                            0.28f * safeScale,
+                            0.95f * safeScale,
+                            Random.Range(-65f, 65f),
+                            Random.Range(0.32f, 0.52f),
+                            new Color(accentColor.r * 0.65f, accentColor.g * 0.72f, accentColor.b * 0.82f, 0.42f),
+                            drag: 3.1f,
+                            sprite: GetSoftPuffSprite(),
+                            sortingOrderOffset: 2);
+                    }
+
+                    SpawnFacetedSplinters(position, primaryColor, accentColor, isBoss ? 12 : 7, safeScale);
+                    break;
+                }
+            }
+
+            if (isBoss)
+            {
+                SpawnRing(position, 0.20f * safeScale, 3.2f * safeScale, 0.19f, 0.015f, 0.72f, primaryColor);
+                SpawnRing(position, 0.12f, 2.2f, 0.22f, 0.02f, 0.48f, accentColor);
+                TriggerHitstop(0.085f);
+                PlayCameraKick(1f);
+            }
+            else
+            {
+                PlayCameraKick(archetype == PixelEnemyArchetype.HeatDryer ? 0.34f : 0.22f);
+            }
+        }
+
+        public void PlayHeatPulseBurst(Vector2 center, float radius)
+        {
+            float safeR = Mathf.Max(0.8f, radius);
+            // Hot core glint + expanding scorching ember cloud + radial embers
+            SpawnVaporPuff(
+                center,
+                Vector2.zero,
+                0.35f,
+                safeR * 1.45f,
+                35f,
+                0.34f,
+                new Color(1.55f, 0.56f, 0.14f, 0.48f),
+                drag: 1f,
+                sprite: GetSoftPuffSprite(),
+                sortingOrderOffset: 2);
+
+            SpawnVaporPuff(
+                center,
+                Vector2.zero,
+                0.22f,
+                safeR * 1.15f,
+                -60f,
+                0.20f,
+                new Color(1.75f, 1.18f, 0.42f, 0.78f),
+                drag: 1f,
+                sprite: GetStarGlintSprite(),
+                sortingOrderOffset: 4);
+
+            for (int i = 0; i < 10; i++)
+            {
+                float a = (i / 10f) * Mathf.PI * 2f + Random.Range(-0.18f, 0.18f);
+                Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                float spd = Random.Range(2.4f, 4.8f);
+                SpawnPooledShard(
+                    center + dir * 0.22f,
+                    dir * spd,
+                    Vector2.up * 0.4f,
+                    new Vector3(Random.Range(0.18f, 0.32f), Random.Range(0.07f, 0.12f), 1f),
+                    a * Mathf.Rad2Deg,
+                    Random.Range(-200f, 200f),
+                    Random.Range(0.28f, 0.46f),
+                    (i % 2 == 0) ? new Color(1.65f, 0.62f, 0.16f, 1f) : new Color(1.75f, 1.25f, 0.40f, 1f),
+                    flashColor: Color.white,
+                    flashPortion: 0.18f,
+                    drag: 3.4f,
+                    sprite: GetGlassShardSprite(),
+                    sortingOrderOffset: 4);
+            }
+
+            PlayCameraKick(0.32f);
+        }
+
+        public void PlayBarrierContactSparks(
+            Vector2 contactPos,
+            Vector2 inwardNormal,
+            Color primaryColor,
+            Color accentColor)
+        {
+            Vector2 normal = inwardNormal.sqrMagnitude > 0.0001f ? inwardNormal.normalized : Vector2.up;
+            Vector2 tangent = new Vector2(-normal.y, normal.x);
+
+            SpawnVaporPuff(
+                contactPos,
+                normal * 0.65f,
+                0.22f,
+                0.88f,
+                Random.Range(-80f, 80f),
+                0.26f,
+                new Color(accentColor.r, accentColor.g, accentColor.b, 0.78f),
+                drag: 3.2f,
+                sprite: GetStarGlintSprite(),
+                sortingOrderOffset: 5);
+
+            for (int i = 0; i < 6; i++)
+            {
+                float spread = Random.Range(-1.1f, 1.1f);
+                Vector2 dir = (normal * Random.Range(0.75f, 1.45f) + tangent * spread).normalized;
+                float spd = Random.Range(2.2f, 5.1f);
+                SpawnPooledShard(
+                    contactPos + tangent * Random.Range(-0.18f, 0.18f),
+                    dir * spd,
+                    Vector2.zero,
+                    new Vector3(Random.Range(0.16f, 0.28f), Random.Range(0.06f, 0.11f), 1f),
+                    Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg,
+                    Random.Range(-260f, 260f),
+                    Random.Range(0.22f, 0.40f),
+                    i % 2 == 0 ? primaryColor : accentColor,
+                    flashColor: Color.white,
+                    flashPortion: 0.25f,
+                    drag: 4.5f,
+                    sprite: GetGlassShardSprite(),
+                    sortingOrderOffset: 4);
+            }
+        }
+
         public void PlayEnemyShatter(
             Vector2 position,
             Color primaryColor,
@@ -176,42 +502,49 @@ namespace Glassfall.Presentation
             bool isBoss = false)
         {
             GlassfallAudioDirector.PlayEnemyShatter(isBoss);
-            int shardCount = isBoss ? 14 : 8;
-            for (int i = 0; i < shardCount; i++)
+            float safeScale = Mathf.Max(0.6f, scale);
+
+            SpawnVaporPuff(
+                position,
+                Vector2.zero,
+                0.35f * safeScale,
+                (isBoss ? 2.5f : 1.35f) * safeScale,
+                Random.Range(-65f, 65f),
+                isBoss ? 0.26f : 0.18f,
+                new Color(accentColor.r, accentColor.g, accentColor.b, 0.88f),
+                drag: 1f,
+                sprite: GetStarGlintSprite(),
+                sortingOrderOffset: 5);
+
+            int puffCount = isBoss ? 6 : 3;
+            for (int p = 0; p < puffCount; p++)
             {
-                float baseAngle = (i / (float)shardCount) * Mathf.PI * 2f;
-                float angle = baseAngle + Random.Range(-0.22f, 0.22f);
-                float speed = Random.Range(1.9f, isBoss ? 4.8f : 3.6f) * Mathf.Max(0.6f, scale);
-                Vector2 vel = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * speed;
-
-                float len = Random.Range(0.20f, isBoss ? 0.44f : 0.30f) * scale;
-                float thick = Random.Range(0.065f, isBoss ? 0.145f : 0.10f) * scale;
-                Color c = (i % 3 == 0) ? accentColor : primaryColor;
-
-                SpawnShard(
-                    position + vel.normalized * (0.12f * scale),
-                    vel,
-                    new Vector3(len, thick, 1f),
-                    angle * Mathf.Rad2Deg,
-                    Random.Range(-260f, 260f),
-                    Random.Range(isBoss ? 0.85f : 0.68f, isBoss ? 1.20f : 0.92f),
-                    c,
-                    drag: 2.1f);
+                Vector2 drift = Random.insideUnitCircle * (1.8f * safeScale);
+                SpawnVaporPuff(
+                    position + Random.insideUnitCircle * (0.16f * safeScale),
+                    drift,
+                    0.26f * safeScale,
+                    Random.Range(0.85f, 1.35f) * safeScale,
+                    Random.Range(-60f, 60f),
+                    Random.Range(0.32f, 0.56f),
+                    new Color(primaryColor.r * 0.65f, primaryColor.g * 0.65f, primaryColor.b * 0.72f, 0.45f),
+                    drag: 2.8f,
+                    sprite: GetSoftPuffSprite(),
+                    sortingOrderOffset: 2);
             }
 
-            // Primary expanding shatter ring
-            SpawnRing(
-                position,
-                0.22f * scale,
-                (isBoss ? 3.4f : 1.75f) * scale,
-                isBoss ? 0.19f : 0.11f,
-                0.015f,
-                isBoss ? 0.78f : 0.56f,
-                primaryColor);
+            SpawnFacetedSplinters(position, primaryColor, accentColor, isBoss ? 14 : 7, safeScale);
 
             if (isBoss)
             {
-                // Secondary bright inner flash ring for boss defeat weight
+                SpawnRing(
+                    position,
+                    0.22f * safeScale,
+                    3.4f * safeScale,
+                    0.19f,
+                    0.015f,
+                    0.78f,
+                    primaryColor);
                 SpawnRing(
                     position,
                     0.12f,
@@ -225,7 +558,7 @@ namespace Glassfall.Presentation
             }
             else
             {
-                PlayCameraKick(0.35f);
+                PlayCameraKick(0.30f);
             }
         }
 
@@ -605,32 +938,390 @@ namespace Glassfall.Presentation
             Color color,
             float drag)
         {
-            GameObject obj = new GameObject("CombatShard");
-            obj.transform.SetParent(transform, false);
-            obj.transform.position = new Vector3(position.x, position.y, 0f);
-            obj.transform.rotation = Quaternion.Euler(0f, 0f, rotationDeg);
-            obj.transform.localScale = startScale;
+            SpawnPooledShard(
+                position,
+                velocity,
+                Vector2.zero,
+                startScale,
+                rotationDeg,
+                spinSpeed,
+                duration,
+                color,
+                color,
+                0f,
+                drag,
+                GetGlassShardSprite(),
+                3);
+        }
 
-            EnsureRingMaterial();
-            SpriteRenderer sr = obj.AddComponent<SpriteRenderer>();
-            sr.sprite = DropletPixelArtPresentation.GetOrCreateSharedQuadSprite();
-            if (_ringMaterial != null)
-                sr.sharedMaterial = _ringMaterial;
-            sr.color = color;
-            ApplySorting(sr, 3);
+        private void SpawnFacetedSplinters(
+            Vector2 position,
+            Color primaryColor,
+            Color accentColor,
+            int count,
+            float scale)
+        {
+            int safeCount = Mathf.Clamp(count, 1, 16);
+            Sprite shardSprite = GetGlassShardSprite();
+            for (int i = 0; i < safeCount; i++)
+            {
+                float baseAngle = (i / (float)safeCount) * Mathf.PI * 2f;
+                float angle = baseAngle + Random.Range(-0.28f, 0.28f);
+                float speed = Random.Range(2.1f, 4.4f) * scale;
+                Vector2 vel = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * speed;
+                float len = Random.Range(0.20f, 0.36f) * scale;
+                float thick = Random.Range(0.08f, 0.15f) * scale;
+                Color c = (i % 3 == 0) ? accentColor : primaryColor;
+
+                SpawnPooledShard(
+                    position + vel.normalized * (0.10f * scale),
+                    vel,
+                    new Vector2(0f, -1.1f),
+                    new Vector3(len, thick, 1f),
+                    angle * Mathf.Rad2Deg,
+                    Random.Range(-320f, 320f),
+                    Random.Range(0.36f, 0.62f),
+                    c,
+                    Color.Lerp(c, Color.white, 0.55f),
+                    0.22f,
+                    drag: 3.1f,
+                    sprite: shardSprite,
+                    sortingOrderOffset: 3);
+            }
+        }
+
+        private void SpawnSpriteFlashPop(
+            Vector2 position,
+            Sprite sprite,
+            float rotationDeg,
+            float worldSize,
+            Color flashColor,
+            float duration)
+        {
+            if (sprite == null)
+                return;
+
+            SpawnVaporPuff(
+                position,
+                Vector2.zero,
+                startScale: worldSize * 0.96f,
+                endScale: worldSize * 1.26f,
+                spinSpeed: 0f,
+                duration: Mathf.Max(0.05f, duration),
+                color: flashColor,
+                drag: 1f,
+                sprite: sprite,
+                sortingOrderOffset: 5,
+                initialRotationDeg: rotationDeg);
+        }
+
+        private void SpawnPooledShard(
+            Vector2 position,
+            Vector2 velocity,
+            Vector2 gravity,
+            Vector3 startScale,
+            float rotationDeg,
+            float spinSpeed,
+            float duration,
+            Color color,
+            Color flashColor,
+            float flashPortion,
+            float drag,
+            Sprite sprite,
+            int sortingOrderOffset)
+        {
+            if (_shards.Count >= MaxActiveShards)
+            {
+                ShardParticle oldest = _shards[0];
+                ReleasePooledSprite(oldest.Renderer);
+                _shards.RemoveAt(0);
+            }
+
+            SpriteRenderer sr = AcquirePooledSprite(
+                sprite != null ? sprite : GetGlassShardSprite(),
+                sortingOrderOffset);
+            Transform tr = sr.transform;
+            tr.position = new Vector3(position.x, position.y, 0f);
+            tr.rotation = Quaternion.Euler(0f, 0f, rotationDeg);
+            tr.localScale = startScale;
+            sr.color = flashPortion > 0.001f ? flashColor : color;
 
             _shards.Add(new ShardParticle
             {
-                Transform = obj.transform,
+                Transform = tr,
+                Renderer = sr,
+                Velocity = velocity,
+                Gravity = gravity,
+                SpinSpeed = spinSpeed,
+                Elapsed = 0f,
+                Duration = Mathf.Max(0.05f, duration),
+                StartScale = startScale,
+                BaseColor = color,
+                FlashColor = flashColor,
+                FlashPortion = Mathf.Clamp01(flashPortion),
+                Drag = drag,
+                Pooled = true
+            });
+        }
+
+        private void SpawnVaporPuff(
+            Vector2 position,
+            Vector2 velocity,
+            float startScale,
+            float endScale,
+            float spinSpeed,
+            float duration,
+            Color color,
+            float drag,
+            Sprite sprite,
+            int sortingOrderOffset,
+            float? initialRotationDeg = null)
+        {
+            if (_puffs.Count >= MaxActivePuffs)
+            {
+                VaporPuff oldest = _puffs[0];
+                ReleasePooledSprite(oldest.Renderer);
+                _puffs.RemoveAt(0);
+            }
+
+            SpriteRenderer sr = AcquirePooledSprite(
+                sprite != null ? sprite : GetSoftPuffSprite(),
+                sortingOrderOffset);
+            Transform tr = sr.transform;
+            tr.position = new Vector3(position.x, position.y, 0f);
+            tr.rotation = Quaternion.Euler(0f, 0f, initialRotationDeg ?? Random.Range(0f, 360f));
+            tr.localScale = Vector3.one * startScale;
+            sr.color = color;
+
+            _puffs.Add(new VaporPuff
+            {
+                Transform = tr,
                 Renderer = sr,
                 Velocity = velocity,
                 SpinSpeed = spinSpeed,
                 Elapsed = 0f,
                 Duration = Mathf.Max(0.05f, duration),
                 StartScale = startScale,
+                EndScale = endScale,
                 BaseColor = color,
                 Drag = drag
             });
+        }
+
+        private void SpawnElectricArc(
+            Vector2 start,
+            Vector2 end,
+            Color color,
+            float width,
+            float duration)
+        {
+            EnsureRingMaterial();
+            GameObject obj = new GameObject("CombatElectricArc");
+            obj.transform.SetParent(transform, false);
+            LineRenderer lr = obj.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.loop = false;
+            const int pts = 5;
+            lr.positionCount = pts;
+            lr.startWidth = width;
+            lr.endWidth = width * 0.25f;
+            lr.startColor = Color.Lerp(color, Color.white, 0.5f);
+            lr.endColor = color;
+            if (_ringMaterial != null)
+                lr.sharedMaterial = _ringMaterial;
+            if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
+            {
+                lr.sortingLayerName = DropletsSortingLayerName;
+                lr.sortingOrder = 5;
+            }
+            else
+            {
+                lr.sortingOrder = 10;
+            }
+
+            Vector2 delta = end - start;
+            Vector2 perp = delta.sqrMagnitude > 0.0001f
+                ? new Vector2(-delta.y, delta.x).normalized
+                : Vector2.up;
+            float jaggedAmp = delta.magnitude * 0.22f;
+
+            for (int i = 0; i < pts; i++)
+            {
+                float u = i / (float)(pts - 1);
+                Vector2 p = Vector2.Lerp(start, end, u);
+                if (i > 0 && i < pts - 1)
+                    p += perp * Random.Range(-jaggedAmp, jaggedAmp);
+                lr.SetPosition(i, new Vector3(p.x, p.y, -0.02f));
+            }
+
+            _arcs.Add(new ElectricArc
+            {
+                Line = lr,
+                Elapsed = 0f,
+                Duration = Mathf.Max(0.05f, duration),
+                StartWidth = width,
+                BaseColor = color
+            });
+        }
+
+        private SpriteRenderer AcquirePooledSprite(Sprite sprite, int sortingOrderOffset)
+        {
+            EnsureRingMaterial();
+            SpriteRenderer sr = null;
+            while (_spritePool.Count > 0 && sr == null)
+                sr = _spritePool.Pop();
+
+            if (sr == null)
+            {
+                GameObject obj = new GameObject("CombatVfxSprite");
+                obj.transform.SetParent(transform, false);
+                sr = obj.AddComponent<SpriteRenderer>();
+            }
+            else
+            {
+                sr.gameObject.SetActive(true);
+            }
+
+            sr.sprite = sprite;
+            if (_ringMaterial != null)
+                sr.sharedMaterial = _ringMaterial;
+            ApplySorting(sr, sortingOrderOffset);
+            return sr;
+        }
+
+        private void ReleasePooledSprite(SpriteRenderer sr)
+        {
+            if (sr == null)
+                return;
+
+            if (_spritePool.Count < 140)
+            {
+                sr.gameObject.SetActive(false);
+                _spritePool.Push(sr);
+            }
+            else
+            {
+                Destroy(sr.gameObject);
+            }
+        }
+
+        public static Sprite GetSoftPuffSprite()
+        {
+            if (_softPuffSprite != null)
+                return _softPuffSprite;
+
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Glassfall_VfxSoftPuff",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            Color32[] pixels = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x - half) / half;
+                    float ny = (y - half) / half;
+                    float ang = Mathf.Atan2(ny, nx);
+                    float wobble = 0.84f
+                        + 0.10f * Mathf.Sin(ang * 3f + 0.6f)
+                        + 0.06f * Mathf.Cos(ang * 5f - 1.1f);
+                    float d = Mathf.Sqrt(nx * nx + ny * ny) / wobble;
+                    float a = Mathf.Clamp01(1f - d);
+                    a = a * a * (3f - 2f * a);
+                    byte alpha = (byte)Mathf.RoundToInt(a * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            _softPuffSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+            return _softPuffSprite;
+        }
+
+        public static Sprite GetGlassShardSprite()
+        {
+            if (_glassShardSprite != null)
+                return _glassShardSprite;
+
+            const int size = 32;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Glassfall_VfxGlassShard",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            Color32[] pixels = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x - half) / half;
+                    float ny = (y - half) / half;
+                    // Asymmetric sharp crystalline shard diamond
+                    float rx = nx >= 0f ? nx * 1.02f : -nx * 1.55f;
+                    float ry = Mathf.Abs(ny) * 1.65f;
+                    float edge = rx + ry;
+                    float a = Mathf.Clamp01((1.0f - edge) * 5.5f);
+                    float facet = 0.80f + 0.20f * Mathf.Clamp01(ny * 0.7f + 0.5f);
+                    byte lum = (byte)Mathf.RoundToInt(facet * 255f);
+                    byte alpha = (byte)Mathf.RoundToInt(a * 255f);
+                    pixels[y * size + x] = new Color32(lum, lum, lum, alpha);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            _glassShardSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+            return _glassShardSprite;
+        }
+
+        public static Sprite GetStarGlintSprite()
+        {
+            if (_starGlintSprite != null)
+                return _starGlintSprite;
+
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Glassfall_VfxStarGlint",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            Color32[] pixels = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = Mathf.Abs((x - half) / half);
+                    float ny = Mathf.Abs((y - half) / half);
+                    float d = Mathf.Sqrt(nx * nx + ny * ny);
+                    float core = Mathf.Exp(-d * 4.4f);
+                    float crossX = Mathf.Exp(-ny * 12f) * Mathf.Clamp01(1f - nx);
+                    float crossY = Mathf.Exp(-nx * 12f) * Mathf.Clamp01(1f - ny);
+                    float a = Mathf.Clamp01(core + (crossX + crossY) * 0.85f);
+                    a *= Mathf.Clamp01((1f - d) * 3.5f);
+                    byte alpha = (byte)Mathf.RoundToInt(a * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            _starGlintSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+            return _starGlintSprite;
         }
 
         private void SpawnRing(
@@ -686,12 +1377,15 @@ namespace Glassfall.Presentation
                 float t = Mathf.Clamp01(s.Elapsed / s.Duration);
                 if (t >= 1f || s.Transform == null)
                 {
-                    if (s.Transform != null)
+                    if (s.Pooled)
+                        ReleasePooledSprite(s.Renderer);
+                    else if (s.Transform != null)
                         Destroy(s.Transform.gameObject);
                     _shards.RemoveAt(i);
                     continue;
                 }
 
+                s.Velocity += s.Gravity * dt;
                 s.Velocity *= Mathf.Exp(-s.Drag * dt);
                 Vector3 pos = s.Transform.position;
                 pos.x += s.Velocity.x * dt;
@@ -699,11 +1393,69 @@ namespace Glassfall.Presentation
                 s.Transform.position = pos;
                 s.Transform.Rotate(0f, 0f, s.SpinSpeed * dt);
 
-                float scaleT = 1f - t * t;
-                s.Transform.localScale = s.StartScale * Mathf.Max(0.05f, scaleT);
-                Color c = s.BaseColor;
+                float scaleT = 1f - t * t * 0.72f;
+                s.Transform.localScale = s.StartScale * Mathf.Max(0.10f, scaleT);
+                Color c = s.FlashPortion > 0.001f && t < s.FlashPortion
+                    ? Color.Lerp(s.FlashColor, s.BaseColor, t / s.FlashPortion)
+                    : s.BaseColor;
                 c.a = (1f - t) * (1f - t);
                 s.Renderer.color = c;
+            }
+        }
+
+        private void UpdatePuffs(float dt)
+        {
+            for (int i = _puffs.Count - 1; i >= 0; i--)
+            {
+                VaporPuff p = _puffs[i];
+                p.Elapsed += dt;
+                float t = Mathf.Clamp01(p.Elapsed / p.Duration);
+                if (t >= 1f || p.Transform == null)
+                {
+                    ReleasePooledSprite(p.Renderer);
+                    _puffs.RemoveAt(i);
+                    continue;
+                }
+
+                p.Velocity *= Mathf.Exp(-p.Drag * dt);
+                Vector3 pos = p.Transform.position;
+                pos.x += p.Velocity.x * dt;
+                pos.y += p.Velocity.y * dt;
+                p.Transform.position = pos;
+                if (Mathf.Abs(p.SpinSpeed) > 0.01f)
+                    p.Transform.Rotate(0f, 0f, p.SpinSpeed * dt);
+
+                float eased = 1f - Mathf.Pow(1f - t, 2.2f);
+                float scale = Mathf.Lerp(p.StartScale, p.EndScale, eased);
+                p.Transform.localScale = Vector3.one * scale;
+                Color c = p.BaseColor;
+                c.a = p.BaseColor.a * (1f - t) * (1f - t);
+                p.Renderer.color = c;
+            }
+        }
+
+        private void UpdateArcs(float dt)
+        {
+            for (int i = _arcs.Count - 1; i >= 0; i--)
+            {
+                ElectricArc arc = _arcs[i];
+                arc.Elapsed += dt;
+                float t = Mathf.Clamp01(arc.Elapsed / arc.Duration);
+                if (t >= 1f || arc.Line == null)
+                {
+                    if (arc.Line != null)
+                        Destroy(arc.Line.gameObject);
+                    _arcs.RemoveAt(i);
+                    continue;
+                }
+
+                float w = Mathf.Lerp(arc.StartWidth, 0.006f, t);
+                arc.Line.startWidth = w;
+                arc.Line.endWidth = w * 0.25f;
+                Color c = arc.BaseColor;
+                c.a = (1f - t) * (1f - t);
+                arc.Line.startColor = Color.Lerp(c, new Color(1f, 1f, 1f, c.a), 0.45f);
+                arc.Line.endColor = c;
             }
         }
 

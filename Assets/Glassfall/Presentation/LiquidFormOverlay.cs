@@ -145,7 +145,7 @@ namespace Glassfall.Presentation
             Rect panel = new Rect((sw - panelW) * 0.5f, (sh - panelH) * 0.5f + slideY, panelW, panelH);
 
             GUI.color = new Color(1f, 1f, 1f, ease);
-            GlassUiTheme.DrawGlassPanel(panel, new Color(0.32f, 0.90f, 1f, 0.90f), topAccent: true);
+            GlassUiTheme.DrawGlassPanel(panel, GlassUiTheme.ChampagneGold, topAccent: true);
 
             MetaProgressionProfile profile = MetaProgressionStore.Current;
             LiquidFormSpec[] specs = _specs ?? (_specs = LiquidFormRules.GetAllSpecs());
@@ -168,6 +168,7 @@ namespace Glassfall.Presentation
             DrawCards(panel, profile, specs, selectedId, ease);
             DrawFooter(panel, ease);
 
+            GlassUiTheme.DrawActiveWaterSplashes();
             GUI.color = prev;
         }
 
@@ -185,25 +186,21 @@ namespace Glassfall.Presentation
 
             Vector2 mousePos = Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity;
 
-            const float closeW = 142f;
+            const float closeW = 148f;
             Rect closeRect = new Rect(panel.xMax - pad - closeW, top + 10f, closeW, 36f);
-            bool closeHover = closeRect.Contains(mousePos);
-            GlassUiTheme.DrawGlassPill(closeRect, new Color(0.24f, 0.94f, 0.88f, 1f), alpha, closeHover ? 0.36f : 0.18f);
-            GUI.color = new Color(0.95f, 1f, 0.99f, alpha);
-            if (_isOpen && GUI.Button(closeRect, "KAPAT  [ESC]", _buttonStyle))
+            if (_isOpen && GlassUiTheme.DrawPrismButton(closeRect, "KAPAT  [ESC]", GlassUiTheme.RefractiveAqua, _buttonStyle, alpha, controlKey: "LiquidForm_Close"))
             {
                 GlassfallAudioDirector.PlayDropletPop(0.75f, 1.0f);
                 Close();
             }
 
-            const float countW = 166f;
+            const float countW = 172f;
             Rect countRect = new Rect(closeRect.x - 12f - countW, top + 10f, countW, 36f);
-            GlassUiTheme.DrawGlassPill(countRect, new Color(0.45f, 0.84f, 1f, 1f), alpha, 0.16f);
-            GUI.color = new Color(0.88f, 0.96f, 1f, alpha);
+            GlassUiTheme.DrawGlassPill(countRect, GlassUiTheme.ChampagneGold, alpha, 0.14f);
+            GUI.color = new Color(0.92f, 0.96f, 1f, alpha);
             GUI.Label(countRect, _cachedUnlockedCountLabel, _pillStyle);
 
-            GUI.color = new Color(0.32f, 0.90f, 1f, 0.28f * alpha);
-            GUI.DrawTexture(new Rect(panel.x + pad, top + 56f, innerW, 1.5f), Texture2D.whiteTexture);
+            GlassUiTheme.DrawPrismDivider(new Rect(panel.x + pad, top + 54f, innerW, 9f), GlassUiTheme.ChampagneGold, 0.72f * alpha);
         }
 
         private void DrawCards(
@@ -215,8 +212,9 @@ namespace Glassfall.Presentation
         {
             const float pad = 22f;
             const float gap = 12f;
-            float top = panel.y + 86f;
-            float cardH = Mathf.Max(320f, panel.height - 144f);
+            float top = panel.y + 84f;
+            float footerSpace = _showNextRunNotice ? 44f : 22f;
+            float cardH = Mathf.Max(320f, panel.height - 96f - footerSpace);
             float cardW = (panel.width - pad * 2f - gap * (specs.Length - 1)) / specs.Length;
 
             Vector2 mousePos = Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity;
@@ -259,12 +257,15 @@ namespace Glassfall.Presentation
                     : new Color(0.90f, 0.96f, 1f, (unlocked ? 0.95f : 0.72f) * alpha);
                 GUI.Label(badgeRect, badgeText, _pillStyle);
 
-                // Procedural droplet preview orb with soft radial glow
-                float orbSize = Mathf.Clamp(cardW * 0.46f, 72f, 98f);
-                Vector2 orbCenter = new Vector2(card.x + card.width * 0.5f, card.y + 38f + orbSize * 0.56f);
-                float glowDiam = orbSize * (selected || hover ? 2.15f : 1.75f);
-                GUI.color = new Color(accent.r, accent.g, accent.b, (unlocked ? (selected ? 0.36f : 0.22f) : 0.08f) * alpha);
-                GUI.DrawTexture(new Rect(orbCenter.x - glowDiam * 0.5f, orbCenter.y - glowDiam * 0.5f, glowDiam, glowDiam), glowTex);
+                // Procedural droplet preview orb framed inside a faceted Art-Deco diamond socket!
+                float orbSize = Mathf.Clamp(cardW * 0.44f, 70f, 94f);
+                Vector2 orbCenter = new Vector2(card.x + card.width * 0.5f, card.y + 42f + orbSize * 0.56f);
+                float socketDiam = orbSize * (selected || hover ? 1.32f : 1.24f);
+                GlassUiTheme.DrawDiamondSocket(
+                    new Rect(orbCenter.x - socketDiam * 0.5f, orbCenter.y - socketDiam * 0.5f, socketDiam, socketDiam),
+                    accent,
+                    alpha * (unlocked ? 1f : 0.60f),
+                    unlocked ? (selected ? 0.34f : 0.20f) : 0.06f);
 
                 float orbScale = hover && unlocked ? 1.06f : 1f;
                 float drawOrb = orbSize * orbScale;
@@ -315,19 +316,16 @@ namespace Glassfall.Presentation
                 }
                 else if (selected)
                 {
-                    GlassUiTheme.DrawGlassPill(btnRect, new Color(1f, 0.84f, 0.28f, 1f), alpha, 0.36f);
-                    GUI.color = new Color(1f, 0.97f, 0.84f, alpha);
+                    GlassUiTheme.DrawGlassPill(btnRect, GlassUiTheme.ChampagneGold, alpha, 0.42f);
+                    GUI.color = new Color(1f, 0.98f, 0.88f, alpha);
                     GUI.Label(btnRect, "✓ SEÇİLİ", _buttonStyle);
                 }
                 else
                 {
-                    bool btnHover = btnRect.Contains(mousePos);
-                    GlassUiTheme.DrawGlassPill(btnRect, spec.AccentColor, alpha, btnHover ? 0.36f : 0.18f);
-                    GUI.color = new Color(0.95f, 0.99f, 1f, alpha);
-                    if (_isOpen && GUI.Button(btnRect, "BU FORMU SEÇ", _buttonStyle))
+                    if (_isOpen && GlassUiTheme.DrawPrismButton(btnRect, "BU FORMU SEÇ", spec.AccentColor, _buttonStyle, alpha, controlKey: $"SelectForm_{spec.Key}"))
                     {
                         if (MetaProgressionStore.TrySelectLiquidForm(spec.Id))
-                            GlassfallAudioDirector.PlayCardSelect();
+                            GlassfallAudioDirector.PlayLiquidFormPreview(spec.Id);
                     }
                 }
             }
@@ -335,13 +333,11 @@ namespace Glassfall.Presentation
 
         private void DrawFooter(Rect panel, float alpha)
         {
-            string text = _showNextRunNotice
-                ? "Değişiklikler bir sonraki yeni koşuda geçerli olur (Boss kontrol noktası mevcut sıvı formunu korur)"
-                : "Her sıvı formu hem görünümünü hem oynanış tarzını değiştirir · Boss yenerek veya seviye atlayarak yeni formlar aç";
-            GUI.color = _showNextRunNotice
-                ? new Color(1f, 0.88f, 0.42f, 0.95f * alpha)
-                : new Color(0.72f, 0.88f, 0.96f, 0.84f * alpha);
-            GUI.Label(new Rect(panel.x + 24f, panel.yMax - 36f, panel.width - 48f, 22f), text, _footerStyle);
+            if (!_showNextRunNotice)
+                return;
+
+            GUI.color = new Color(GlassUiTheme.ChampagneGold.r, GlassUiTheme.ChampagneGold.g, GlassUiTheme.ChampagneGold.b, 0.92f * alpha);
+            GUI.Label(new Rect(panel.x + 24f, panel.yMax - 32f, panel.width - 48f, 20f), "Sonraki koşuda aktif", _footerStyle);
         }
 
         private void EnsureStyles()

@@ -225,11 +225,26 @@ namespace Glassfall.Presentation
     public sealed class BossEncounterDirector : MonoBehaviour
     {
         private const string DropletsSortingLayerName = "Droplets";
+        private const string BarrierShaderName = "Glassfall/BossArenaBarrier";
+        private const float BarrierRadiusUv = 0.72f;
         private const int SealSegments = 56;
         private const int SealRuneCount = 12;
         private const int ArenaCrackCount = 6;
         private const int ExitSteppingStoneCount = 4;
         private const float DefaultArenaRadius = 7.4f;
+
+        private static readonly int BarrierThemeModeId = Shader.PropertyToID("_ThemeMode");
+        private static readonly int BarrierPrimaryColorId = Shader.PropertyToID("_PrimaryColor");
+        private static readonly int BarrierAccentColorId = Shader.PropertyToID("_AccentColor");
+        private static readonly int BarrierSealProgressId = Shader.PropertyToID("_SealProgress");
+        private static readonly int BarrierSealStartAngleId = Shader.PropertyToID("_SealStartAngle");
+        private static readonly int BarrierEnrage01Id = Shader.PropertyToID("_Enrage01");
+        private static readonly int BarrierHitAngleId = Shader.PropertyToID("_HitAngle");
+        private static readonly int BarrierHitFlashId = Shader.PropertyToID("_HitFlash");
+        private static readonly int BarrierPlayerAngleId = Shader.PropertyToID("_PlayerAngle");
+        private static readonly int BarrierPlayerProximityId = Shader.PropertyToID("_PlayerProximity");
+        private static readonly int BarrierOpacityId = Shader.PropertyToID("_Opacity");
+        private static readonly int BarrierRadiusUvId = Shader.PropertyToID("_BoundaryRadiusUV");
 
         private static BossEncounterDirector _instance;
 
@@ -288,6 +303,13 @@ namespace Glassfall.Presentation
 
         // Procedural arena seal visuals
         private Material _sealMat;
+        private Material _barrierMat;
+        private SpriteRenderer _barrierQuad;
+        private float _sealStartAngle = -Mathf.PI * 0.5f;
+        private float _barrierHitAngle;
+        private float _barrierHitFlash;
+        private float _barrierEnrageSmooth;
+        private float _nextPerimeterEmberTime;
         private LineRenderer _sealOuterRing;
         private LineRenderer _sealInnerRing;
         private LineRenderer[] _sealRunes;
@@ -395,6 +417,8 @@ namespace Glassfall.Presentation
 
             if (_sealMat != null)
                 Destroy(_sealMat);
+            if (_barrierMat != null)
+                Destroy(_barrierMat);
             if (_vignetteTex != null)
                 Destroy(_vignetteTex);
         }
@@ -639,6 +663,11 @@ namespace Glassfall.Presentation
                     _arenaRadius,
                     _palette.AccentColor,
                     count: 24);
+                GlassfallAudioDirector.PlayBossBarrierShatter();
+            }
+            else
+            {
+                GlassfallAudioDirector.StopBossBarrierLoop();
             }
 
             _stage = BossEntranceStage.Inactive;
@@ -700,6 +729,7 @@ namespace Glassfall.Presentation
             _barLockFlashRemaining = Mathf.Max(0f, _barLockFlashRemaining - dt);
             _screenFlashAlpha = Mathf.MoveTowards(_screenFlashAlpha, 0f, dt * 2.8f);
             _sealPulseFlash = Mathf.MoveTowards(_sealPulseFlash, 0f, dt * 2.2f);
+            _barrierHitFlash = Mathf.MoveTowards(_barrierHitFlash, 0f, dt * 2.6f);
             _sealBounceSfxCooldown = Mathf.Max(0f, _sealBounceSfxCooldown - dt);
 
             if (IsInIntroSequence)
@@ -1021,8 +1051,9 @@ namespace Glassfall.Presentation
             {
                 case BossEntranceStage.NoWayBack:
                     _sealPulseFlash = 1f;
-                    _cameraFeedback?.PlayBossShake(0.16f, 0.30f, 36f);
-                    GlassfallAudioDirector.PlayBossOneShot(BossAudioSynthesizer.GetSealSlamClip(), 0.96f, 0.97f, 1.02f);
+                    _cameraFeedback?.PlayBossShake(0.18f, 0.34f, 36f);
+                    GlassfallAudioDirector.PlayBossArenaSealForWorld(_worldIndex);
+                    GlassfallAudioDirector.StartBossBarrierLoop(0.75f);
                     CombatVfxDirector.GetOrCreate()?.PlayBossSealCrumble(
                         _arenaCenter,
                         _arenaRadius,
@@ -1183,22 +1214,41 @@ namespace Glassfall.Presentation
 
         private void ActivateArenaSeal()
         {
+            BuildSealVisuals();
             _sealActive = true;
             _sealOpenAnim01 = 0f;
-            if (_sealOuterRing != null) _sealOuterRing.enabled = true;
-            if (_sealInnerRing != null) _sealInnerRing.enabled = true;
+            _barrierHitFlash = 0f;
+            _barrierEnrageSmooth = _wasBossEnraged ? 1f : 0f;
+            _nextPerimeterEmberTime = 0f;
+
+            Vector2 relPlayer = _playerStandPos - _arenaCenter;
+            _sealStartAngle = relPlayer.sqrMagnitude > 0.01f
+                ? Mathf.Atan2(relPlayer.y, relPlayer.x)
+                : -Mathf.PI * 0.5f;
+
+            bool useShaderBarrier = _barrierQuad != null && _barrierMat != null;
+            if (useShaderBarrier)
+            {
+                _barrierQuad.enabled = true;
+                UpdateBarrierQuadTransformAndUniforms(0f);
+            }
+
+            // Use procedural LineRenderers only as fallback if custom shader is unavailable
+            if (_sealOuterRing != null) _sealOuterRing.enabled = !useShaderBarrier;
+            if (_sealInnerRing != null) _sealInnerRing.enabled = !useShaderBarrier;
             if (_sealRunes != null)
             {
                 for (int i = 0; i < _sealRunes.Length; i++)
                 {
                     if (_sealRunes[i] != null)
-                        _sealRunes[i].enabled = true;
+                        _sealRunes[i].enabled = !useShaderBarrier;
                 }
             }
         }
 
         private void HideSealVisuals()
         {
+            if (_barrierQuad != null) _barrierQuad.enabled = false;
             if (_sealOuterRing != null) _sealOuterRing.enabled = false;
             if (_sealInnerRing != null) _sealInnerRing.enabled = false;
             if (_sealRunes != null)
@@ -1247,7 +1297,18 @@ namespace Glassfall.Presentation
 
         private void RenderSealVisuals(float dt)
         {
-            if (!_sealActive || _sealOuterRing == null || _sealInnerRing == null)
+            if (!_sealActive)
+                return;
+
+            if (_barrierQuad != null && _barrierMat != null)
+            {
+                _barrierQuad.enabled = true;
+                UpdateBarrierQuadTransformAndUniforms(dt);
+                EmitAmbientBarrierParticles();
+                return;
+            }
+
+            if (_sealOuterRing == null || _sealInnerRing == null)
                 return;
 
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (_wasBossEnraged ? 6.5f : 3.2f));
@@ -1345,10 +1406,122 @@ namespace Glassfall.Presentation
 
             if (_sealBounceSfxCooldown <= 0f && _stage == BossEntranceStage.ActiveFight)
             {
-                _sealBounceSfxCooldown = 0.32f;
+                _sealBounceSfxCooldown = 0.28f;
                 _sealPulseFlash = Mathf.Max(_sealPulseFlash, 0.72f);
-                CombatVfxDirector.GetOrCreate()?.PlayHitSparks(clamped + normalOut * 0.2f, _palette.PrimaryColor, 5, 0.9f);
-                GlassfallAudioDirector.PlayBossOneShot(BossAudioSynthesizer.GetFootstepThudClip(), 0.38f, 1.35f, 1.50f);
+                _barrierHitAngle = Mathf.Atan2(normalOut.y, normalOut.x);
+                _barrierHitFlash = 1.0f;
+
+                Color sparkPrimary = _worldIndex == 2
+                    ? new Color(1.65f, 0.52f, 0.14f, 1f)
+                    : _palette.PrimaryColor;
+                Color sparkAccent = _worldIndex == 2
+                    ? new Color(1.75f, 1.35f, 0.45f, 1f)
+                    : _palette.AccentColor;
+                CombatVfxDirector.GetOrCreate()?.PlayBarrierContactSparks(
+                    _arenaCenter + normalOut * _arenaRadius,
+                    -normalOut,
+                    sparkPrimary,
+                    sparkAccent);
+                GlassfallAudioDirector.PlayBossBarrierBounce();
+            }
+        }
+
+        private void UpdateBarrierQuadTransformAndUniforms(float dt)
+        {
+            if (_barrierQuad == null || _barrierMat == null)
+                return;
+
+            float worldDiam = (_arenaRadius / BarrierRadiusUv) * 2.0f;
+            _barrierQuad.transform.position = new Vector3(_arenaCenter.x, _arenaCenter.y, -0.045f);
+            _barrierQuad.transform.localScale = new Vector3(worldDiam, worldDiam, 1f);
+
+            float targetEnrage = _wasBossEnraged ? 1f : 0f;
+            _barrierEnrageSmooth = Mathf.MoveTowards(_barrierEnrageSmooth, targetEnrage, dt * 1.4f);
+
+            // Compute closest player droplet proximity & angle so the barrier reacts locally as you approach
+            float playerProximity = 0f;
+            float playerAngle = _sealStartAngle;
+            if (_splitSystem != null)
+            {
+                EvaluateDropletBarrierProximity(_splitSystem.PrimaryController, ref playerProximity, ref playerAngle);
+                if (_splitSystem.IsSplit)
+                    EvaluateDropletBarrierProximity(_splitSystem.MirrorController, ref playerProximity, ref playerAngle);
+            }
+
+            float sealProg = _stage == BossEntranceStage.NoWayBack
+                ? SmoothStep(_sealOpenAnim01)
+                : 1f;
+
+            _barrierMat.SetFloat(BarrierThemeModeId, _worldIndex);
+            _barrierMat.SetColor(BarrierPrimaryColorId, _palette.PrimaryColor);
+            _barrierMat.SetColor(BarrierAccentColorId, _palette.AccentColor);
+            _barrierMat.SetFloat(BarrierSealProgressId, sealProg);
+            _barrierMat.SetFloat(BarrierSealStartAngleId, _sealStartAngle);
+            _barrierMat.SetFloat(BarrierEnrage01Id, _barrierEnrageSmooth);
+            _barrierMat.SetFloat(BarrierHitAngleId, _barrierHitAngle);
+            _barrierMat.SetFloat(BarrierHitFlashId, Mathf.Max(_barrierHitFlash, _sealPulseFlash * 0.45f));
+            _barrierMat.SetFloat(BarrierPlayerAngleId, playerAngle);
+            _barrierMat.SetFloat(BarrierPlayerProximityId, playerProximity);
+            _barrierMat.SetFloat(BarrierOpacityId, 1f);
+            _barrierMat.SetFloat(BarrierRadiusUvId, BarrierRadiusUv);
+        }
+
+        private void EvaluateDropletBarrierProximity(
+            DropletController droplet,
+            ref float bestProx,
+            ref float bestAngle)
+        {
+            if (droplet == null || !droplet.gameObject.activeInHierarchy)
+                return;
+
+            Vector2 rel = (Vector2)droplet.transform.position - _arenaCenter;
+            float dist = rel.magnitude;
+            float distToWall = Mathf.Max(0f, _arenaRadius - dist);
+            float prox = Mathf.Clamp01(1f - distToWall / 2.25f);
+            if (prox > bestProx)
+            {
+                bestProx = prox;
+                if (dist > 0.001f)
+                    bestAngle = Mathf.Atan2(rel.y, rel.x);
+            }
+        }
+
+        private void EmitAmbientBarrierParticles()
+        {
+            if (!Application.isPlaying || Time.unscaledTime < _nextPerimeterEmberTime)
+                return;
+
+            CombatVfxDirector vfx = CombatVfxDirector.GetOrCreate();
+            if (vfx == null)
+                return;
+
+            bool igniting = _stage == BossEntranceStage.NoWayBack && _sealOpenAnim01 < 0.98f;
+            _nextPerimeterEmberTime = Time.unscaledTime + (igniting ? 0.055f : (_wasBossEnraged ? 0.13f : 0.20f));
+
+            Color emberCol = _worldIndex == 0
+                ? new Color(0.75f, 1.38f, 1.65f, 0.92f)
+                : _worldIndex == 1
+                    ? (UnityEngine.Random.value > 0.5f ? new Color(1.55f, 0.36f, 1.35f, 0.92f) : new Color(0.32f, 1.48f, 1.65f, 0.92f))
+                    : (UnityEngine.Random.value > 0.35f ? new Color(1.68f, 0.62f, 0.14f, 0.95f) : new Color(0.65f, 1.15f, 1.75f, 0.92f));
+
+            if (igniting)
+            {
+                // Sparks blazing right at the twin closing ignition heads!
+                float sweepAngle = SmoothStep(_sealOpenAnim01) * Mathf.PI;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float headA = _sealStartAngle + side * sweepAngle;
+                    Vector2 headPos = _arenaCenter + new Vector2(Mathf.Cos(headA), Mathf.Sin(headA)) * _arenaRadius;
+                    vfx.PlayHitSparks(headPos, emberCol, 2, 0.95f);
+                }
+            }
+            else
+            {
+                // Gentle living perimeter sparks / frost flakes / flames around the circle
+                float a = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                Vector2 pos = _arenaCenter + dir * (_arenaRadius + UnityEngine.Random.Range(-0.12f, 0.28f));
+                vfx.PlayHitSparks(pos, emberCol, 1, 0.55f);
             }
         }
 
@@ -1654,10 +1827,34 @@ namespace Glassfall.Presentation
 
         private void BuildSealVisuals()
         {
+            if (_sealOuterRing != null || _barrierQuad != null)
+                return;
+
             Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
             if (shader == null)
                 shader = Shader.Find("Sprites/Default");
             _sealMat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+
+            Shader barrierShader = Shader.Find(BarrierShaderName);
+            if (barrierShader != null && barrierShader.isSupported)
+            {
+                _barrierMat = new Material(barrierShader) { hideFlags = HideFlags.HideAndDontSave };
+                GameObject barrierObj = new GameObject("BossArenaBarrier_ElementalWall");
+                barrierObj.transform.SetParent(transform, false);
+                _barrierQuad = barrierObj.AddComponent<SpriteRenderer>();
+                _barrierQuad.sprite = DropletPixelArtPresentation.GetOrCreateSharedQuadSprite();
+                _barrierQuad.sharedMaterial = _barrierMat;
+                if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
+                {
+                    _barrierQuad.sortingLayerName = DropletsSortingLayerName;
+                    _barrierQuad.sortingOrder = 2;
+                }
+                else
+                {
+                    _barrierQuad.sortingOrder = 8;
+                }
+                _barrierQuad.enabled = false;
+            }
 
             _sealOuterRing = CreateSealLine("BossArenaSeal_Outer", SealSegments, loop: true, order: 2);
             _sealInnerRing = CreateSealLine("BossArenaSeal_Inner", SealSegments, loop: true, order: 1);

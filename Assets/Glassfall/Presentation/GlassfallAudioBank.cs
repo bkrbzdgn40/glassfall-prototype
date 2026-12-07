@@ -1,7 +1,19 @@
+using System;
+using Glassfall.Gameplay.Meta;
 using UnityEngine;
 
 namespace Glassfall.Presentation
 {
+    [Serializable]
+    public struct LiquidFormAudioSet
+    {
+        public AudioClip collect;
+        public AudioClip split;
+        public AudioClip remerge;
+        public AudioClip snapMergeBoom;
+        public AudioClip conductionLoop;
+    }
+
     [CreateAssetMenu(menuName = "Glassfall/Audio Bank", fileName = "GlassfallAudioBank")]
     public sealed class GlassfallAudioBank : ScriptableObject
     {
@@ -13,18 +25,26 @@ namespace Glassfall.Presentation
         public AudioClip[] worldGameplayMusic = new AudioClip[3];
         public AudioClip[] worldBossMusic = new AudioClip[3];
 
-        [Header("Droplet Core SFX")]
+        [Header("Droplet Core SFX (Pure Water Default)")]
         public AudioClip[] collectPlips = new AudioClip[3];
         public AudioClip dropletPop;
         public AudioClip splitZap;
         public AudioClip remergeBlob;
         public AudioClip snapMergeBoom;
 
+        [Header("Liquid Form Skin SFX (Indexed by LiquidFormId 0..4)")]
+        public LiquidFormAudioSet[] skinAudioSets = new LiquidFormAudioSet[LiquidFormRules.FormCount];
+
         [Header("Living Window & Signature SFX")]
         public AudioClip avalancheRush;
         public AudioClip wiperThunkSweep;
         public AudioClip prismBeamRefract;
         public AudioClip enemyShatter;
+        public AudioClip enemyShatterSpark;
+        public AudioClip enemyShatterHeat;
+        public AudioClip heatDryerCharge;
+        public AudioClip heatDryerSizzle;
+        public AudioClip heatDryerPulse;
         public AudioClip lightningTelegraph;
         public AudioClip lightningStrike;
 
@@ -38,8 +58,12 @@ namespace Glassfall.Presentation
         public AudioClip windowStabilized;
         public AudioClip defeatSting;
 
-        [Header("Boss Signature SFX")]
+        [Header("Boss Signature & Elemental Barrier SFX")]
         public AudioClip bossSealSlam;
+        public AudioClip[] bossSealWorldClips = new AudioClip[3];
+        public AudioClip bossBarrierLoop;
+        public AudioClip bossBarrierBounce;
+        public AudioClip bossBarrierShatter;
         public AudioClip bossNameSlam;
         public AudioClip bossRoar;
         public AudioClip bossSlamImpact;
@@ -51,8 +75,21 @@ namespace Glassfall.Presentation
         public AudioClip bossFinalHitBoom;
         public AudioClip bossVictoryFanfare;
 
-        [Header("UI SFX")]
+        [Header("UI & Main Menu Aquatic SFX")]
+        public AudioClip[] menuBubblePops = new AudioClip[3];
+        public AudioClip menuGlassRipple;
+        public AudioClip menuUiWaterClick;
+        public AudioClip menuUiWaterHover;
         public AudioClip cardHover;
         public AudioClip cardSelect;
+
+        public LiquidFormAudioSet GetSkinAudioSet(LiquidFormId formId)
+        {
+            int idx = (int)formId;
+            if (skinAudioSets != null && idx >= 0 && idx < skinAudioSets.Length)
+                return skinAudioSets[idx];
+
+            return default;
+        }
     }
 }

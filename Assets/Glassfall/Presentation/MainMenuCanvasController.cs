@@ -190,6 +190,10 @@ namespace Glassfall.Presentation
             if (poppedCounterRoot != null)
                 poppedCounterRoot.SetActive(false);
 
+            Transform legacyHint = transform.Find("BottomHintText");
+            if (legacyHint != null)
+                legacyHint.gameObject.SetActive(false);
+
             bool skipMenu = SkipMenuOnNextLoad;
             SkipMenuOnNextLoad = false;
 
@@ -388,7 +392,7 @@ namespace Glassfall.Presentation
             if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen)
                 return;
 
-            GlassfallAudioDirector.PlayDropletPop(0.85f, 0.92f);
+            GlassfallAudioDirector.PlayMenuUiClick(0.82f);
             Vector2 center = GetLocalCenterInEffects(_howToRect);
             SpawnBurst(center, 85f, new Color(0.42f, 0.82f, 1f, 1f), 12);
             if (howToPlayModal != null)
@@ -403,7 +407,7 @@ namespace Glassfall.Presentation
 
         private void HandleQuitClicked()
         {
-            GlassfallAudioDirector.PlayDropletPop(0.80f, 0.85f);
+            GlassfallAudioDirector.PlayMenuUiClick(0.78f);
             Vector2 center = GetLocalCenterInEffects(_quitRect);
             SpawnBurst(center, 80f, new Color(1f, 0.60f, 0.46f, 1f), 12);
 #if UNITY_EDITOR
@@ -424,7 +428,7 @@ namespace Glassfall.Presentation
             Vector2 screenPos = Mouse.current.position.ReadValue();
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(effectsLayer, screenPos, null, out Vector2 localPos))
             {
-                GlassfallAudioDirector.PlayDropletPop(0.35f, 1.25f);
+                GlassfallAudioDirector.PlayMenuGlassRipple(0.55f);
                 SpawnRipple(localPos, 10f, 88f, 0.52f, new Color(0.62f, 0.92f, 1f, 0.55f));
             }
         }
@@ -630,8 +634,9 @@ namespace Glassfall.Presentation
                 return;
 
             Vector2 burstPos = GetLocalCenterInEffects(item.Rect);
-            GlassfallAudioDirector.PlayDropletPop(0.82f, Random.Range(0.95f, 1.18f));
-            int splashCount = Mathf.RoundToInt(Mathf.Lerp(7f, 13f, (item.Radius - 24f) / 28f));
+            float radius01 = Mathf.Clamp01((item.Radius - 24f) / 28f);
+            GlassfallAudioDirector.PlayMenuBubblePop(radius01, 0.88f);
+            int splashCount = Mathf.RoundToInt(Mathf.Lerp(7f, 13f, radius01));
             SpawnBurst(burstPos, item.Radius, item.Tint, splashCount);
 
             _ambientDroplets.Remove(item);
@@ -843,35 +848,27 @@ namespace Glassfall.Presentation
             Color prev = GUI.color;
             Vector2 mousePos = Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity;
 
-            Rect btnRect = new Rect(24f, 22f, 260f, 38f);
-            bool hover = btnRect.Contains(mousePos);
+            Rect btnRect = new Rect(24f, 22f, 272f, 40f);
             Color accent = avail > 0
-                ? new Color(1f, 0.84f, 0.28f, 1f)
-                : new Color(0.28f, 0.90f, 1f, 1f);
+                ? GlassUiTheme.ChampagneGold
+                : GlassUiTheme.RefractiveAqua;
 
-            GlassUiTheme.DrawGlassPill(btnRect, accent, 0.96f, hover ? 0.34f : (avail > 0 ? 0.24f : 0.14f));
-            GUI.color = avail > 0
-                ? new Color(1f, 0.96f, 0.82f, 1f)
-                : new Color(0.92f, 0.98f, 1f, 1f);
-
-            if (GUI.Button(btnRect, _cachedSkillTreeBtnLabel, _skillTreeBtnStyle))
+            if (GlassUiTheme.DrawPrismButton(btnRect, _cachedSkillTreeBtnLabel, accent, _skillTreeBtnStyle, 0.98f, highlighted: avail > 0, controlKey: "MainMenu_SkillTree"))
             {
                 GlassfallAudioDirector.PlayCardSelect();
                 MetaSkillTreeOverlay.Open(readOnly: false, showNextRunNotice: false);
             }
 
-            Rect liquidRect = new Rect(24f, 68f, 260f, 36f);
-            bool liquidHover = liquidRect.Contains(mousePos);
+            Rect liquidRect = new Rect(24f, 70f, 272f, 38f);
             Color liquidAccent = LiquidFormRules.GetSpec(selectedForm).AccentColor;
-            GlassUiTheme.DrawGlassPill(liquidRect, liquidAccent, 0.96f, liquidHover ? 0.34f : 0.16f);
-            GUI.color = new Color(0.94f, 0.98f, 1f, 1f);
 
-            if (GUI.Button(liquidRect, _cachedLiquidBtnLabel, _skillTreeBtnStyle))
+            if (GlassUiTheme.DrawPrismButton(liquidRect, _cachedLiquidBtnLabel, liquidAccent, _skillTreeBtnStyle, 0.98f, controlKey: "MainMenu_LiquidForm"))
             {
                 GlassfallAudioDirector.PlayCardSelect();
                 LiquidFormOverlay.Open(showNextRunNotice: false);
             }
 
+            GlassUiTheme.DrawActiveWaterSplashes();
             GUI.color = prev;
         }
     }
