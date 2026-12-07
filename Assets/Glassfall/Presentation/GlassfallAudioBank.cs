@@ -45,6 +45,16 @@ namespace Glassfall.Presentation
         public AudioClip heatDryerCharge;
         public AudioClip heatDryerSizzle;
         public AudioClip heatDryerPulse;
+        public AudioClip frostShellDeflect;
+        public AudioClip frostShellCrack;
+        public AudioClip prismSniperCharge;
+        public AudioClip prismSniperFire;
+        public AudioClip splitLeechDivide;
+        public AudioClip splitLeechVaporize;
+        public AudioClip eventGoldenDownpour;
+        public AudioClip eventPressureFracture;
+        public AudioClip eventGridSurge;
+        public AudioClip eventCryoGale;
         public AudioClip lightningTelegraph;
         public AudioClip lightningStrike;
 

@@ -12,10 +12,15 @@ namespace Glassfall.Gameplay.Droplet
     [RequireComponent(typeof(UnityInputAdapter))]
     public class DropletController : MonoBehaviour
     {
-        public Vector2 CurrentVelocity =>
-            _body != null
-                ? _body.linearVelocity
-                : Vector2.zero;
+        public Vector2 CurrentVelocity
+        {
+            get
+            {
+                if (_body == null)
+                    _body = GetComponent<Rigidbody2D>();
+                return _body != null ? _body.linearVelocity : Vector2.zero;
+            }
+        }
 
         public float MaxSpeed => _movement != null
             ? _movement.GetEffectiveMaxSpeed(
@@ -120,6 +125,36 @@ namespace Glassfall.Gameplay.Droplet
         private bool _massHotkeysEnabled = true;
         private float _metaMoveSpeedMultiplier = 1f;
         private float _liquidWarmEvapMultiplier = 1f;
+        private float _externalSlowMultiplier = 1f;
+        private float _externalSlowRemaining;
+        private float _externalWindBoostMultiplier = 1f;
+
+        public float ExternalSlowMultiplier => _externalSlowRemaining > 0f ? _externalSlowMultiplier : 1f;
+        public float ExternalWindBoostMultiplier => _externalWindBoostMultiplier;
+
+        public void ApplyExternalSlow(float multiplier, float durationSeconds)
+        {
+            float clampedMult = Mathf.Clamp(multiplier, 0.35f, 1f);
+            float clampedDur = Mathf.Max(0f, durationSeconds);
+            if (clampedDur <= 0f || clampedMult >= 0.999f)
+                return;
+
+            _externalSlowMultiplier = _externalSlowRemaining > 0f
+                ? Mathf.Min(_externalSlowMultiplier, clampedMult)
+                : clampedMult;
+            _externalSlowRemaining = Mathf.Max(_externalSlowRemaining, clampedDur);
+        }
+
+        public void ClearExternalSlow()
+        {
+            _externalSlowRemaining = 0f;
+            _externalSlowMultiplier = 1f;
+        }
+
+        public void SetExternalWindBoost(float multiplier)
+        {
+            _externalWindBoostMultiplier = Mathf.Clamp(multiplier, 0.75f, 1.45f);
+        }
 
         private void Awake()
         {
@@ -168,6 +203,12 @@ namespace Glassfall.Gameplay.Droplet
             }
 
             float dt = Time.fixedDeltaTime;
+            if (_externalSlowRemaining > 0f)
+            {
+                _externalSlowRemaining = Mathf.Max(0f, _externalSlowRemaining - dt);
+                if (_externalSlowRemaining <= 0f)
+                    _externalSlowMultiplier = 1f;
+            }
 
             _wetnessSensor?.Refresh(_body.position);
 
@@ -180,7 +221,8 @@ namespace Glassfall.Gameplay.Droplet
             // gercek hizi temel al. Boylece duvara dogru hiz birikmez ve
             // teget bilesen duvar boyunca kaymaya devam eder.
             float speedMult = SurfaceSpeedMultiplier * WetnessSpeedMultiplier *
-                FormSpeedMultiplier * _metaMoveSpeedMultiplier;
+                FormSpeedMultiplier * _metaMoveSpeedMultiplier *
+                ExternalSlowMultiplier * ExternalWindBoostMultiplier;
             Vector2 prevVelocity = _body.linearVelocity;
             float prevSpeed = prevVelocity.magnitude;
             float normalMaxSpeed = _movement.GetEffectiveMaxSpeed(speedMult);

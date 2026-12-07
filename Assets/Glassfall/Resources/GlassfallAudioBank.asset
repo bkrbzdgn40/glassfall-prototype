@@ -65,6 +65,16 @@ MonoBehaviour:
   heatDryerCharge: {fileID: 8300000, guid: 461883691f6289646ace524b564a4957, type: 3}
   heatDryerSizzle: {fileID: 8300000, guid: 3bf136832d7f0a54d8aaede03d527a09, type: 3}
   heatDryerPulse: {fileID: 8300000, guid: f8553d4b325aadb4982dcb14a2fa9739, type: 3}
+  frostShellDeflect: {fileID: 8300000, guid: 1a78a67a5f437bc4982b665c84c05b10, type: 3}
+  frostShellCrack: {fileID: 8300000, guid: b4fccbcfad529884394e0aac9aaa2e81, type: 3}
+  prismSniperCharge: {fileID: 8300000, guid: 58ecfb7a87c305546937583fd32f1dd1, type: 3}
+  prismSniperFire: {fileID: 8300000, guid: 589d384108ec35a4aafb4545891b2fe1, type: 3}
+  splitLeechDivide: {fileID: 8300000, guid: d6acf9a9f05c71240adc660349108f5e, type: 3}
+  splitLeechVaporize: {fileID: 8300000, guid: b5959e3598e3c4c41b2e1351cd1abbca, type: 3}
+  eventGoldenDownpour: {fileID: 8300000, guid: b2acd515fd480154994accff41f1d4b0, type: 3}
+  eventPressureFracture: {fileID: 8300000, guid: 94e33bbc50829f9418c45e86060d16fd, type: 3}
+  eventGridSurge: {fileID: 8300000, guid: ff629a5928c8ed14d8f3ae74c277a4e5, type: 3}
+  eventCryoGale: {fileID: 8300000, guid: 454c6faab5a49444ab9bc3cbdb199643, type: 3}
   lightningTelegraph: {fileID: 8300000, guid: 503132f2979ec694da7bf75f2127ab2e, type: 3}
   lightningStrike: {fileID: 8300000, guid: 27fe261721cdb6844aaac1048239b68e, type: 3}
   linkConductionLoop: {fileID: 8300000, guid: 1bb813e9c08a8ab4e83ef95275aa10a1, type: 3}
