@@ -1,7 +1,16 @@
+using Glassfall.Presentation;
 using UnityEngine;
 
 namespace Glassfall.Gameplay.Combat
 {
+    public enum MiniBossMutation
+    {
+        None = 0,
+        Armored = 1,
+        TwinDash = 2,
+        ThermalWake = 3
+    }
+
     public readonly struct WaveEncounterProfile
     {
         public WaveEncounterProfile(
@@ -12,6 +21,31 @@ namespace Glassfall.Gameplay.Combat
             int initialBurstCount,
             float dryerChance01,
             int dryerUnlockKillCount)
+            : this(
+                killTarget,
+                maxDurationSeconds,
+                maxConcurrentAlive,
+                spawnIntervalSeconds,
+                initialBurstCount,
+                dryerChance01,
+                dryerUnlockKillCount,
+                frostShellChance01: 0f,
+                prismSniperChance01: 0f,
+                splitLeechChance01: 0f)
+        {
+        }
+
+        public WaveEncounterProfile(
+            int killTarget,
+            float maxDurationSeconds,
+            int maxConcurrentAlive,
+            float spawnIntervalSeconds,
+            int initialBurstCount,
+            float dryerChance01,
+            int dryerUnlockKillCount,
+            float frostShellChance01,
+            float prismSniperChance01,
+            float splitLeechChance01)
         {
             KillTarget = Mathf.Max(1, killTarget);
             MaxDurationSeconds = Mathf.Max(5f, maxDurationSeconds);
@@ -20,6 +54,9 @@ namespace Glassfall.Gameplay.Combat
             InitialBurstCount = Mathf.Clamp(initialBurstCount, 1, MaxConcurrentAlive);
             DryerChance01 = Mathf.Clamp01(dryerChance01);
             DryerUnlockKillCount = Mathf.Max(0, dryerUnlockKillCount);
+            FrostShellChance01 = Mathf.Clamp01(frostShellChance01);
+            PrismSniperChance01 = Mathf.Clamp01(prismSniperChance01);
+            SplitLeechChance01 = Mathf.Clamp01(splitLeechChance01);
         }
 
         public int KillTarget { get; }
@@ -29,6 +66,9 @@ namespace Glassfall.Gameplay.Combat
         public int InitialBurstCount { get; }
         public float DryerChance01 { get; }
         public int DryerUnlockKillCount { get; }
+        public float FrostShellChance01 { get; }
+        public float PrismSniperChance01 { get; }
+        public float SplitLeechChance01 { get; }
     }
 
     public static class WaveEncounterRules
@@ -48,7 +88,10 @@ namespace Glassfall.Gameplay.Combat
                         spawnIntervalSeconds: 2.4f,
                         initialBurstCount: 3,
                         dryerChance01: 0.20f,
-                        dryerUnlockKillCount: 6);
+                        dryerUnlockKillCount: 6,
+                        frostShellChance01: 0f,
+                        prismSniperChance01: 0f,
+                        splitLeechChance01: 0f);
                 case 2:
                     return new WaveEncounterProfile(
                         killTarget: 14,
@@ -56,8 +99,11 @@ namespace Glassfall.Gameplay.Combat
                         maxConcurrentAlive: 6,
                         spawnIntervalSeconds: 2.1f,
                         initialBurstCount: 4,
-                        dryerChance01: 0.25f,
-                        dryerUnlockKillCount: 0);
+                        dryerChance01: 0.20f,
+                        dryerUnlockKillCount: 0,
+                        frostShellChance01: 0.18f,
+                        prismSniperChance01: 0f,
+                        splitLeechChance01: 0.14f);
                 case 4:
                     return new WaveEncounterProfile(
                         killTarget: 16,
@@ -65,8 +111,11 @@ namespace Glassfall.Gameplay.Combat
                         maxConcurrentAlive: 7,
                         spawnIntervalSeconds: 1.9f,
                         initialBurstCount: 4,
-                        dryerChance01: 0.30f,
-                        dryerUnlockKillCount: 0);
+                        dryerChance01: 0.20f,
+                        dryerUnlockKillCount: 0,
+                        frostShellChance01: 0.20f,
+                        prismSniperChance01: 0.18f,
+                        splitLeechChance01: 0.18f);
                 case 5:
                     return new WaveEncounterProfile(
                         killTarget: 18,
@@ -74,8 +123,11 @@ namespace Glassfall.Gameplay.Combat
                         maxConcurrentAlive: 8,
                         spawnIntervalSeconds: 1.75f,
                         initialBurstCount: 5,
-                        dryerChance01: 0.35f,
-                        dryerUnlockKillCount: 0);
+                        dryerChance01: 0.20f,
+                        dryerUnlockKillCount: 0,
+                        frostShellChance01: 0.20f,
+                        prismSniperChance01: 0.22f,
+                        splitLeechChance01: 0.18f);
                 case 7:
                     return new WaveEncounterProfile(
                         killTarget: 20,
@@ -83,8 +135,11 @@ namespace Glassfall.Gameplay.Combat
                         maxConcurrentAlive: 9,
                         spawnIntervalSeconds: 1.6f,
                         initialBurstCount: 5,
-                        dryerChance01: 0.40f,
-                        dryerUnlockKillCount: 0);
+                        dryerChance01: 0.20f,
+                        dryerUnlockKillCount: 0,
+                        frostShellChance01: 0.22f,
+                        prismSniperChance01: 0.22f,
+                        splitLeechChance01: 0.20f);
                 default:
                     return new WaveEncounterProfile(
                         killTarget: 22,
@@ -92,8 +147,85 @@ namespace Glassfall.Gameplay.Combat
                         maxConcurrentAlive: 10,
                         spawnIntervalSeconds: 1.45f,
                         initialBurstCount: 5,
-                        dryerChance01: 0.40f,
-                        dryerUnlockKillCount: 0);
+                        dryerChance01: 0.20f,
+                        dryerUnlockKillCount: 0,
+                        frostShellChance01: 0.22f,
+                        prismSniperChance01: 0.22f,
+                        splitLeechChance01: 0.20f);
+            }
+        }
+
+        public static PixelEnemyArchetype PickWaveEnemyArchetype(
+            WaveEncounterProfile profile,
+            int killsSoFar,
+            float roll01)
+        {
+            if (killsSoFar < profile.DryerUnlockKillCount)
+                return PixelEnemyArchetype.SparkMite;
+
+            float r = Mathf.Clamp01(roll01);
+            float cursor = profile.DryerChance01;
+            if (r < cursor)
+                return PixelEnemyArchetype.HeatDryer;
+
+            cursor += profile.FrostShellChance01;
+            if (r < cursor)
+                return PixelEnemyArchetype.FrostShell;
+
+            cursor += profile.PrismSniperChance01;
+            if (r < cursor)
+                return PixelEnemyArchetype.PrismSniper;
+
+            cursor += profile.SplitLeechChance01;
+            if (r < cursor)
+                return PixelEnemyArchetype.SplitLeech;
+
+            return PixelEnemyArchetype.SparkMite;
+        }
+
+        public static MiniBossMutation PickMiniBossMutation(
+            int runSeed,
+            int encounterIndex,
+            MiniBossMutation previousMutation)
+        {
+            // Keep Encounter 1 clean for player onboarding.
+            if (encounterIndex <= 1)
+                return MiniBossMutation.None;
+
+            MiniBossMutation[] pool =
+            {
+                MiniBossMutation.Armored,
+                MiniBossMutation.TwinDash,
+                MiniBossMutation.ThermalWake
+            };
+
+            int hash = unchecked((runSeed * 73856093) ^ (encounterIndex * 19349663) ^ 0x5A17);
+            int idx = (hash & 0x7FFFFFFF) % pool.Length;
+            MiniBossMutation chosen = pool[idx];
+            if (chosen == previousMutation)
+                chosen = pool[(idx + 1) % pool.Length];
+            return chosen;
+        }
+
+        public static string GetMiniBossMutationLabelTr(MiniBossMutation mutation)
+        {
+            switch (mutation)
+            {
+                case MiniBossMutation.Armored: return "ZIRHLI";
+                case MiniBossMutation.TwinDash: return "İKİZ HÜCUM";
+                case MiniBossMutation.ThermalWake: return "TERMAL İZ";
+                default: return string.Empty;
+            }
+        }
+
+        public static Color GetMiniBossMutationAccent(MiniBossMutation mutation)
+        {
+            switch (mutation)
+            {
+                case MiniBossMutation.Armored: return new Color(0.54f, 0.92f, 1.0f, 1f);
+                case MiniBossMutation.TwinDash: return new Color(1.0f, 0.42f, 0.78f, 1f);
+                case MiniBossMutation.ThermalWake: return new Color(1.0f, 0.56f, 0.18f, 1f);
+                default: return new Color(1.0f, 0.68f, 0.24f, 1f);
             }
         }
 

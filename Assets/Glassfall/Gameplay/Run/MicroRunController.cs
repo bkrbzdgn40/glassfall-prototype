@@ -141,6 +141,7 @@ namespace Glassfall.Gameplay.Run
         private bool _metaModifiersAppliedForRun;
         private bool _isWaveAssaultActive;
         private float _miniBossAlertRemaining;
+        private MiniBossMutation _lastMiniBossMutation = MiniBossMutation.None;
         private bool _useWavePreludeForNonBossEncounters;
         private bool _useBranchingRoomChoices;
         private bool _isChoosingNextRoom;
@@ -164,12 +165,18 @@ namespace Glassfall.Gameplay.Run
         public int WaveKillTarget => _supportDirector != null ? _supportDirector.WaveKillTarget : 0;
         public float WaveProgress01 => _supportDirector != null ? _supportDirector.WaveProgress01 : 0f;
         public float MiniBossAlertRemaining => Mathf.Max(0f, _miniBossAlertRemaining);
+        public MiniBossMutation ActiveMiniBossMutation => arcHunter != null && arcHunter.IsMiniBoss
+            ? arcHunter.ActiveMiniBossMutation
+            : MiniBossMutation.None;
         public bool UseWavePreludeForNonBossEncounters
         {
             get => _useWavePreludeForNonBossEncounters;
             set => _useWavePreludeForNonBossEncounters = value;
         }
         public ActiveRelicController RelicController => _relicController;
+        public ArcHunter ActiveArcHunter => arcHunter;
+        public EncounterSupportDirector SupportDirector => _supportDirector;
+        public DynamicGlassEventDirector DynamicGlassEvents => _environmentDirector != null ? _environmentDirector.DynamicGlassEvents : null;
         public bool UseBranchingRoomChoices
         {
             get => _useBranchingRoomChoices;
@@ -917,6 +924,7 @@ namespace Glassfall.Gameplay.Run
 
                         _bossDirector?.EndBossEncounter(bossDefeated: true);
                         _supportDirector?.ClearSupport(combat);
+                        _environmentDirector?.DynamicGlassEvents?.ClearActiveEvent();
                         combat?.SetEncounterActive(false);
                         _encounterCompletionBeatRemaining =
                             Mathf.Max(0f, encounterCompletionBeatSeconds);
@@ -1008,6 +1016,7 @@ namespace Glassfall.Gameplay.Run
         {
             _bossDirector?.EndBossEncounter(bossDefeated: false);
             _supportDirector?.ClearSupport(combat);
+            _environmentDirector?.DynamicGlassEvents?.ResetForNewRun();
             combat?.SetEncounterActive(false);
             rewardController?.ResetRewardsForSession();
             ApplyNeutralPopulationPolicy();
@@ -1039,6 +1048,7 @@ namespace Glassfall.Gameplay.Run
             ClearEncounterRoomModifiers();
             _relicController?.ResetForNewRun();
             _metaModifiersAppliedForRun = false;
+            _lastMiniBossMutation = MiniBossMutation.None;
             _activeRunMetaModifiers = MetaSkillModifiers.Default;
             _activeRunLiquidForm = LiquidFormId.PureWater;
             _activeRunLiquidModifiers = LiquidFormModifiers.Default;
@@ -1291,6 +1301,12 @@ namespace Glassfall.Gameplay.Run
                     true,
                     WaveEncounterRules.GetMiniBossHpMultiplier(CurrentWorldSegmentIndex),
                     WaveEncounterRules.GetMiniBossScaleMultiplier());
+                MiniBossMutation mutation = WaveEncounterRules.PickMiniBossMutation(
+                    _runSeed,
+                    CurrentEncounter,
+                    _lastMiniBossMutation);
+                _lastMiniBossMutation = mutation;
+                arcHunter.ConfigureMiniBossMutation(mutation);
                 arcHunter.ConfigureCombatCycle();
             }
             else
@@ -1375,6 +1391,7 @@ namespace Glassfall.Gameplay.Run
 
                 combat?.SetEncounterActive(false);
                 int encounterSnapshot = CurrentEncounter;
+                _environmentDirector?.DynamicGlassEvents?.ClearActiveEvent();
                 _bossDirector.BeginBossEntrance(
                     arcHunter,
                     splitSystem,
@@ -1392,6 +1409,7 @@ namespace Glassfall.Gameplay.Run
 
                         // Pure Boss duel: boss summons its own Phase 2 minions so first attempt & checkpoint retry stay fair!
                         _supportDirector?.ClearSupport(combat);
+                        _environmentDirector?.DynamicGlassEvents?.ClearActiveEvent();
                         combat?.SetEncounterActive(true);
                     });
                 return;
@@ -1403,6 +1421,7 @@ namespace Glassfall.Gameplay.Run
                     EnsurePhase2CombatSystems();
 
                 _isWaveAssaultActive = true;
+                _environmentDirector?.DynamicGlassEvents?.ResetForNewEncounter();
                 arcHunter.gameObject.SetActive(false);
                 combat?.SetEncounterActive(true);
                 _supportDirector?.BeginWaveAssault(
@@ -1499,8 +1518,8 @@ namespace Glassfall.Gameplay.Run
             _supportDirector = GetComponent<EncounterSupportDirector>();
             if (_supportDirector == null)
                 _supportDirector = gameObject.AddComponent<EncounterSupportDirector>();
-            _supportDirector.SupportEnemyDefeated -= HandleSupportEnemyDefeated;
-            _supportDirector.SupportEnemyDefeated += HandleSupportEnemyDefeated;
+            _supportDirector.ArchetypeEnemyDefeated -= HandleArchetypeEnemyDefeated;
+            _supportDirector.ArchetypeEnemyDefeated += HandleArchetypeEnemyDefeated;
 
             _snapMergeBurst = FindAnyObjectByType<SnapMergeBurstSystem>();
             if (_snapMergeBurst == null)
@@ -1555,18 +1574,16 @@ namespace Glassfall.Gameplay.Run
             }
 
             if (_supportDirector != null)
-                _supportDirector.SupportEnemyDefeated -= HandleSupportEnemyDefeated;
+                _supportDirector.ArchetypeEnemyDefeated -= HandleArchetypeEnemyDefeated;
         }
 
-        private void HandleSupportEnemyDefeated(bool isHeatDryer)
+        private void HandleArchetypeEnemyDefeated(PixelEnemyArchetype archetype, int baseXp)
         {
-            int xp = Mathf.RoundToInt(
-                MetaSkillTreeRules.GetXpRewardForEnemy(
-                    isHeatDryer: isHeatDryer,
-                    isMiniBoss: false,
-                    isWorldBoss: false,
-                    worldIndex: CurrentWorldSegmentIndex) *
-                Mathf.Max(1f, _activeEncounterXpMultiplier));
+            if (baseXp <= 0)
+                return;
+
+            float worldScale = 1f + Mathf.Clamp(CurrentWorldSegmentIndex, 0, 2) * 0.25f;
+            int xp = Mathf.RoundToInt(baseXp * worldScale * Mathf.Max(1f, _activeEncounterXpMultiplier));
             MetaProgressionStore.AwardXp(xp, flushToDisk: false);
         }
 
@@ -1724,6 +1741,12 @@ namespace Glassfall.Gameplay.Run
                     true,
                     WaveEncounterRules.GetMiniBossHpMultiplier(CurrentWorldSegmentIndex),
                     WaveEncounterRules.GetMiniBossScaleMultiplier());
+                MiniBossMutation mutation = WaveEncounterRules.PickMiniBossMutation(
+                    _runSeed,
+                    CurrentEncounter,
+                    _lastMiniBossMutation);
+                _lastMiniBossMutation = mutation;
+                arcHunter.ConfigureMiniBossMutation(mutation);
             }
             arcHunter.AllowOffScreenEntry();
             arcHunter.SetMetaCritAndStaggerMultiplier(
@@ -1901,6 +1924,7 @@ namespace Glassfall.Gameplay.Run
             ClearEncounterRoomModifiers();
             _bossDirector?.EndBossEncounter(bossDefeated: false);
             _supportDirector?.ClearSupport(combat);
+            _environmentDirector?.DynamicGlassEvents?.ClearActiveEvent();
             combat?.SetEncounterActive(false);
             neutralSpawner?.SetPopulationRefillActive(false);
             MetaProgressionStore.Save();

@@ -438,9 +438,21 @@ namespace Glassfall.Presentation
                     new Color(1f, 0.56f, 0.18f, alertAlpha),
                     new Color(1f, 0.88f, 0.32f, alertAlpha),
                     pulse);
+                string mutLabel = WaveEncounterRules.GetMiniBossMutationLabelTr(runController.ActiveMiniBossMutation);
+                if (!string.IsNullOrEmpty(mutLabel))
+                {
+                    Color mutAccent = WaveEncounterRules.GetMiniBossMutationAccent(runController.ActiveMiniBossMutation);
+                    alertCol = Color.Lerp(
+                        new Color(mutAccent.r, mutAccent.g, mutAccent.b, alertAlpha),
+                        new Color(1f, 0.92f, 0.65f, alertAlpha),
+                        pulse * 0.45f);
+                }
                 GlassUiTheme.DrawGlassPill(alertRect, alertCol, alertAlpha, 0.34f);
                 GUI.color = new Color(1f, 0.97f, 0.88f, alertAlpha);
-                GUI.Label(alertRect, "⚠ MİNİ-BOSS BELİRDİ!  ·  ARK AVCISI", _microHudHintStyle);
+                string alertText = !string.IsNullOrEmpty(mutLabel)
+                    ? $"⚠ MİNİ-BOSS BELİRDİ!  ·  {mutLabel}"
+                    : "⚠ MİNİ-BOSS BELİRDİ!  ·  ARK AVCISI";
+                GUI.Label(alertRect, alertText, _microHudHintStyle);
             }
 
             GUI.color = prev;

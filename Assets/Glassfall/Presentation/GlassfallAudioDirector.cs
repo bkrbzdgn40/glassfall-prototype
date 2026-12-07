@@ -124,6 +124,7 @@ namespace Glassfall.Presentation
         private float _lastPopAt = -10f;
         private float _lastPlipAt = -10f;
         private float _lastHeatSizzleAt = -10f;
+        private float _lastFrostDeflectAt = -10f;
         private float _lastEnemyShatterAt = -10f;
         private int _lastPlipIndex = -1;
         private int _lastBubblePopIndex = -1;
@@ -773,6 +774,129 @@ namespace Glassfall.Presentation
             dir.PlayOneShotClip(clip, 0.90f, 0.94f, 1.06f);
         }
 
+        public static void PlayFrostShellDeflect()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+            if (Time.unscaledTime - dir._lastFrostDeflectAt < 0.24f)
+                return;
+
+            dir._lastFrostDeflectAt = Time.unscaledTime;
+            AudioClip clip = dir._bank.frostShellDeflect != null
+                ? dir._bank.frostShellDeflect
+                : dir._bank.bossBarrierBounce;
+            dir.PlayOneShotClip(clip, 0.68f, 0.94f, 1.10f);
+        }
+
+        public static void PlayFrostShellCrack()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.frostShellCrack != null
+                ? dir._bank.frostShellCrack
+                : dir._bank.enemyShatter;
+            dir.PlayOneShotClip(clip, 0.92f, 0.95f, 1.06f);
+        }
+
+        public static void PlayPrismSniperCharge()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.prismSniperCharge != null
+                ? dir._bank.prismSniperCharge
+                : dir._bank.hunterTelegraph;
+            dir.PlayOneShotClip(clip, 0.78f, 0.96f, 1.06f);
+        }
+
+        public static void PlayPrismSniperFire()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.prismSniperFire != null
+                ? dir._bank.prismSniperFire
+                : dir._bank.prismBeamRefract;
+            dir.PlayOneShotClip(clip, 0.92f, 0.96f, 1.05f);
+        }
+
+        public static void PlaySplitLeechDivide()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.splitLeechDivide != null
+                ? dir._bank.splitLeechDivide
+                : dir._bank.splitZap;
+            dir.PlayOneShotClip(clip, 0.84f, 0.94f, 1.08f);
+        }
+
+        public static void PlaySplitLeechVaporize()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.splitLeechVaporize != null
+                ? dir._bank.splitLeechVaporize
+                : dir._bank.cleanseResonance;
+            dir.PlayOneShotClip(clip, 0.90f, 0.96f, 1.06f);
+        }
+
+        public static void PlayEventGoldenDownpour()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.eventGoldenDownpour != null
+                ? dir._bank.eventGoldenDownpour
+                : dir._bank.cleanseResonance;
+            dir.PlayOneShotClip(clip, 0.88f, 0.98f, 1.03f);
+        }
+
+        public static void PlayEventPressureFracture()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.eventPressureFracture != null
+                ? dir._bank.eventPressureFracture
+                : dir._bank.snapMergeBoom;
+            dir.PlayOneShotClip(clip, 0.92f, 0.96f, 1.04f);
+        }
+
+        public static void PlayEventGridSurge()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.eventGridSurge != null
+                ? dir._bank.eventGridSurge
+                : dir._bank.lightningStrike;
+            dir.PlayOneShotClip(clip, 0.88f, 0.96f, 1.04f);
+        }
+
+        public static void PlayEventCryoGale()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.eventCryoGale != null
+                ? dir._bank.eventCryoGale
+                : dir._bank.wiperThunkSweep;
+            dir.PlayOneShotClip(clip, 0.88f, 0.96f, 1.04f);
+        }
+
         public static void PlayEnemyShatterByArchetype(PixelEnemyArchetype archetype, bool isBoss = false)
         {
             GlassfallAudioDirector dir = GetOrCreate();
@@ -809,6 +933,27 @@ namespace Glassfall.Presentation
                     vol = 0.84f;
                     pMin = 0.93f;
                     pMax = 1.06f;
+                    break;
+                case PixelEnemyArchetype.FrostShell:
+                    if (dir._bank.frostShellCrack != null)
+                        clip = dir._bank.frostShellCrack;
+                    vol = 0.84f;
+                    pMin = 0.92f;
+                    pMax = 1.05f;
+                    break;
+                case PixelEnemyArchetype.PrismSniper:
+                    if (dir._bank.prismSniperFire != null)
+                        clip = dir._bank.prismSniperFire;
+                    vol = 0.78f;
+                    pMin = 1.02f;
+                    pMax = 1.15f;
+                    break;
+                case PixelEnemyArchetype.SplitLeech:
+                    if (dir._bank.splitLeechVaporize != null)
+                        clip = dir._bank.splitLeechVaporize;
+                    vol = 0.78f;
+                    pMin = 0.96f;
+                    pMax = 1.10f;
                     break;
             }
 

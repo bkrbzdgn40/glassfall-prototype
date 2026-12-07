@@ -276,7 +276,7 @@ namespace Glassfall.Gameplay.Surface
                 _contamination?.ApplyNeutralCleanse();
             }
 
-            _combat?.ApplyBurstInRadius(drop.Position, catchRadius, 0.85f, 0.55f);
+            _combat?.ApplyAmbientBurstInRadius(drop.Position, catchRadius, 0.85f, 0.55f);
         }
 
         private bool IsPlayerInside(Vector2 center, float radius)

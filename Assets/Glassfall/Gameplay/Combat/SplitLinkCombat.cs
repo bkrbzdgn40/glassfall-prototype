@@ -63,6 +63,16 @@ namespace Glassfall.Gameplay.Combat
         [SerializeField] private float debugAppliedOutputPerSecond;
         [SerializeField] private bool debugLinkHit;
 
+        public static bool IsHeavyBurstActive { get; private set; }
+        public static bool IsAmbientBurstActive { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticCombatState()
+        {
+            IsHeavyBurstActive = false;
+            IsAmbientBurstActive = false;
+        }
+
         private float _runtimeHitPadding;
         private float _runtimeDamagePerSecond;
         private float _runtimeConductivityActivationThreshold;
@@ -86,6 +96,17 @@ namespace Glassfall.Gameplay.Combat
         private float _capacitorMaxMultiplier = 1.6f;
         private float _splitDuration;
         private int _activeHitCount;
+        private float _linkDisruptionRemaining;
+
+        public bool IsLinkDisrupted => _linkDisruptionRemaining > 0.001f;
+
+        public void TriggerLinkDisruption(float durationSeconds)
+        {
+            if (durationSeconds <= 0f)
+                return;
+
+            _linkDisruptionRemaining = Mathf.Max(_linkDisruptionRemaining, durationSeconds);
+        }
 
         private readonly List<ISplitLinkTarget> _extraTargets =
             new List<ISplitLinkTarget>(8);
@@ -167,59 +188,91 @@ namespace Glassfall.Gameplay.Combat
             float baseDamage,
             float pushDistance = 0.65f)
         {
+            return ApplyBurstInRadiusInternal(center, radius, baseDamage, pushDistance, isHeavyBurst: true);
+        }
+
+        public int ApplyAmbientBurstInRadius(
+            Vector2 center,
+            float radius,
+            float baseDamage,
+            float pushDistance = 0.65f)
+        {
+            return ApplyBurstInRadiusInternal(center, radius, baseDamage, pushDistance, isHeavyBurst: false);
+        }
+
+        private int ApplyBurstInRadiusInternal(
+            Vector2 center,
+            float radius,
+            float baseDamage,
+            float pushDistance,
+            bool isHeavyBurst)
+        {
             if (!_encounterActive || radius <= 0f || baseDamage <= 0f)
                 return 0;
 
+            float scaledBaseDamage = baseDamage * _eventDamageMultiplier;
             CollectActiveTargets();
             int hitCount = 0;
-            for (int i = 0; i < _activeTargetsBuffer.Count; i++)
+            bool prevHeavy = IsHeavyBurstActive;
+            bool prevAmbient = IsAmbientBurstActive;
+            IsHeavyBurstActive = isHeavyBurst;
+            IsAmbientBurstActive = !isHeavyBurst;
+            try
             {
-                ISplitLinkTarget candidate = _activeTargetsBuffer[i];
-                Vector2 toTarget = candidate.Position - center;
-                float dist = toTarget.magnitude;
-                if (dist > radius + candidate.InteractionRadius)
-                    continue;
-
-                float falloff = Mathf.Lerp(
-                    1f,
-                    0.55f,
-                    Mathf.Clamp01(dist / Mathf.Max(radius, 0.01f)));
-                float wetness = wetnessField != null
-                    ? wetnessField.SampleWorld(candidate.Position)
-                    : 0f;
-                float conductivity01 = WetLinkConductivity.CalculateConductivity01(
-                    wetness,
-                    GetRuntimeConductivityActivationThreshold(),
-                    GetRuntimeFullEffectWetness());
-                float wetnessMult = WetLinkConductivity.CalculateDamageMultiplier(
-                    conductivity01,
-                    GetRuntimeFullConductivityDamageMultiplier());
-
-                Vector2 pushDir = dist > 0.001f ? toTarget / dist : Vector2.right;
-                Vector2 displacement = pushDir * pushDistance * falloff;
-                if (candidate is ArcHunter worldBoss && worldBoss.IsWorldBoss)
+                for (int i = 0; i < _activeTargetsBuffer.Count; i++)
                 {
-                    BossHitZone zone = BossFairFightRules.EvaluateBurstHitZone(
-                        center,
-                        radius,
-                        worldBoss.BossCoreWorldPosition,
-                        worldBoss.IsBossInPunishWindow,
-                        worldBoss.IsBossStaggered);
-                    float bossWetMult = BossFairFightRules.ScaleWetnessMultiplierForBoss(wetnessMult);
-                    float broadArcBonus = GetRuntimeHitPadding() > hitPadding + 0.01f ? 1.15f : 1f;
-                    if (displacement.sqrMagnitude > 0.0001f)
-                        worldBoss.ApplyBodyDisplacement(displacement * 0.35f);
-                    worldBoss.ApplyBossPrecisionDamage(
-                        baseDamage * falloff * bossWetMult * broadArcBonus,
-                        zone,
-                        zone == BossHitZone.Armor ? worldBoss.Position : worldBoss.BossCoreWorldPosition,
-                        isBurst: true);
+                    ISplitLinkTarget candidate = _activeTargetsBuffer[i];
+                    Vector2 toTarget = candidate.Position - center;
+                    float dist = toTarget.magnitude;
+                    if (dist > radius + candidate.InteractionRadius)
+                        continue;
+
+                    float falloff = Mathf.Lerp(
+                        1f,
+                        0.55f,
+                        Mathf.Clamp01(dist / Mathf.Max(radius, 0.01f)));
+                    float wetness = wetnessField != null
+                        ? wetnessField.SampleWorld(candidate.Position)
+                        : 0f;
+                    float conductivity01 = WetLinkConductivity.CalculateConductivity01(
+                        wetness,
+                        GetRuntimeConductivityActivationThreshold(),
+                        GetRuntimeFullEffectWetness());
+                    float wetnessMult = WetLinkConductivity.CalculateDamageMultiplier(
+                        conductivity01,
+                        GetRuntimeFullConductivityDamageMultiplier());
+
+                    Vector2 pushDir = dist > 0.001f ? toTarget / dist : Vector2.right;
+                    Vector2 displacement = pushDir * pushDistance * falloff;
+                    if (candidate is ArcHunter worldBoss && worldBoss.IsWorldBoss)
+                    {
+                        BossHitZone zone = BossFairFightRules.EvaluateBurstHitZone(
+                            center,
+                            radius,
+                            worldBoss.BossCoreWorldPosition,
+                            worldBoss.IsBossInPunishWindow,
+                            worldBoss.IsBossStaggered);
+                        float bossWetMult = BossFairFightRules.ScaleWetnessMultiplierForBoss(wetnessMult);
+                        float broadArcBonus = GetRuntimeHitPadding() > hitPadding + 0.01f ? 1.15f : 1f;
+                        if (displacement.sqrMagnitude > 0.0001f)
+                            worldBoss.ApplyBodyDisplacement(displacement * 0.35f);
+                        worldBoss.ApplyBossPrecisionDamage(
+                            scaledBaseDamage * falloff * bossWetMult * broadArcBonus,
+                            zone,
+                            zone == BossHitZone.Armor ? worldBoss.Position : worldBoss.BossCoreWorldPosition,
+                            isBurst: true);
+                    }
+                    else
+                    {
+                        candidate.ApplyBurstDamage(scaledBaseDamage * falloff * wetnessMult, displacement);
+                    }
+                    hitCount++;
                 }
-                else
-                {
-                    candidate.ApplyBurstDamage(baseDamage * falloff * wetnessMult, displacement);
-                }
-                hitCount++;
+            }
+            finally
+            {
+                IsHeavyBurstActive = prevHeavy;
+                IsAmbientBurstActive = prevAmbient;
             }
 
             return hitCount;
@@ -232,6 +285,27 @@ namespace Glassfall.Gameplay.Combat
             float baseDamage,
             float pushDistance = 0.85f)
         {
+            return ApplyLineBeamBurstInternal(start, end, halfWidth, baseDamage, pushDistance, isHeavyBurst: true);
+        }
+
+        public int ApplyAmbientLineBeamBurst(
+            Vector2 start,
+            Vector2 end,
+            float halfWidth,
+            float baseDamage,
+            float pushDistance = 0.85f)
+        {
+            return ApplyLineBeamBurstInternal(start, end, halfWidth, baseDamage, pushDistance, isHeavyBurst: false);
+        }
+
+        private int ApplyLineBeamBurstInternal(
+            Vector2 start,
+            Vector2 end,
+            float halfWidth,
+            float baseDamage,
+            float pushDistance,
+            bool isHeavyBurst)
+        {
             if (!_encounterActive || halfWidth <= 0f || baseDamage <= 0f)
                 return 0;
 
@@ -240,52 +314,65 @@ namespace Glassfall.Gameplay.Combat
             if (segLenSq <= 0.0001f)
                 return 0;
 
+            float scaledBaseDamage = baseDamage * _eventDamageMultiplier;
             CollectActiveTargets();
             int hitCount = 0;
-            for (int i = 0; i < _activeTargetsBuffer.Count; i++)
+            bool prevHeavy = IsHeavyBurstActive;
+            bool prevAmbient = IsAmbientBurstActive;
+            IsHeavyBurstActive = isHeavyBurst;
+            IsAmbientBurstActive = !isHeavyBurst;
+            try
             {
-                ISplitLinkTarget candidate = _activeTargetsBuffer[i];
-                float t = Mathf.Clamp01(Vector2.Dot(candidate.Position - start, seg) / segLenSq);
-                Vector2 closest = start + seg * t;
-                Vector2 offset = candidate.Position - closest;
-                float dist = offset.magnitude;
-                if (dist > halfWidth + candidate.InteractionRadius)
-                    continue;
-
-                float wetness = wetnessField != null
-                    ? wetnessField.SampleWorld(candidate.Position)
-                    : 0f;
-                float conductivity01 = WetLinkConductivity.CalculateConductivity01(
-                    wetness,
-                    GetRuntimeConductivityActivationThreshold(),
-                    GetRuntimeFullEffectWetness());
-                float wetnessMult = WetLinkConductivity.CalculateDamageMultiplier(
-                    conductivity01,
-                    GetRuntimeFullConductivityDamageMultiplier());
-
-                Vector2 pushDir = dist > 0.001f ? offset / dist : new Vector2(-seg.y, seg.x).normalized;
-                if (candidate is ArcHunter worldBoss && worldBoss.IsWorldBoss)
+                for (int i = 0; i < _activeTargetsBuffer.Count; i++)
                 {
-                    BossHitZone zone = BossFairFightRules.EvaluateLinkHitZone(
-                        start,
-                        end,
-                        worldBoss.BossCoreWorldPosition,
-                        halfWidth,
-                        worldBoss.IsBossInPunishWindow,
-                        worldBoss.IsBossStaggered);
-                    float bossWetMult = BossFairFightRules.ScaleWetnessMultiplierForBoss(wetnessMult);
-                    worldBoss.ApplyBodyDisplacement(pushDir * Mathf.Max(0f, pushDistance) * 0.35f);
-                    worldBoss.ApplyBossPrecisionDamage(
-                        baseDamage * bossWetMult,
-                        zone,
-                        worldBoss.BossCoreWorldPosition,
-                        isBurst: true);
+                    ISplitLinkTarget candidate = _activeTargetsBuffer[i];
+                    float t = Mathf.Clamp01(Vector2.Dot(candidate.Position - start, seg) / segLenSq);
+                    Vector2 closest = start + seg * t;
+                    Vector2 offset = candidate.Position - closest;
+                    float dist = offset.magnitude;
+                    if (dist > halfWidth + candidate.InteractionRadius)
+                        continue;
+
+                    float wetness = wetnessField != null
+                        ? wetnessField.SampleWorld(candidate.Position)
+                        : 0f;
+                    float conductivity01 = WetLinkConductivity.CalculateConductivity01(
+                        wetness,
+                        GetRuntimeConductivityActivationThreshold(),
+                        GetRuntimeFullEffectWetness());
+                    float wetnessMult = WetLinkConductivity.CalculateDamageMultiplier(
+                        conductivity01,
+                        GetRuntimeFullConductivityDamageMultiplier());
+
+                    Vector2 pushDir = dist > 0.001f ? offset / dist : new Vector2(-seg.y, seg.x).normalized;
+                    if (candidate is ArcHunter worldBoss && worldBoss.IsWorldBoss)
+                    {
+                        BossHitZone zone = BossFairFightRules.EvaluateLinkHitZone(
+                            start,
+                            end,
+                            worldBoss.BossCoreWorldPosition,
+                            halfWidth,
+                            worldBoss.IsBossInPunishWindow,
+                            worldBoss.IsBossStaggered);
+                        float bossWetMult = BossFairFightRules.ScaleWetnessMultiplierForBoss(wetnessMult);
+                        worldBoss.ApplyBodyDisplacement(pushDir * Mathf.Max(0f, pushDistance) * 0.35f);
+                        worldBoss.ApplyBossPrecisionDamage(
+                            scaledBaseDamage * bossWetMult,
+                            zone,
+                            worldBoss.BossCoreWorldPosition,
+                            isBurst: true);
+                    }
+                    else
+                    {
+                        candidate.ApplyBurstDamage(scaledBaseDamage * wetnessMult, pushDir * Mathf.Max(0f, pushDistance));
+                    }
+                    hitCount++;
                 }
-                else
-                {
-                    candidate.ApplyBurstDamage(baseDamage * wetnessMult, pushDir * Mathf.Max(0f, pushDistance));
-                }
-                hitCount++;
+            }
+            finally
+            {
+                IsHeavyBurstActive = prevHeavy;
+                IsAmbientBurstActive = prevAmbient;
             }
 
             return hitCount;
@@ -357,10 +444,14 @@ namespace Glassfall.Gameplay.Combat
             {
                 ClearTargetRuntimeState();
                 _splitDuration = 0f;
+                _linkDisruptionRemaining = 0f;
                 UpdateCapacitorDiagnostics(0f, 1f);
                 UpdateDiagnostics(0f, 0f, 1f, false);
                 return;
             }
+
+            if (_linkDisruptionRemaining > 0f)
+                _linkDisruptionRemaining = Mathf.Max(0f, _linkDisruptionRemaining - Time.fixedDeltaTime);
 
             UpdateCapacitorState(hasValidSplitPair, Time.fixedDeltaTime);
 
@@ -417,6 +508,7 @@ namespace Glassfall.Gameplay.Combat
                 candidate.SetConductivity(conductivity01);
 
                 bool hit = hasTrimmedSegment &&
+                    !IsLinkDisrupted &&
                     SplitLinkGeometry.IsCircleTouchingSegment(
                         candidate.Position,
                         candidate.InteractionRadius + hitPad,
@@ -841,6 +933,7 @@ namespace Glassfall.Gameplay.Combat
 
         private float _metaDamageMultiplier = 1f;
         private float _encounterTempDamageMultiplier = 1f;
+        private float _eventDamageMultiplier = 1f;
 
         public void SetMetaDamageMultiplier(float multiplier)
         {
@@ -852,10 +945,21 @@ namespace Glassfall.Gameplay.Combat
             _encounterTempDamageMultiplier = Mathf.Clamp(multiplier, 0.5f, 1.5f);
         }
 
+        public void SetEventDamageMultiplier(float multiplier)
+        {
+            _eventDamageMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
+        }
+
+        public float EventDamageMultiplier => _eventDamageMultiplier;
+        public float EffectiveBaseDamagePerSecond => GetRuntimeDamagePerSecond();
+
         private float GetRuntimeDamagePerSecond()
         {
             EnsureRuntimeInitialized();
-            return _runtimeDamagePerSecond * _metaDamageMultiplier * _encounterTempDamageMultiplier;
+            return _runtimeDamagePerSecond *
+                   _metaDamageMultiplier *
+                   _encounterTempDamageMultiplier *
+                   _eventDamageMultiplier;
         }
 
         private float GetRuntimeConductivityActivationThreshold()

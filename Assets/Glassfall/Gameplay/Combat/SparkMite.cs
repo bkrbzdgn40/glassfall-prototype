@@ -32,6 +32,8 @@ namespace Glassfall.Gameplay.Combat
         private float _spawnedAtTime;
         private float _nextSparkTime;
         private bool _enteredPlayableBounds = true;
+        private float _eventSpeedMultiplier = 1f;
+        private Vector2 _eventWindVelocity;
 
         public event Action<SparkMite> Defeated;
 
@@ -55,7 +57,15 @@ namespace Glassfall.Gameplay.Combat
             _spawnedAtTime = Time.time;
             _nextContactTime = Time.time + spawnGraceSeconds;
             _enteredPlayableBounds = IsInsidePlayableBounds(transform.position);
+            _eventSpeedMultiplier = 1f;
+            _eventWindVelocity = Vector2.zero;
             EnsureVisual();
+        }
+
+        public void SetEventModifiers(float speedMultiplier, Vector2 windVelocity)
+        {
+            _eventSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.5f, 2.0f);
+            _eventWindVelocity = windVelocity;
         }
 
         private void Awake()
@@ -111,7 +121,10 @@ namespace Glassfall.Gameplay.Combat
                     moveDir = (dir + perp * weave).normalized;
                 }
 
-                Vector2 next = current + moveDir * (moveSpeed * speedFactor * Time.deltaTime);
+                Vector2 step = moveDir * (moveSpeed * speedFactor * _eventSpeedMultiplier * Time.deltaTime);
+                if (_enteredPlayableBounds && _eventWindVelocity.sqrMagnitude > 0.0001f)
+                    step += _eventWindVelocity * Time.deltaTime;
+                Vector2 next = current + step;
                 transform.position = _enteredPlayableBounds ? Constrain(next) : next;
             }
 

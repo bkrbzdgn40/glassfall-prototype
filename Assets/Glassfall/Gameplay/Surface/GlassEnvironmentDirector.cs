@@ -23,8 +23,10 @@ namespace Glassfall.Gameplay.Surface
         private HeadlightPrismDirector _headlightPrism;
         private AvalancheRushSystem _avalancheRush;
         private StormLightningDirector _stormLightning;
+        private DynamicGlassEventDirector _dynamicGlassEvents;
 
         public AvalancheRushSystem AvalancheRush => _avalancheRush;
+        public DynamicGlassEventDirector DynamicGlassEvents => _dynamicGlassEvents;
 
         public void InitializeForRun(
             int runSeed,
@@ -64,6 +66,13 @@ namespace Glassfall.Gameplay.Surface
                 _stormLightning = gameObject.AddComponent<StormLightningDirector>();
             _stormLightning.Configure(run, split, combat, wetness, contamination, _fogWipe, playableBounds);
             _stormLightning.SetStormWorldActive(false);
+
+            if (_dynamicGlassEvents == null)
+                _dynamicGlassEvents = gameObject.AddComponent<DynamicGlassEventDirector>();
+            EncounterSupportDirector support = run != null ? run.GetComponent<EncounterSupportDirector>() : GetComponent<EncounterSupportDirector>();
+            ArcHunter hunter = run != null ? run.ActiveArcHunter : FindAnyObjectByType<ArcHunter>();
+            _dynamicGlassEvents.Configure(run, split, link, combat, support, hunter, _avalancheRush, playableBounds);
+            _dynamicGlassEvents.ResetForNewRun();
 
             WireSynergyEvents();
 
@@ -134,6 +143,7 @@ namespace Glassfall.Gameplay.Surface
             _raindropDirector?.ClearAll();
             _wiperWave?.ResetWave();
             _headlightPrism?.ResetEvent();
+            _dynamicGlassEvents?.ResetForNewEncounter();
 
             RebuildDynamicSurfaceZones(seed, playableBounds, wetness, worldSegmentIndex);
 

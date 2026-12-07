@@ -192,7 +192,7 @@ namespace Glassfall.Gameplay.Surface
                     if (_enemyDamageTickCooldown <= 0f && _combat != null)
                     {
                         _enemyDamageTickCooldown = 0.22f;
-                        _combat.ApplyLineBeamBurst(
+                        _combat.ApplyAmbientLineBeamBurst(
                             new Vector2(crestX, b.min.y),
                             new Vector2(crestX, b.max.y),
                             0.65f,
