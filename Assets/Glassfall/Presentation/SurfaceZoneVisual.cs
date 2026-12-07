@@ -19,6 +19,8 @@ namespace Glassfall.Presentation
             Shader.PropertyToID("_NoiseStrength");
         private static readonly int EdgeSoftnessId =
             Shader.PropertyToID("_EdgeSoftness");
+        private static readonly int ActiveBoostId =
+            Shader.PropertyToID("_ActiveBoost");
 
         [Header("Sources")]
         [SerializeField] private SurfaceZone surfaceZone;
@@ -80,6 +82,16 @@ namespace Glassfall.Presentation
         private void OnDisable()
         {
             RestoreRendererState();
+        }
+
+        private void Update()
+        {
+            if (_runtimeMaterial != null &&
+                surfaceZone != null &&
+                _runtimeMaterial.HasProperty(ActiveBoostId))
+            {
+                _runtimeMaterial.SetFloat(ActiveBoostId, surfaceZone.ActiveIntensity01);
+            }
         }
 
         private void OnValidate()

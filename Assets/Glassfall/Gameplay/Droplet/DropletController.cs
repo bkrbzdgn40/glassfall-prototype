@@ -20,9 +20,9 @@ namespace Glassfall.Gameplay.Droplet
         public float MaxSpeed => _movement != null
             ? _movement.GetEffectiveMaxSpeed(
                 SurfaceSpeedMultiplier * WetnessSpeedMultiplier *
-                FormSpeedMultiplier)
+                FormSpeedMultiplier * _metaMoveSpeedMultiplier)
             : maxSpeed * CalculateSpeedModifier(mass) *
-              FormSpeedMultiplier *
+              FormSpeedMultiplier * _metaMoveSpeedMultiplier *
               SurfaceSpeedMultiplier * WetnessSpeedMultiplier;
 
         public float BaseMaxSpeed => maxSpeed;
@@ -118,6 +118,8 @@ namespace Glassfall.Gameplay.Droplet
         private bool _isSplitForm;
         private bool _acceptOneShotCommands = true;
         private bool _massHotkeysEnabled = true;
+        private float _metaMoveSpeedMultiplier = 1f;
+        private float _liquidWarmEvapMultiplier = 1f;
 
         private void Awake()
         {
@@ -169,18 +171,38 @@ namespace Glassfall.Gameplay.Droplet
 
             _wetnessSensor?.Refresh(_body.position);
 
+            // While Avalanche Rush is active, let AvalancheRushSystem drive the high-speed hydro-comet velocity
+            // without DropletMovement clamping it back down to normal MaxSpeed.
+            if (Glassfall.Gameplay.Surface.AvalancheRushSystem.IsAnyRushActive)
+                return;
+
             // Unity'nin bir onceki fizik adiminda temaslara gore cozdugu
             // gercek hizi temel al. Boylece duvara dogru hiz birikmez ve
             // teget bilesen duvar boyunca kaymaya devam eder.
+            float speedMult = SurfaceSpeedMultiplier * WetnessSpeedMultiplier *
+                FormSpeedMultiplier * _metaMoveSpeedMultiplier;
+            Vector2 prevVelocity = _body.linearVelocity;
+            float prevSpeed = prevVelocity.magnitude;
+            float normalMaxSpeed = _movement.GetEffectiveMaxSpeed(speedMult);
+
             Vector2 nextVelocity = _movement.Step(
-                _body.linearVelocity,
+                prevVelocity,
                 command.MoveDirection * _movementInputPolarity,
                 dt,
-                SurfaceSpeedMultiplier * WetnessSpeedMultiplier *
-                FormSpeedMultiplier,
+                speedMult,
                 SurfaceDragMultiplier * WetnessDragMultiplier,
                 SurfaceAccelerationMultiplier,
                 SurfaceResponseMultiplier);
+
+            // Preserve external knockback impulses smoothly instead of truncating them in 1 physics frame.
+            if (prevSpeed > normalMaxSpeed * 1.15f)
+            {
+                float decayedSpeed = Mathf.MoveTowards(prevSpeed, normalMaxSpeed, 18f * dt);
+                Vector2 dir = nextVelocity.sqrMagnitude > 0.001f
+                    ? Vector2.Lerp(prevVelocity / prevSpeed, nextVelocity.normalized, 0.25f).normalized
+                    : prevVelocity / prevSpeed;
+                nextVelocity = dir * decayedSpeed;
+            }
 
             _body.linearVelocity = nextVelocity;
         }
@@ -251,6 +273,19 @@ namespace Glassfall.Gameplay.Droplet
         public void ConfigureMergedMovement(float speedMultiplier)
         {
             mergedSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.75f, 1f);
+        }
+
+        public float MetaMoveSpeedMultiplier => _metaMoveSpeedMultiplier;
+        public float LiquidWarmEvaporationMultiplier => _liquidWarmEvapMultiplier;
+
+        public void SetMetaMoveSpeedMultiplier(float multiplier)
+        {
+            _metaMoveSpeedMultiplier = Mathf.Clamp(multiplier, 0.5f, 2f);
+        }
+
+        public void SetLiquidWarmEvaporationMultiplier(float multiplier)
+        {
+            _liquidWarmEvapMultiplier = Mathf.Clamp(multiplier, 0.1f, 3f);
         }
 
         public void ResetToSpawn()

@@ -85,8 +85,10 @@ Shader "Glassfall/GlassEntityCore"
                 // Inner glowing furnace core + concentric dark smoked-glass ring
                 float coreRadius = 0.26 + _Telegraph01 * 0.08 + sin(t * 9.0) * 0.015;
                 float coreGlow = 1.0 - smoothstep(coreRadius * 0.4, coreRadius * 1.35, dist);
-                float rimBand = exp(-pow((dist - outerRadius * 0.88) * 11.0, 2.0));
-                float innerRing = exp(-pow((dist - 0.44) * 14.0, 2.0));
+                float dRim = (dist - outerRadius * 0.88) * 11.0;
+                float dInner = (dist - 0.44) * 14.0;
+                float rimBand = exp(-(dRim * dRim));
+                float innerRing = exp(-(dInner * dInner));
 
                 // Health depletion dims core & shifts shell cooler
                 float hp = saturate(_Health01);
@@ -127,9 +129,12 @@ Shader "Glassfall/GlassEntityCore"
                 float chargeArc = smoothstep(normAngle - 0.03, normAngle + 0.01, charge);
 
                 // Concentric glass-prism anchor rings
-                float outerRing = exp(-pow((dist - 0.82) * 16.0, 2.0));
-                float chargeRing = exp(-pow((dist - 0.66) * 13.0, 2.0));
-                float innerPrism = exp(-pow((dist - 0.36) * 14.0, 2.0));
+                float dOuter = (dist - 0.82) * 16.0;
+                float dCharge = (dist - 0.66) * 13.0;
+                float dInnerPrism = (dist - 0.36) * 14.0;
+                float outerRing = exp(-(dOuter * dOuter));
+                float chargeRing = exp(-(dCharge * dCharge));
+                float innerPrism = exp(-(dInnerPrism * dInnerPrism));
                 float core = exp(-dist * dist * 16.0);
 
                 // Subtle rotating glass facets

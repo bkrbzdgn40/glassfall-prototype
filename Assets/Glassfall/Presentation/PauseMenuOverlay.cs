@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Glassfall.Gameplay.Builds;
+using Glassfall.Gameplay.Relics;
 using Glassfall.Gameplay.Rewards;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
@@ -40,18 +41,15 @@ namespace Glassfall.Presentation
         [SerializeField] private MicroBuildChoiceController buildController;
         [SerializeField] private MidRunRewardController rewardController;
         [SerializeField] private MicroRunController runController;
+        [SerializeField] private ContaminationSystem contaminationSystem;
 
         private bool _isPaused;
         private bool _showSettings;
-        private float _savedTimeScale = 1f;
         private bool _savedBuildInputBlocked;
         private float _fade;
         private Vector2 _upgradesScrollPos;
 
-        private static Texture2D _panelTex;
-        private static Texture2D _pillTex;
         private static Texture2D _softGlowTex;
-        private static Texture2D _dropDotTex;
 
         private GUIStyle _overlineStyle;
         private GUIStyle _titleStyle;
@@ -124,12 +122,15 @@ namespace Glassfall.Presentation
         {
             if (_isPaused)
                 SetPaused(false);
+            else
+                TimeScaleArbiter.ClearLayer(TimeScaleLayer.Pause);
         }
 
         private void OnDestroy()
         {
             if (_isPaused)
                 SetPaused(false);
+            TimeScaleArbiter.ClearLayer(TimeScaleLayer.Pause);
             IsPaused = false;
         }
 
@@ -142,9 +143,26 @@ namespace Glassfall.Presentation
                 return;
             }
 
+            if (MetaSkillTreeOverlay.IsOpen || MetaSkillTreeOverlay.WasClosedThisFrame ||
+                LiquidFormOverlay.IsOpen || LiquidFormOverlay.WasClosedThisFrame)
+            {
+                float dtModal = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
+                _fade = Mathf.MoveTowards(_fade, _isPaused ? 1f : 0f, dtModal * 8.5f);
+                return;
+            }
+
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
-                SetPaused(!_isPaused);
+                if (_isPaused && _showSettings)
+                {
+                    GlassfallAudioDirector.PlayDropletPop(0.75f, 0.95f);
+                    PlayerPrefs.Save();
+                    _showSettings = false;
+                }
+                else
+                {
+                    SetPaused(!_isPaused);
+                }
             }
 
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
@@ -173,6 +191,11 @@ namespace Glassfall.Presentation
             }
             else
             {
+                if (_showSettings)
+                {
+                    PlayerPrefs.Save();
+                    _showSettings = false;
+                }
                 TimeScaleArbiter.ClearLayer(TimeScaleLayer.Pause);
                 if (buildController != null)
                     buildController.InputBlocked = _savedBuildInputBlocked;
@@ -181,7 +204,7 @@ namespace Glassfall.Presentation
 
         private void OnGUI()
         {
-            if (_fade <= 0.01f)
+            if (_fade <= 0.01f || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen)
                 return;
 
             CacheReferences();
@@ -205,12 +228,12 @@ namespace Glassfall.Presentation
             GUI.color = new Color(0.22f, 0.88f, 0.96f, 0.09f * ease);
             GUI.DrawTexture(new Rect(sw * 0.36f, sh * 0.04f, sw * 0.64f, sh * 0.92f), _softGlowTex);
 
-            float marginX = Mathf.Clamp(sw * 0.045f, 28f, 64f);
-            float marginY = Mathf.Clamp(sh * 0.075f, 34f, 72f);
-            float contentH = Mathf.Max(420f, sh - marginY * 2f);
-            float gapX = Mathf.Clamp(sw * 0.028f, 20f, 40f);
+            float marginX = Mathf.Clamp(sw * 0.042f, 18f, 60f);
+            float marginY = Mathf.Clamp(sh * 0.048f, 16f, 52f);
+            float contentH = Mathf.Max(280f, sh - marginY * 2f);
+            float gapX = Mathf.Clamp(sw * 0.026f, 18f, 38f);
 
-            float leftW = Mathf.Clamp(sw * 0.27f, 290f, 355f);
+            float leftW = Mathf.Clamp(sw * 0.28f, 290f, 360f);
             float rightW = Mathf.Max(340f, sw - marginX * 2f - leftW - gapX);
 
             float slideLeft = (1f - ease) * -26f;
@@ -222,30 +245,33 @@ namespace Glassfall.Presentation
             DrawLeftMenuColumn(leftPanel, ease);
             DrawRightUpgradesShowcase(rightPanel, ease);
 
+            // Render live click water-droplet splashes & ripple rings on top of the menu
+            GlassUiTheme.DrawActiveWaterSplashes();
+
             GUI.color = prev;
         }
 
         private void DrawLeftMenuColumn(Rect panel, float alpha)
         {
-            // Left frosted glass shell
-            GUI.color = new Color(1f, 1f, 1f, 0.94f * alpha);
-            GlassUiTheme.DrawGlassPanel(panel, new Color(0.28f, 0.90f, 1f, 0.85f), topAccent: true);
+            // Left chamfered Art-Deco obsidian-glass shell
+            GUI.color = new Color(1f, 1f, 1f, 0.96f * alpha);
+            GlassUiTheme.DrawGlassPanel(panel, GlassUiTheme.ChampagneGold, topAccent: true);
 
-            float pad = 26f;
+            float pad = 22f;
             float innerX = panel.x + pad;
             float innerW = panel.width - pad * 2f;
-            float y = panel.y + 26f;
+            float y = panel.y + 20f;
 
-            // Overline + Left-aligned title
-            GUI.color = new Color(0.34f, 0.92f, 1f, 0.88f * alpha);
-            GUI.Label(new Rect(innerX, y, innerW, 18f), "GLASSFALL", _overlineStyle);
-            y += 18f;
+            // Overline + Centered Champagne-Gold Title
+            GUI.color = new Color(GlassUiTheme.ChampagneGold.r, GlassUiTheme.ChampagneGold.g, GlassUiTheme.ChampagneGold.b, 0.92f * alpha);
+            GUI.Label(new Rect(innerX, y, innerW, 16f), "GLASSFALL", _overlineStyle);
+            y += 17f;
 
-            GUI.color = new Color(0.95f, 0.99f, 1f, alpha);
-            GUI.Label(new Rect(innerX, y, innerW, 38f), _showSettings ? "AYARLAR" : "DURAKLATILDI", _titleStyle);
-            y += 38f;
+            GUI.color = new Color(0.96f, 0.98f, 1f, alpha);
+            GUI.Label(new Rect(innerX, y, innerW, 34f), _showSettings ? "AYARLAR" : "DURAKLATILDI", _titleStyle);
+            y += 34f;
 
-            // Subtle run progress pill inside pause menu (moved out of gameplay HUD)
+            // Subtle run progress line
             if (runController != null)
             {
                 string worldName = runController.CurrentWorldSegmentIndex == 0
@@ -256,39 +282,40 @@ namespace Glassfall.Presentation
                 int enc = Mathf.Clamp(runController.CurrentEncounter, 1, Mathf.Max(1, runController.EncounterCount));
                 int sec = Mathf.Max(0, Mathf.FloorToInt(runController.ElapsedSeconds));
                 string runLine = $"{worldName}  ·  {enc}/{runController.EncounterCount}  ·  {sec / 60:00}:{sec % 60:00}";
-                GUI.color = new Color(0.68f, 0.88f, 0.98f, 0.86f * alpha);
-                GUI.Label(new Rect(innerX, y, innerW, 20f), runLine, _subtitleStyle);
-                y += 26f;
+                GUI.color = new Color(0.74f, 0.86f, 0.94f, 0.86f * alpha);
+                GUI.Label(new Rect(innerX, y, innerW, 18f), runLine, _subtitleStyle);
+                y += 22f;
             }
             else
             {
-                y += 10f;
+                y += 6f;
             }
 
-            // Crisp glowing cyan hairline divider
-            GUI.color = new Color(0.32f, 0.92f, 1f, 0.36f * alpha);
-            GUI.DrawTexture(new Rect(innerX, y, innerW, 1.5f), Texture2D.whiteTexture);
-            y += 22f;
+            // Art-Deco champagne-gold filigree divider with center diamond prism
+            GlassUiTheme.DrawPrismDivider(new Rect(innerX, y, innerW, 10f), GlassUiTheme.ChampagneGold, 0.78f * alpha);
+            y += 16f;
 
-            const float btnH = 46f;
-            const float btnGap = 12f;
+            // Compute responsive button height so all 6 blades ALWAYS fit cleanly above the ESC hint with zero overflow!
+            const float footerReserve = 22f;
+            float availH = Mathf.Max(210f, (panel.yMax - footerReserve) - y);
 
             if (_showSettings)
             {
+                float backBtnH = Mathf.Clamp(availH * 0.14f, 36f, 44f);
                 DrawAudioSlider(innerX, ref y, innerW, "ANA SES", GlassfallAudioDirector.MasterVolume, v => GlassfallAudioDirector.MasterVolume = v, alpha);
                 DrawAudioSlider(innerX, ref y, innerW, "MÜZİK", GlassfallAudioDirector.MusicVolume, v => GlassfallAudioDirector.MusicVolume = v, alpha);
                 DrawAudioSlider(innerX, ref y, innerW, "YAĞMUR AMBİYANSI", GlassfallAudioDirector.RainVolume, v => GlassfallAudioDirector.RainVolume = v, alpha);
                 DrawAudioSlider(innerX, ref y, innerW, "EFEKTLER (SFX)", GlassfallAudioDirector.SfxVolume, v => GlassfallAudioDirector.SfxVolume = v, alpha);
 
-                y += 10f;
+                y += 6f;
                 string fsLabel = Screen.fullScreen ? "TAM EKRAN: AÇIK" : "TAM EKRAN: KAPALI";
-                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), fsLabel, new Color(0.36f, 0.82f, 1f, 1f), alpha))
+                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, backBtnH), fsLabel, GlassUiTheme.RefractiveAqua, alpha))
                 {
                     GlassfallAudioDirector.PlayDropletPop(0.75f, 1.05f);
                     Screen.fullScreen = !Screen.fullScreen;
                 }
 
-                if (DrawLeftAlignedMenuButton(new Rect(innerX, panel.yMax - pad - btnH, innerW, btnH), "←  GERİ DÖN", new Color(0.18f, 0.96f, 0.86f, 1f), alpha))
+                if (DrawLeftAlignedMenuButton(new Rect(innerX, panel.yMax - pad - backBtnH, innerW, backBtnH), "←  GERİ DÖN", GlassUiTheme.ChampagneGold, alpha))
                 {
                     GlassfallAudioDirector.PlayDropletPop(0.75f, 0.95f);
                     PlayerPrefs.Save();
@@ -297,21 +324,34 @@ namespace Glassfall.Presentation
             }
             else
             {
-                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "DEVAM ET", new Color(0.18f, 0.96f, 0.86f, 1f), alpha))
+                const int buttonCount = 6;
+                float btnGap = Mathf.Clamp(availH * 0.028f, 6f, 12f);
+                float btnH = Mathf.Clamp((availH - btnGap * (buttonCount - 1)) / buttonCount, 30f, 46f);
+                float totalBtnBlock = btnH * buttonCount + btnGap * (buttonCount - 1);
+                y += Mathf.Max(0f, (availH - totalBtnBlock) * 0.35f);
+
+                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "DEVAM ET", GlassUiTheme.RefractiveAqua, alpha, highlighted: false))
                 {
                     GlassfallAudioDirector.PlayDropletPop(0.75f, 1.05f);
                     SetPaused(false);
                 }
                 y += btnH + btnGap;
 
-                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "AYARLAR  (SES / EKRAN)", new Color(0.45f, 0.86f, 1f, 1f), alpha))
+                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "YETENEK AĞACI", GlassUiTheme.ChampagneGold, alpha))
+                {
+                    GlassfallAudioDirector.PlayCardSelect();
+                    MetaSkillTreeOverlay.Open(readOnly: true, showNextRunNotice: false);
+                }
+                y += btnH + btnGap;
+
+                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "AYARLAR", new Color(0.42f, 0.86f, 0.98f, 1f), alpha))
                 {
                     GlassfallAudioDirector.PlayDropletPop(0.75f, 1.0f);
                     _showSettings = true;
                 }
                 y += btnH + btnGap;
 
-                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "YENİDEN BAŞLA", new Color(0.36f, 0.78f, 1f, 1f), alpha))
+                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "YENİDEN BAŞLA", new Color(0.36f, 0.80f, 0.98f, 1f), alpha))
                 {
                     GlassfallAudioDirector.PlayCardSelect();
                     MainMenuCanvasController.SkipMenuOnNextLoad = true;
@@ -319,7 +359,7 @@ namespace Glassfall.Presentation
                 }
                 y += btnH + btnGap;
 
-                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "ANA MENÜ", new Color(0.62f, 0.86f, 0.98f, 1f), alpha))
+                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "ANA MENÜ", GlassUiTheme.PaleSilver, alpha))
                 {
                     GlassfallAudioDirector.PlayDropletPop(0.75f, 0.95f);
                     MainMenuCanvasController.SkipMenuOnNextLoad = false;
@@ -327,14 +367,10 @@ namespace Glassfall.Presentation
                 }
                 y += btnH + btnGap;
 
-                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "ÇIKIŞ", new Color(1f, 0.44f, 0.36f, 1f), alpha))
+                if (DrawLeftAlignedMenuButton(new Rect(innerX, y, innerW, btnH), "ÇIKIŞ", new Color(0.95f, 0.42f, 0.36f, 1f), alpha))
                 {
                     QuitApplication();
                 }
-
-                // Bottom hint inside left sidebar
-                GUI.color = new Color(0.62f, 0.82f, 0.94f, 0.65f * alpha);
-                GUI.Label(new Rect(innerX, panel.yMax - 38f, innerW, 20f), "Devam etmek için ESC'ye bas", _subtitleStyle);
             }
         }
 
@@ -353,14 +389,22 @@ namespace Glassfall.Presentation
             float innerW = panel.width - pad * 2f;
             float y = panel.y + 24f;
 
-            // Right Panel Header
+            // Right Panel Header (cleanly inset below top chamfer & diamond stud)
             GUI.color = new Color(panelAccent.r, panelAccent.g, panelAccent.b, 0.92f * alpha);
-            GUI.Label(new Rect(innerX, y, innerW, 18f), "AKTİF YAPI & PRİZMA YÜKSELTMELERİ", _overlineStyle);
-            y += 20f;
+            GUI.Label(new Rect(innerX + 4f, y, innerW - 8f, 18f), "AKTİF YAPI & PRİZMA YÜKSELTMELERİ", _overlineStyle);
+            y += 22f;
 
             // --- SECTION 1: CORE RESONANCE BUILD ---
             DrawCoreBuildCard(new Rect(innerX, y, innerW, 92f), selectedBuild, alpha);
-            y += 108f;
+            y += 100f;
+
+            // --- SECTION 1B: EQUIPPED ACTIVE RELICS ([Q] / [E]) ---
+            ActiveRelicController relics = runController != null ? runController.RelicController : null;
+            if (relics != null && relics.HasAnyRelic)
+            {
+                DrawEquippedRelicsRow(new Rect(innerX, y, innerW, 78f), relics, alpha);
+                y += 86f;
+            }
 
             // --- SECTION 2: COLLECTED UPGRADES ---
             MidRunReward[] rawCollected = rewardController != null
@@ -371,16 +415,15 @@ namespace Glassfall.Presentation
             string upgradeHeader = upgrades.Length > 0
                 ? $"ALINAN GÜÇLENDİRMELER  ({rawCollected.Length})"
                 : "ALINAN GÜÇLENDİRMELER";
-            GUI.color = new Color(0.86f, 0.95f, 1f, 0.94f * alpha);
-            GUI.Label(new Rect(innerX, y, innerW, 22f), upgradeHeader, _sectionHeaderStyle);
-            y += 26f;
+            GUI.color = new Color(GlassUiTheme.ChampagneGold.r, GlassUiTheme.ChampagneGold.g, GlassUiTheme.ChampagneGold.b, 0.95f * alpha);
+            GUI.Label(new Rect(innerX + 4f, y, innerW - 8f, 20f), upgradeHeader, _sectionHeaderStyle);
+            y += 22f;
 
-            GUI.color = new Color(0.38f, 0.88f, 1f, 0.28f * alpha);
-            GUI.DrawTexture(new Rect(innerX, y, innerW, 1.5f), Texture2D.whiteTexture);
-            y += 14f;
+            GlassUiTheme.DrawPrismDivider(new Rect(innerX, y, innerW, 9f), GlassUiTheme.ChampagneGold, 0.65f * alpha);
+            y += 12f;
 
-            const float legendHeight = 52f;
-            float listHeight = Mathf.Max(100f, panel.yMax - pad - legendHeight - y - 10f);
+            const float legendHeight = 68f;
+            float listHeight = Mathf.Max(48f, panel.yMax - pad - legendHeight - y - 10f);
             Rect listArea = new Rect(innerX, y, innerW, listHeight);
 
             if (upgrades.Length == 0)
@@ -392,14 +435,14 @@ namespace Glassfall.Presentation
                 GUI.color = new Color(0.74f, 0.88f, 0.96f, 0.86f * alpha);
                 GUI.Label(
                     new Rect(emptyCard.x + 24f, emptyCard.y + 18f, emptyCard.width - 48f, emptyCard.height - 36f),
-                    "Henüz ek güçlendirme alınmadı.\nKarşılaşmaları temizledikçe seçtiğin prizma güçlendirmeleri burada görünecek.",
+                    "Aktif güçlendirme yok",
                     _emptyStyle);
             }
             else
             {
                 int cols = innerW >= 540f ? 2 : 1;
                 const float cardGap = 12f;
-                const float cardH = 88f;
+                const float cardH = 96f;
                 float cardW = (innerW - (cols - 1) * cardGap - 14f) / cols;
                 int rows = Mathf.CeilToInt(upgrades.Length / (float)cols);
                 float totalContentH = rows * cardH + Mathf.Max(0, rows - 1) * cardGap;
@@ -427,21 +470,65 @@ namespace Glassfall.Presentation
             DrawDiegeticHealthLegend(legendRect, alpha);
         }
 
+        private void DrawEquippedRelicsRow(Rect rect, ActiveRelicController relics, float alpha)
+        {
+            const float gap = 12f;
+            float slotW = (rect.width - gap) * 0.5f;
+
+            for (int i = 0; i < RelicRules.SlotCount; i++)
+            {
+                Rect slotRect = new Rect(rect.x + i * (slotW + gap), rect.y, slotW, rect.height);
+                RelicId id = relics.GetSlotRelic(i);
+                string keyTag = i == 0 ? "[Q]" : "[E]";
+
+                if (id == RelicId.None)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, 0.58f * alpha);
+                    GlassUiTheme.DrawGlassPanel(slotRect, new Color(0.36f, 0.54f, 0.68f, 0.45f), topAccent: false);
+                    GUI.color = new Color(0.68f, 0.82f, 0.92f, 0.65f * alpha);
+                    GUI.Label(new Rect(slotRect.x + 14f, slotRect.y + 18f, slotRect.width - 28f, 22f), $"{keyTag} BOŞ YADİGÂR YUVASI", _cardDescStyle);
+                    continue;
+                }
+
+                RelicSpec spec = RelicRules.GetSpec(id);
+                Color accent = spec.IsBossCore ? GlassUiTheme.ChampagneGold : spec.AccentColor;
+                GUI.color = new Color(1f, 1f, 1f, 0.95f * alpha);
+                GlassUiTheme.DrawGlassPanel(slotRect, accent, topAccent: spec.IsBossCore);
+
+                Rect socketRect = new Rect(slotRect.x + 12f, slotRect.y + (slotRect.height - 48f) * 0.5f, 48f, 48f);
+                GlassUiTheme.DrawDiamondSocket(socketRect, spec.AccentColor, alpha, 0.22f);
+
+                Texture2D icon = ActiveRelicHudOverlay.GetRelicIcon(id);
+                if (icon != null)
+                {
+                    GUI.color = new Color(spec.AccentColor.r, spec.AccentColor.g, spec.AccentColor.b, 0.98f * alpha);
+                    GUI.DrawTexture(new Rect(socketRect.x + 9f, socketRect.y + 9f, 30f, 30f), icon, ScaleMode.ScaleToFit, true);
+                }
+
+                float tx = slotRect.x + 68f;
+                float tw = slotRect.width - 78f;
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                GUI.Label(new Rect(tx, slotRect.y + 9f, tw, 20f), $"{keyTag} {spec.DisplayNameTr}", _cardEffectStyle);
+
+                GUI.color = new Color(0.80f, 0.90f, 0.96f, 0.90f * alpha);
+                GUI.Label(new Rect(tx, slotRect.y + 29f, tw, slotRect.height - 35f), spec.DescriptionTr, _cardDescStyle);
+            }
+        }
+
         private void DrawCoreBuildCard(Rect rect, MicroBuildChoice build, float alpha)
         {
             Color accent = GetBuildAccent(build);
             GUI.color = new Color(1f, 1f, 1f, 0.96f * alpha);
             GlassUiTheme.DrawGlassPanel(rect, accent, topAccent: true);
 
-            // Soft left-side accent wash
-            GUI.color = new Color(accent.r, accent.g, accent.b, 0.14f * alpha);
-            GUI.DrawTexture(new Rect(rect.x + 2f, rect.y + 2f, 88f, rect.height - 4f), _softGlowTex);
+            // Faceted diamond socket around Core Resonance emblem
+            Rect socketRect = new Rect(rect.x + 14f, rect.y + (rect.height - 62f) * 0.5f, 62f, 62f);
+            GlassUiTheme.DrawDiamondSocket(socketRect, accent, alpha, 0.28f);
 
-            // Prism medallion icon
             Texture2D icon = GlassCardRenderer.GetOrCreateIcon(GetBuildIcon(build));
             if (icon != null)
             {
-                Rect iconRect = new Rect(rect.x + 16f, rect.y + (rect.height - 58f) * 0.5f, 58f, 58f);
+                Rect iconRect = new Rect(socketRect.x + 11f, socketRect.y + 11f, 40f, 40f);
                 GUI.color = new Color(accent.r, accent.g, accent.b, 0.98f * alpha);
                 GUI.DrawTexture(iconRect, icon, ScaleMode.ScaleToFit, true);
             }
@@ -476,39 +563,39 @@ namespace Glassfall.Presentation
             GUI.color = new Color(1f, 1f, 1f, 0.94f * alpha);
             GlassUiTheme.DrawGlassPanel(rect, accent, topAccent: false);
 
-            // Crisp glowing vertical left bar
-            GUI.color = new Color(accent.r, accent.g, accent.b, 0.85f * alpha);
-            GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 10f, 3f, rect.height - 20f), Texture2D.whiteTexture);
+            // Faceted diamond socket around Upgrade emblem
+            Rect socketRect = new Rect(rect.x + 12f, rect.y + (rect.height - 48f) * 0.5f, 48f, 48f);
+            GlassUiTheme.DrawDiamondSocket(socketRect, accent, alpha, 0.18f);
 
-            // Prism icon
             Texture2D icon = GlassCardRenderer.GetOrCreateIcon(GetRewardIcon(entry.Reward));
             if (icon != null)
             {
-                Rect iconRect = new Rect(rect.x + 14f, rect.y + (rect.height - 46f) * 0.5f, 46f, 46f);
+                Rect iconRect = new Rect(socketRect.x + 9f, socketRect.y + 9f, 30f, 30f);
                 GUI.color = new Color(accent.r, accent.g, accent.b, 0.96f * alpha);
                 GUI.DrawTexture(iconRect, icon, ScaleMode.ScaleToFit, true);
             }
 
             float textX = rect.x + 70f;
-            float textW = rect.width - 82f;
+            float textW = rect.width - 86f;
 
-            // Title
+            // Title (only reserve right-side pill width if a stack or synergy badge is actually drawn!)
+            float badgeReserve = entry.StackCount > 1 ? 48f : (synergy ? 86f : 0f);
             string title = GetRewardTurkishTitle(entry.Reward);
             GUI.color = new Color(0.96f, 0.99f, 1f, alpha);
-            GUI.Label(new Rect(textX, rect.y + 11f, textW - 64f, 22f), title, _cardTitleStyle);
+            GUI.Label(new Rect(textX, rect.y + 13f, Mathf.Max(60f, textW - badgeReserve), 22f), title, _cardTitleStyle);
 
             // Optional stack or synergy pill on top-right
             if (entry.StackCount > 1)
             {
-                Rect stackPill = new Rect(rect.xMax - 46f, rect.y + 10f, 36f, 20f);
+                Rect stackPill = new Rect(rect.xMax - 52f, rect.y + 12f, 38f, 20f);
                 GlassUiTheme.DrawGlassPill(stackPill, accent, alpha, 0.34f);
                 GUI.color = Color.white;
                 GUI.Label(stackPill, $"x{entry.StackCount}", _badgeStyle);
             }
             else if (synergy)
             {
-                Rect synPill = new Rect(rect.xMax - 82f, rect.y + 10f, 72f, 19f);
-                GlassUiTheme.DrawGlassPill(synPill, new Color(1f, 0.84f, 0.28f, 1f), alpha, 0.28f);
+                Rect synPill = new Rect(rect.xMax - 90f, rect.y + 12f, 76f, 20f);
+                GlassUiTheme.DrawGlassPill(synPill, GlassUiTheme.ChampagneGold, alpha, 0.28f);
                 GUI.color = new Color(1f, 0.96f, 0.78f, alpha);
                 GUI.Label(synPill, "★ SİNERJİ", _badgeStyle);
             }
@@ -519,36 +606,52 @@ namespace Glassfall.Presentation
                 Mathf.Lerp(accent.g, 1f, 0.45f),
                 Mathf.Lerp(accent.b, 1f, 0.45f),
                 0.96f * alpha);
-            GUI.Label(new Rect(textX, rect.y + 34f, textW, 20f), GetRewardTurkishEffect(entry.Reward), _cardEffectStyle);
+            GUI.Label(new Rect(textX, rect.y + 37f, textW, 20f), GetRewardTurkishEffect(entry.Reward), _cardEffectStyle);
 
-            // Brief tactical note
-            GUI.color = new Color(0.74f, 0.86f, 0.95f, 0.84f * alpha);
-            GUI.Label(new Rect(textX, rect.y + 54f, textW, 26f), GetRewardTurkishNote(entry.Reward), _cardDescStyle);
+            // Brief tactical note (cleanly fits 2 lines inside card without touching bottom border)
+            GUI.color = new Color(0.74f, 0.86f, 0.95f, 0.86f * alpha);
+            GUI.Label(new Rect(textX, rect.y + 57f, textW, 30f), GetRewardTurkishNote(entry.Reward), _cardDescStyle);
         }
 
         private void DrawDiegeticHealthLegend(Rect rect, float alpha)
         {
-            GUI.color = new Color(1f, 1f, 1f, 0.80f * alpha);
-            GlassUiTheme.DrawGlassPanel(rect, new Color(0.30f, 0.82f, 0.96f, 0.42f), topAccent: false);
+            GUI.color = new Color(1f, 1f, 1f, 0.92f * alpha);
+            GlassUiTheme.DrawGlassPanel(rect, GlassUiTheme.ChampagneGold, topAccent: false);
 
-            GUI.color = new Color(0.74f, 0.88f, 0.96f, 0.88f * alpha);
-            GUI.Label(new Rect(rect.x + 16f, rect.y + 6f, rect.width - 32f, 16f), "DAMLA SAFLIK DURUMU  (SAĞLIK GÖSTERGESİ)", _overlineStyle);
+            float contam01 = contaminationSystem != null ? contaminationSystem.Value01 : 0f;
+            float purity01 = Mathf.Clamp01(1f - contam01);
+            Color purityCol = purity01 >= 0.78f
+                ? GlassUiTheme.RefractiveAqua
+                : purity01 >= 0.50f
+                    ? new Color(1f, 0.76f, 0.26f, 1f)
+                    : purity01 >= 0.25f
+                        ? new Color(1f, 0.45f, 0.16f, 1f)
+                        : new Color(0.95f, 0.20f, 0.24f, 1f);
+
+            GUI.color = new Color(GlassUiTheme.ChampagneGold.r, GlassUiTheme.ChampagneGold.g, GlassUiTheme.ChampagneGold.b, 0.92f * alpha);
+            GUI.Label(new Rect(rect.x + 20f, rect.y + 10f, 180f, 18f), $"DAMLA SAFLIĞI  ·  %{Mathf.RoundToInt(purity01 * 100f)}", _overlineStyle);
+
+            // Live undulating liquid purity vial cleanly inset inside the chamfered frame!
+            float vialX = rect.x + 206f;
+            float vialW = Mathf.Max(80f, rect.width - 228f);
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GlassUiTheme.DrawGlassBar(new Rect(vialX, rect.y + 12f, vialW, 13f), purity01, purityCol);
 
             (string label, Color col)[] states =
             {
-                ("Saf", new Color(0.32f, 0.94f, 1f, 1f)),
+                ("Saf", GlassUiTheme.RefractiveAqua),
                 ("Bulanık", new Color(1f, 0.74f, 0.22f, 1f)),
                 ("Kirli", new Color(1f, 0.42f, 0.14f, 1f)),
-                ("Kritik", new Color(1f, 0.16f, 0.18f, 1f))
+                ("Kritik", new Color(0.96f, 0.20f, 0.22f, 1f))
             };
 
-            float colW = (rect.width - 32f) / states.Length;
-            float rowY = rect.y + 25f;
+            float colW = (rect.width - 40f) / states.Length;
+            float rowY = rect.y + 36f;
             for (int i = 0; i < states.Length; i++)
             {
-                float x = rect.x + 16f + i * colW;
+                float x = rect.x + 20f + i * colW;
                 GUI.color = new Color(states[i].col.r, states[i].col.g, states[i].col.b, alpha);
-                GUI.DrawTexture(new Rect(x, rowY + 3f, 14f, 14f), _dropDotTex, ScaleMode.ScaleToFit, true);
+                GUI.DrawTexture(new Rect(x, rowY + 3f, 14f, 14f), GlassUiTheme.DropletBeadTexture, ScaleMode.ScaleToFit, true);
                 GUI.color = new Color(0.88f, 0.94f, 0.98f, 0.92f * alpha);
                 GUI.Label(new Rect(x + 20f, rowY, colW - 22f, 20f), states[i].label, _legendStyle);
             }
@@ -556,38 +659,29 @@ namespace Glassfall.Presentation
 
         private void DrawAudioSlider(float x, ref float y, float width, string label, float current, System.Action<float> onChanged, float alpha)
         {
-            GUI.color = new Color(0.84f, 0.94f, 1f, alpha);
-            GUI.Label(new Rect(x, y, width, 20f), $"{label}  ·  {Mathf.RoundToInt(current * 100f)}%", _sliderLabelStyle);
-            y += 22f;
-            GUI.color = new Color(0.36f, 0.90f, 1f, alpha);
-            float next = GUI.HorizontalSlider(new Rect(x, y, width, 20f), current, 0f, 1f);
+            GUI.color = new Color(0.88f, 0.94f, 0.98f, alpha);
+            GUI.Label(new Rect(x, y, width, 18f), $"{label}  ·  {Mathf.RoundToInt(current * 100f)}%", _sliderLabelStyle);
+            y += 20f;
+
+            // Live liquid vial visual track with invisible interactive slider + clean diamond thumb
+            Rect barRect = new Rect(x, y + 3f, width, 12f);
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GlassUiTheme.DrawGlassBar(barRect, current, GlassUiTheme.RefractiveAqua);
+
+            float next = GUI.HorizontalSlider(new Rect(x, y, width, 18f), current, 0f, 1f, GUIStyle.none, GUIStyle.none);
+            float thumbX = x + Mathf.Clamp01(next) * Mathf.Max(1f, width - 12f);
+            GlassUiTheme.DrawDiamondSocket(new Rect(thumbX - 2f, y + 1f, 16f, 16f), GlassUiTheme.ChampagneGold, alpha, 0.45f);
             if (!Mathf.Approximately(next, current))
                 onChanged?.Invoke(next);
-            y += 26f;
+            y += 24f;
         }
 
-        private bool DrawLeftAlignedMenuButton(Rect rect, string label, Color accent, float alpha)
+        private bool DrawLeftAlignedMenuButton(Rect rect, string label, Color accent, float alpha, bool highlighted = false)
         {
-            bool hovered = _isPaused &&
-                rect.Contains(Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity);
+            if (!_isPaused)
+                return false;
 
-            GUI.color = new Color(accent.r, accent.g, accent.b, (hovered ? 0.30f : 0.12f) * alpha);
-            GUI.DrawTexture(rect, _pillTex);
-
-            // Crisp left accent indicator bar (brightens on hover)
-            GUI.color = new Color(accent.r, accent.g, accent.b, (hovered ? 0.98f : 0.45f) * alpha);
-            GUI.DrawTexture(new Rect(rect.x + 6f, rect.y + 9f, hovered ? 4f : 2.5f, rect.height - 18f), Texture2D.whiteTexture);
-
-            Rect labelRect = new Rect(rect.x + 20f, rect.y, rect.width - 28f, rect.height);
-            GUI.color = new Color(
-                Mathf.Lerp(0.86f, 1f, hovered ? 1f : 0f),
-                Mathf.Lerp(0.94f, 1f, hovered ? 1f : 0f),
-                1f,
-                alpha);
-
-            bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
-            GUI.Label(labelRect, label, _buttonStyle);
-            return clicked;
+            return GlassUiTheme.DrawPrismButton(rect, label, accent, _buttonStyle, alpha, highlighted, controlKey: label);
         }
 
         private void CacheReferences()
@@ -598,13 +692,15 @@ namespace Glassfall.Presentation
                 rewardController = GetComponent<MidRunRewardController>() ?? FindAnyObjectByType<MidRunRewardController>();
             if (runController == null)
                 runController = GetComponent<MicroRunController>() ?? FindAnyObjectByType<MicroRunController>();
+            if (contaminationSystem == null)
+                contaminationSystem = GetComponent<ContaminationSystem>() ?? FindAnyObjectByType<ContaminationSystem>();
         }
 
         private void ReloadCurrentScene()
         {
             _isPaused = false;
             IsPaused = false;
-            Time.timeScale = 1f;
+            TimeScaleArbiter.ResetAll();
             if (buildController != null)
                 buildController.InputBlocked = false;
 
@@ -614,7 +710,7 @@ namespace Glassfall.Presentation
 
         private static void QuitApplication()
         {
-            Time.timeScale = 1f;
+            TimeScaleArbiter.ResetAll();
             IsPaused = false;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -653,9 +749,9 @@ namespace Glassfall.Presentation
         {
             switch (choice)
             {
-                case MicroBuildChoice.ConductiveFocus: return "İLETKEN ODAK  (Conductive Focus)";
-                case MicroBuildChoice.BroadArc: return "GENİŞ ARK  (Broad Arc)";
-                case MicroBuildChoice.Capacitor: return "KAPASİTÖR  (Capacitor)";
+                case MicroBuildChoice.ConductiveFocus: return "İLETKEN ODAK";
+                case MicroBuildChoice.BroadArc: return "GENİŞ ARK";
+                case MicroBuildChoice.Capacitor: return "KAPASİTÖR";
                 default: return "HENÜZ SEÇİLMEDİ";
             }
         }
@@ -667,7 +763,7 @@ namespace Glassfall.Presentation
                 case MicroBuildChoice.ConductiveFocus: return "Islak hatlarda 2.4x bağ gücü ve daha erken iletkenlik tetiklemesi.";
                 case MicroBuildChoice.BroadArc: return "Genişletilmiş kesme kuşağıyla kalabalık düşman kontrolü.";
                 case MicroBuildChoice.Capacitor: return "Bölünmüş kalırken 1.6x DPS'e kadar şarj olan altın lazer bağı.";
-                default: return "Koşunun başında seçilen ana rezonans burada görünür.";
+                default: return "Henüz seçilmedi.";
             }
         }
 
@@ -748,9 +844,9 @@ namespace Glassfall.Presentation
                 case MidRunReward.ElasticMembrane: return "ELASTİK ZAR";
                 case MidRunReward.SlowEvaporation: return "YAVAŞ BUHARLAŞMA";
                 case MidRunReward.PurifyingResonance: return "ARINDIRICI REZONANS";
-                case MidRunReward.HydroSnap: return "HİDRO-PATLAMA";
+                case MidRunReward.HydroSnap: return "HİDRO-ÇARPIŞMA";
                 case MidRunReward.ArcSpill: return "ARK SIÇRAMASI";
-                case MidRunReward.TidalRecoil: return "GELGİT TEPKİSİ";
+                case MidRunReward.TidalRecoil: return "GELGİT TEPKİMESİ";
                 default: return "YÜKSELTME";
             }
         }
@@ -827,9 +923,9 @@ namespace Glassfall.Presentation
 
             _buttonStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 15,
+                fontSize = 14,
                 fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft
+                alignment = TextAnchor.MiddleCenter
             };
             _buttonStyle.normal.textColor = Color.white;
 
@@ -851,9 +947,11 @@ namespace Glassfall.Presentation
 
             _cardTitleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 14,
+                fontSize = 13,
                 fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft
+                alignment = TextAnchor.MiddleLeft,
+                wordWrap = false,
+                clipping = TextClipping.Clip
             };
             _cardTitleStyle.normal.textColor = Color.white;
 
@@ -861,7 +959,9 @@ namespace Glassfall.Presentation
             {
                 fontSize = 12,
                 fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft
+                alignment = TextAnchor.MiddleLeft,
+                wordWrap = false,
+                clipping = TextClipping.Clip
             };
             _cardEffectStyle.normal.textColor = Color.white;
 
@@ -900,13 +1000,10 @@ namespace Glassfall.Presentation
 
         private static void EnsureTextures()
         {
-            if (_panelTex != null)
+            if (_softGlowTex != null)
                 return;
 
-            _panelTex = CreateRoundedShell(256, 256, 20f);
-            _pillTex = CreateRoundedShell(200, 46, 14f);
             _softGlowTex = CreateSoftGlow(128);
-            _dropDotTex = CreateCircleDot(32);
         }
 
         private static Texture2D CreateRoundedShell(int w, int h, float radius)

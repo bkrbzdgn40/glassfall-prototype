@@ -33,6 +33,23 @@ namespace Glassfall.Presentation
         private float _recoveryFlashRemaining;
         private bool _appliedRefractionMode;
         private bool _appliedRefractionRecovery;
+        private RecoverableMassFragment _cachedRecoveryFragment;
+        private bool _recoveryLookupChecked;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            if (_sharedNeutralMaterial != null)
+            {
+                Object.DestroyImmediate(_sharedNeutralMaterial);
+                _sharedNeutralMaterial = null;
+            }
+            if (_sharedRecoveryMaterial != null)
+            {
+                Object.DestroyImmediate(_sharedRecoveryMaterial);
+                _sharedRecoveryMaterial = null;
+            }
+        }
 
         private void Awake()
         {
@@ -56,6 +73,7 @@ namespace Glassfall.Presentation
             recoveryFragmentSprite = recoveryFragment;
             _lastAppliedSprite = null;
             _appliedRefractionMode = false;
+            _recoveryLookupChecked = false;
             RefreshNow();
         }
 
@@ -73,8 +91,12 @@ namespace Glassfall.Presentation
             if (targetRenderer == null)
                 return;
 
-            bool isRecoveryFragment =
-                GetComponent<RecoverableMassFragment>() != null;
+            if (!_recoveryLookupChecked || _cachedRecoveryFragment == null)
+            {
+                _cachedRecoveryFragment = GetComponent<RecoverableMassFragment>();
+                _recoveryLookupChecked = true;
+            }
+            bool isRecoveryFragment = _cachedRecoveryFragment != null;
             if (isRecoveryFragment && !_wasRecoveryFragment)
                 _recoveryFlashRemaining = recoverySpawnFlashDuration;
             _wasRecoveryFragment = isRecoveryFragment;

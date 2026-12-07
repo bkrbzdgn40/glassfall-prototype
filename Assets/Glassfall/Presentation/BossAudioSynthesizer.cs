@@ -40,6 +40,36 @@ namespace Glassfall.Presentation
         private static readonly AudioClip[] BossRoarClips = new AudioClip[3];
         private static readonly AudioClip[] BossMusicClips = new AudioClip[3];
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _sealSlamClip = null;
+            _rumbleLoopClip = null;
+            _revealRiseClip = null;
+            _nameSlamClip = null;
+            _barTickClip = null;
+            _barLockClip = null;
+            _footstepThudClip = null;
+            _windupTellClip = null;
+            _slamImpactClip = null;
+            _sweepWhooshClip = null;
+            _meteorImpactClip = null;
+            _armorClinkClip = null;
+            _coreCritClip = null;
+            _staggerBreakClip = null;
+            _clutchDodgeClip = null;
+            _phaseTransitionCrackClip = null;
+            _immuneDeflectClip = null;
+            _coreBeamFireClip = null;
+            _desperationAlarmClip = null;
+            _finalHitBoomClip = null;
+            _deathCrumbleClip = null;
+            _coreExtinguishClip = null;
+            _victoryFanfareClip = null;
+            Array.Clear(BossRoarClips, 0, BossRoarClips.Length);
+            Array.Clear(BossMusicClips, 0, BossMusicClips.Length);
+        }
+
         public static AudioClip GetSealSlamClip()
         {
             GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;

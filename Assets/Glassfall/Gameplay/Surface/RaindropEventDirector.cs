@@ -92,6 +92,9 @@ namespace Glassfall.Gameplay.Surface
 
         private void Update()
         {
+            if (PauseMenuOverlay.IsPaused || Time.timeScale <= 0.001f)
+                return;
+
             if (!IsActiveGameplayPhase())
             {
                 if (_drops.Count > 0)
@@ -136,18 +139,44 @@ namespace Glassfall.Gameplay.Surface
 
             Vector2 playerPos = GetPlayerFocus();
             Vector2 chosen = b.center;
-            for (int i = 0; i < 12; i++)
+            BossEncounterDirector bossDirector = BossEncounterDirector.Instance;
+            bool inSealedArena = bossDirector != null && bossDirector.IsSealActive;
+            if (inSealedArena)
             {
-                Vector2 candidate = new Vector2(
-                    Random.Range(minX, maxX),
-                    Random.Range(minY, maxY));
-                float d = Vector2.Distance(candidate, playerPos);
-                if (d >= 2.2f && d <= 7.2f)
+                Vector2 arenaCenter = bossDirector.ArenaCenter;
+                float safeRadius = Mathf.Max(1.5f, bossDirector.ArenaRadius - 1.25f);
+                chosen = arenaCenter;
+                for (int i = 0; i < 12; i++)
                 {
+                    float ang = Random.Range(0f, Mathf.PI * 2f);
+                    float distFromCenter = Mathf.Sqrt(Random.Range(0.08f, 1f)) * safeRadius;
+                    Vector2 candidate = arenaCenter + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * distFromCenter;
+                    candidate.x = Mathf.Clamp(candidate.x, minX, maxX);
+                    candidate.y = Mathf.Clamp(candidate.y, minY, maxY);
+                    float d = Vector2.Distance(candidate, playerPos);
+                    if (d >= 1.8f && d <= 5.8f)
+                    {
+                        chosen = candidate;
+                        break;
+                    }
                     chosen = candidate;
-                    break;
                 }
-                chosen = candidate;
+            }
+            else
+            {
+                for (int i = 0; i < 12; i++)
+                {
+                    Vector2 candidate = new Vector2(
+                        Random.Range(minX, maxX),
+                        Random.Range(minY, maxY));
+                    float d = Vector2.Distance(candidate, playerPos);
+                    if (d >= 2.2f && d <= 7.2f)
+                    {
+                        chosen = candidate;
+                        break;
+                    }
+                    chosen = candidate;
+                }
             }
 
             EnsureMaterial();

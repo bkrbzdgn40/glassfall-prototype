@@ -1068,6 +1068,7 @@ namespace Glassfall.Presentation
             tex.SetPixels(px);
             tex.Apply(false, true);
             _cachedAuraSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+            _cachedAuraSprite.hideFlags = HideFlags.HideAndDontSave;
             return _cachedAuraSprite;
         }
 

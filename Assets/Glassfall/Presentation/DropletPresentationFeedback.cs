@@ -93,18 +93,29 @@ namespace Glassfall.Presentation
 
             if (_splitSystem != null)
             {
+                _splitSystem.SplitPerformed -= HandleSplit;
+                _splitSystem.ReMergePerformed -= HandleReMerge;
                 _splitSystem.SplitPerformed += HandleSplit;
                 _splitSystem.ReMergePerformed += HandleReMerge;
             }
 
             if (_mergeSystem != null)
+            {
+                _mergeSystem.DropletMerged -= HandleCollect;
                 _mergeSystem.DropletMerged += HandleCollect;
+            }
 
             if (_massShearSystem != null)
+            {
+                _massShearSystem.MassSheared -= HandleMassSheared;
                 _massShearSystem.MassSheared += HandleMassSheared;
+            }
 
             if (_contaminationSystem != null)
+            {
+                _contaminationSystem.ContaminationHitApplied -= HandleContaminationHit;
                 _contaminationSystem.ContaminationHitApplied += HandleContaminationHit;
+            }
         }
 
         private void OnDisable()

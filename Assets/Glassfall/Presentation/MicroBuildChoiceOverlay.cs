@@ -1,5 +1,6 @@
 using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Combat;
+using Glassfall.Gameplay.Meta;
 using Glassfall.Gameplay.Rewards;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
@@ -9,6 +10,22 @@ namespace Glassfall.Presentation
     [DisallowMultipleComponent]
     public sealed class MicroBuildChoiceOverlay : MonoBehaviour
     {
+        private static MicroBuildChoiceOverlay _instance;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+        }
+
+        public static bool IsChoiceOpen =>
+            _instance != null &&
+            _instance.isActiveAndEnabled &&
+            _instance.controller != null &&
+            !_instance.controller.HasChoice &&
+            !MainMenuCanvasController.IsMenuOpen &&
+            !MainMenuOverlay.IsMenuOpen;
+
         [SerializeField] private MicroBuildChoiceController controller;
 
         private MicroRunController _runController;
@@ -22,6 +39,9 @@ namespace Glassfall.Presentation
         private GUIStyle _feedbackStyle;
         private GUIStyle _statusTitleStyle;
         private GUIStyle _statusBodyStyle;
+        private GUIStyle _liquidPillStyle;
+        private LiquidFormId _cachedLiquidForm = (LiquidFormId)(-1);
+        private string _cachedLiquidPillLabel = string.Empty;
 
         private float _choiceElapsed;
         private float _lastGuiTime = -1f;
@@ -36,12 +56,24 @@ namespace Glassfall.Presentation
 
         private void Awake()
         {
+            _instance = this;
             if (controller == null)
                 controller = GetComponent<MicroBuildChoiceController>();
             _runController = GetComponent<MicroRunController>() ?? FindAnyObjectByType<MicroRunController>();
             _rewardController = GetComponent<MidRunRewardController>() ?? FindAnyObjectByType<MidRunRewardController>();
             PauseMenuOverlay.EnsureInstalled(controller);
             RunSummaryOverlay.EnsureInstalled(controller);
+        }
+
+        private void OnEnable()
+        {
+            _instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (_instance == this)
+                _instance = null;
         }
 
         private void OnGUI()
@@ -51,7 +83,9 @@ namespace Glassfall.Presentation
 
             if (MainMenuCanvasController.IsMenuOpen ||
                 MainMenuOverlay.IsMenuOpen ||
-                PauseMenuOverlay.IsPaused)
+                PauseMenuOverlay.IsPaused ||
+                LiquidFormOverlay.IsOpen ||
+                MetaSkillTreeOverlay.IsOpen)
             {
                 _choiceElapsed = 0f;
                 _lastGuiTime = -1f;
@@ -108,14 +142,37 @@ namespace Glassfall.Presentation
             float top = (Screen.height - totalHeight) * 0.5f;
 
             GUI.Label(
-                new Rect(left, top, totalWidth, 44f),
+                new Rect(left, top + 14f, totalWidth, 44f),
                 "REZONANSINI SEÇ",
                 _headerStyle);
 
-            GUI.Label(
-                new Rect(left, top + 44f, totalWidth, 26f),
-                "Bir prizma kartına tıkla veya  1  ·  2  ·  3  tuşlarına bas",
-                _hintStyle);
+            // Top-right quick Liquid Form badge & switcher before locking in Build
+            if (_liquidPillStyle == null)
+            {
+                _liquidPillStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 12,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _liquidPillStyle.normal.textColor = Color.white;
+            }
+
+            LiquidFormId activeForm = MetaProgressionStore.SelectedLiquidForm;
+            if (activeForm != _cachedLiquidForm)
+            {
+                _cachedLiquidForm = activeForm;
+                _cachedLiquidPillLabel = $"💧 {LiquidFormRules.GetSpec(activeForm).DisplayNameTr}  ·  DEĞİŞTİR";
+            }
+
+            const float formBtnW = 248f;
+            Rect formBtnRect = new Rect(Screen.width - formBtnW - 22f, 18f, formBtnW, 36f);
+            Color formAccent = LiquidFormRules.GetSpec(activeForm).AccentColor;
+            if (GlassUiTheme.DrawPrismButton(formBtnRect, _cachedLiquidPillLabel, formAccent, _liquidPillStyle, 0.96f, controlKey: "BuildChoice_LiquidForm"))
+            {
+                GlassfallAudioDirector.PlayCardSelect();
+                LiquidFormOverlay.Open(showNextRunNotice: false);
+            }
 
             float cardsTop = top + headerHeight;
 
@@ -134,7 +191,7 @@ namespace Glassfall.Presentation
                 "GENİŞ SÜPÜRME",
                 isSynergyBadge: false,
                 "GENİŞ ARK",
-                "Genişletilmiş Kesme Halesi\n+15% Boss Patlama Hasarı",
+                "Genişletilmiş Kesme Halesi\n+%15 Boss Patlama Hasarı",
                 "Kıvılcım böceklerini ve avcıları geniş bağla temizle.",
                 new Color(0.35f, 0.78f, 1f, 1f),
                 GlassCardIconKind.BroadBeam);
@@ -179,14 +236,7 @@ namespace Glassfall.Presentation
                 controller.TryChoose(MicroBuildChoice.Capacitor);
             }
 
-            GUI.Label(
-                new Rect(
-                    left,
-                    cardsTop + desiredCardHeight + 14f,
-                    totalWidth,
-                    28f),
-                "Çekirdek rezonansın tüm koşu boyunca sinerjilerini şekillendirir.",
-                _hintStyle);
+            GlassUiTheme.DrawActiveWaterSplashes();
         }
 
         private void DrawPersistentBuildStatus()
