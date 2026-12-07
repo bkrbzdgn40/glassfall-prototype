@@ -7,7 +7,10 @@ namespace Glassfall.Presentation
     {
         GlassStalker = 0,
         SparkMite = 1,
-        HeatDryer = 2
+        HeatDryer = 2,
+        FrostShell = 3,
+        PrismSniper = 4,
+        SplitLeech = 5
     }
 
     /// <summary>
@@ -202,6 +205,44 @@ namespace Glassfall.Presentation
                     }
                     break;
                 }
+
+                case PixelEnemyArchetype.FrostShell:
+                {
+                    // Armored hexagonal glacial carapace: slow heavy rotation + icy breathing pulse
+                    _facingAngle += dt * 16f;
+                    float breath = 1f + Mathf.Sin(_animTime * 4.2f) * 0.045f;
+                    _visualChild.transform.localRotation = Quaternion.Euler(0f, 0f, _facingAngle);
+                    _visualChild.transform.localScale = new Vector3(baseScale * breath, baseScale * breath, 1f);
+                    break;
+                }
+
+                case PixelEnemyArchetype.PrismSniper:
+                {
+                    // Sleek crystal sniper drone: tracks movement smoothly (barrel faces up) + poised hover hum
+                    if (delta.sqrMagnitude > 0.00004f)
+                    {
+                        float targetAngle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg - 90f;
+                        _facingAngle = Mathf.LerpAngle(_facingAngle, targetAngle, Mathf.Clamp01(dt * 11f));
+                    }
+                    float hover = 1f + Mathf.Sin(_animTime * 11f) * 0.04f;
+                    _visualChild.transform.localRotation = Quaternion.Euler(0f, 0f, _facingAngle);
+                    _visualChild.transform.localScale = new Vector3(baseScale * hover, baseScale / hover, 1f);
+                    break;
+                }
+
+                case PixelEnemyArchetype.SplitLeech:
+                {
+                    // Twin-lobed liquid mercury parasite: faces travel direction + pulsing split-lobe throb
+                    if (delta.sqrMagnitude > 0.00005f)
+                    {
+                        float targetAngle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg - 90f;
+                        _facingAngle = Mathf.LerpAngle(_facingAngle, targetAngle, Mathf.Clamp01(dt * 12f));
+                    }
+                    float throb = Mathf.Sin(_animTime * 14f) * 0.085f;
+                    _visualChild.transform.localRotation = Quaternion.Euler(0f, 0f, _facingAngle);
+                    _visualChild.transform.localScale = new Vector3(baseScale * (1f + throb), baseScale * (1f - throb * 0.65f), 1f);
+                    break;
+                }
             }
         }
 
@@ -244,6 +285,18 @@ namespace Glassfall.Presentation
                 case PixelEnemyArchetype.HeatDryer:
                     _frame0 = LoadNormalizedSprite("Enemies/Enemy_HeatDryer");
                     _frame1 = LoadNormalizedSprite("Enemies/Enemy_HeatDryer_Hot");
+                    break;
+                case PixelEnemyArchetype.FrostShell:
+                    _frame0 = LoadNormalizedSprite("Enemies/Enemy_FrostShell");
+                    _frame1 = null;
+                    break;
+                case PixelEnemyArchetype.PrismSniper:
+                    _frame0 = LoadNormalizedSprite("Enemies/Enemy_PrismSniper");
+                    _frame1 = null;
+                    break;
+                case PixelEnemyArchetype.SplitLeech:
+                    _frame0 = LoadNormalizedSprite("Enemies/Enemy_SplitLeech");
+                    _frame1 = null;
                     break;
             }
 

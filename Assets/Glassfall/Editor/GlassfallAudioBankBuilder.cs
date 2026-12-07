@@ -14,6 +14,7 @@ namespace Glassfall.Editor
         private const string BossFolder = "Assets/Glassfall/Audio/Boss";
         private const string SkinsFolder = "Assets/Glassfall/Audio/Skins";
         private const string EnemiesFolder = "Assets/Glassfall/Audio/Enemies";
+        private const string EventsFolder = "Assets/Glassfall/Audio/Events";
         private const string MenuFolder = "Assets/Glassfall/Audio/Menu";
         private const string ResourcesFolder = "Assets/Glassfall/Resources";
         private const string BankAssetPath = ResourcesFolder + "/GlassfallAudioBank.asset";
@@ -96,6 +97,16 @@ namespace Glassfall.Editor
             dirty |= AssignClip(ref bank.heatDryerCharge, EnemiesFolder, "heat_dryer_charge");
             dirty |= AssignClip(ref bank.heatDryerSizzle, EnemiesFolder, "heat_dryer_sizzle");
             dirty |= AssignClip(ref bank.heatDryerPulse, EnemiesFolder, "heat_dryer_pulse");
+            dirty |= AssignClip(ref bank.frostShellDeflect, EnemiesFolder, "frost_shell_deflect");
+            dirty |= AssignClip(ref bank.frostShellCrack, EnemiesFolder, "frost_shell_crack");
+            dirty |= AssignClip(ref bank.prismSniperCharge, EnemiesFolder, "prism_sniper_charge");
+            dirty |= AssignClip(ref bank.prismSniperFire, EnemiesFolder, "prism_sniper_fire");
+            dirty |= AssignClip(ref bank.splitLeechDivide, EnemiesFolder, "split_leech_divide");
+            dirty |= AssignClip(ref bank.splitLeechVaporize, EnemiesFolder, "split_leech_vaporize");
+            dirty |= AssignClip(ref bank.eventGoldenDownpour, EventsFolder, "event_golden_downpour");
+            dirty |= AssignClip(ref bank.eventPressureFracture, EventsFolder, "event_pressure_fracture");
+            dirty |= AssignClip(ref bank.eventGridSurge, EventsFolder, "event_grid_surge");
+            dirty |= AssignClip(ref bank.eventCryoGale, EventsFolder, "event_cryo_gale");
             dirty |= AssignClip(ref bank.lightningTelegraph, AudioFolder, "lightning_telegraph");
             dirty |= AssignClip(ref bank.lightningStrike, AudioFolder, "lightning_strike");
             dirty |= AssignClip(ref bank.linkConductionLoop, AudioFolder, "link_conduction_loop", isMediumLoop: true);

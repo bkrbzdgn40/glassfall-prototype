@@ -23,8 +23,9 @@ namespace Glassfall.Gameplay.Combat
         private float _waveElapsed;
         private float _spawnCooldown;
         private int _spawnSerial;
-        private float _dryerChanceAccum;
         private float _nextWaveIntensityMultiplier = 1f;
+        private float _eventSpeedMultiplier = 1f;
+        private Vector2 _eventWindVelocity;
         private Vector2 _encounterCenter;
         private Func<Vector2> _playerPositionProvider;
         private SplitLinkCombat _combat;
@@ -34,12 +35,17 @@ namespace Glassfall.Gameplay.Combat
         private Collider2D _playableBounds;
 
         public event Action<bool> SupportEnemyDefeated;
+        public event Action<PixelEnemyArchetype, int> ArchetypeEnemyDefeated;
 
         public bool IsWaveActive => _waveActive && !_waveComplete;
         public bool IsWaveComplete => _waveComplete;
         public bool IsMiniBossTrickleActive => _miniBossTrickleMode;
         public int WaveKills => _waveKills;
         public int WaveKillTarget => _waveProfile.KillTarget;
+        public int MaxConcurrentAlive => _waveProfile.MaxConcurrentAlive;
+        public float WaveElapsedSeconds => _waveElapsed;
+        public float EventSpeedMultiplier => _eventSpeedMultiplier;
+        public Vector2 EventWindVelocity => _eventWindVelocity;
         public float WaveProgress01 => _waveProfile.KillTarget > 0
             ? Mathf.Clamp01(Mathf.Max(
                 _waveKills / (float)_waveProfile.KillTarget,
@@ -58,6 +64,78 @@ namespace Glassfall.Gameplay.Combat
         public void SetNextWaveIntensityMultiplier(float multiplier)
         {
             _nextWaveIntensityMultiplier = Mathf.Clamp(multiplier, 1f, 1.6f);
+        }
+
+        public void SetEventSpeedMultiplier(float multiplier)
+        {
+            _eventSpeedMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.0f);
+            ApplyEventModifiersToAllActive();
+        }
+
+        public void SetEventWindVelocity(Vector2 windVelocity)
+        {
+            _eventWindVelocity = windVelocity;
+            ApplyEventModifiersToAllActive();
+        }
+
+        public void CopyActiveEnemyPositions(List<Vector2> destination)
+        {
+            if (destination == null)
+                return;
+
+            destination.Clear();
+            PruneDefeatedEntries();
+            for (int i = 0; i < _trackedTargets.Count; i++)
+            {
+                ISplitLinkTarget target = _trackedTargets[i];
+                if (target != null && target.IsActiveTarget)
+                    destination.Add(target.Position);
+            }
+        }
+
+        private void ApplyEventModifiersToAllActive()
+        {
+            for (int i = 0; i < _spawnedSupport.Count; i++)
+            {
+                GameObject obj = _spawnedSupport[i];
+                if (obj == null || !obj.activeInHierarchy)
+                    continue;
+                ApplyEventModifiersToEnemy(obj);
+            }
+        }
+
+        private void ApplyEventModifiersToEnemy(GameObject obj)
+        {
+            if (obj == null)
+                return;
+
+            SparkMite mite = obj.GetComponent<SparkMite>();
+            if (mite != null)
+            {
+                mite.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                return;
+            }
+            HeatDryer dryer = obj.GetComponent<HeatDryer>();
+            if (dryer != null)
+            {
+                dryer.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                return;
+            }
+            FrostShell frost = obj.GetComponent<FrostShell>();
+            if (frost != null)
+            {
+                frost.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                return;
+            }
+            PrismSniper sniper = obj.GetComponent<PrismSniper>();
+            if (sniper != null)
+            {
+                sniper.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                return;
+            }
+            SplitLeech leech = obj.GetComponent<SplitLeech>();
+            if (leech != null)
+                leech.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
         }
 
         private void OnDestroy()
@@ -86,11 +164,14 @@ namespace Glassfall.Gameplay.Combat
                 _waveProfile = new WaveEncounterProfile(
                     killTarget: Mathf.Max(baseProfile.KillTarget + 1, Mathf.RoundToInt(baseProfile.KillTarget * intensity)),
                     maxDurationSeconds: baseProfile.MaxDurationSeconds * Mathf.Lerp(1f, intensity, 0.35f),
-                    maxConcurrentAlive: Mathf.Min(9, baseProfile.MaxConcurrentAlive + 1),
+                    maxConcurrentAlive: Mathf.Min(10, baseProfile.MaxConcurrentAlive + 1),
                     initialBurstCount: Mathf.Min(6, baseProfile.InitialBurstCount + 1),
                     spawnIntervalSeconds: Mathf.Max(0.55f, baseProfile.SpawnIntervalSeconds / Mathf.Lerp(1f, intensity, 0.55f)),
-                    dryerChance01: Mathf.Clamp01(baseProfile.DryerChance01 + 0.08f),
-                    dryerUnlockKillCount: baseProfile.DryerUnlockKillCount);
+                    dryerChance01: Mathf.Clamp01(baseProfile.DryerChance01 + 0.06f),
+                    dryerUnlockKillCount: baseProfile.DryerUnlockKillCount,
+                    frostShellChance01: baseProfile.FrostShellChance01,
+                    prismSniperChance01: baseProfile.PrismSniperChance01,
+                    splitLeechChance01: baseProfile.SplitLeechChance01);
             }
             else
             {
@@ -111,7 +192,6 @@ namespace Glassfall.Gameplay.Combat
             _waveElapsed = 0f;
             _spawnCooldown = _waveProfile.SpawnIntervalSeconds * 0.65f;
             _spawnSerial = 0;
-            _dryerChanceAccum = 0f;
 
             if (_combat == null || _linkSystem == null)
                 return;
@@ -121,11 +201,10 @@ namespace Glassfall.Gameplay.Combat
             int openingCount = _waveProfile.InitialBurstCount;
             for (int i = 0; i < openingCount; i++)
             {
-                bool spawnDryer = i == openingCount - 1 &&
-                                  _wetnessField != null &&
-                                  _waveProfile.DryerUnlockKillCount == 0 &&
-                                  _waveProfile.DryerChance01 >= 0.25f;
-                SpawnSingleEnemy(spawnDryer, playerPos, isOpeningPack: true, i, openingCount);
+                PixelEnemyArchetype archetype = i == openingCount - 1
+                    ? PickArchetypeForNextSpawn()
+                    : PixelEnemyArchetype.SparkMite;
+                SpawnSingleEnemy(archetype, playerPos, isOpeningPack: true, i, openingCount);
             }
         }
 
@@ -182,18 +261,8 @@ namespace Glassfall.Gameplay.Combat
                         Vector2 playerPos = GetPlayerPosition();
                         for (int b = 0; b < batch; b++)
                         {
-                            bool canDryer = _wetnessField != null && _waveKills >= _waveProfile.DryerUnlockKillCount;
-                            bool spawnDryer = false;
-                            if (canDryer && _waveProfile.DryerChance01 > 0f)
-                            {
-                                _dryerChanceAccum += _waveProfile.DryerChance01;
-                                if (_dryerChanceAccum >= 1f)
-                                {
-                                    _dryerChanceAccum -= 1f;
-                                    spawnDryer = true;
-                                }
-                            }
-                            SpawnSingleEnemy(spawnDryer, playerPos, isOpeningPack: false, b, batch);
+                            PixelEnemyArchetype archetype = PickArchetypeForNextSpawn();
+                            SpawnSingleEnemy(archetype, playerPos, isOpeningPack: false, b, batch);
                         }
                     }
 
@@ -207,15 +276,28 @@ namespace Glassfall.Gameplay.Combat
                 {
                     if (_trackedTargets.Count < WaveEncounterRules.MiniBossTrickleMaxAlive)
                     {
-                        SpawnSingleEnemy(spawnDryer: false, GetPlayerPosition(), isOpeningPack: false, 0, 1);
+                        // Mini-Boss trickle stays strictly SparkMite-only so combat stays readable.
+                        SpawnSingleEnemy(PixelEnemyArchetype.SparkMite, GetPlayerPosition(), isOpeningPack: false, 0, 1);
                     }
                     _spawnCooldown = WaveEncounterRules.MiniBossTrickleIntervalSeconds;
                 }
             }
         }
 
+        private PixelEnemyArchetype PickArchetypeForNextSpawn()
+        {
+            float roll01 = Mathf.Repeat((_spawnSerial + 1) * 0.61803398875f + _encounterIndex * 0.27182818f, 1f);
+            PixelEnemyArchetype picked = WaveEncounterRules.PickWaveEnemyArchetype(
+                _waveProfile,
+                _waveKills,
+                roll01);
+            if (picked == PixelEnemyArchetype.HeatDryer && _wetnessField == null)
+                return PixelEnemyArchetype.SparkMite;
+            return picked;
+        }
+
         private void SpawnSingleEnemy(
-            bool spawnDryer,
+            PixelEnemyArchetype archetype,
             Vector2 playerPosition,
             bool isOpeningPack,
             int indexInBatch,
@@ -229,6 +311,10 @@ namespace Glassfall.Gameplay.Combat
                 out float viewHalfW,
                 out float viewHalfH);
 
+            bool isHeavy = archetype == PixelEnemyArchetype.HeatDryer ||
+                           archetype == PixelEnemyArchetype.FrostShell ||
+                           archetype == PixelEnemyArchetype.PrismSniper;
+
             float angle;
             float offScreenPad;
             if (isOpeningPack)
@@ -239,13 +325,13 @@ namespace Glassfall.Gameplay.Combat
                     : (_spawnSerial * 1.17f);
                 float step = batchSize > 0 ? (Mathf.PI * 2f) / batchSize : 0f;
                 angle = baseAngle + indexInBatch * step;
-                offScreenPad = spawnDryer ? 1.55f : 1.25f;
+                offScreenPad = isHeavy ? 1.55f : 1.25f;
             }
             else
             {
                 // Golden-angle perimeter spread around the visible screen so enemies always enter from off-screen
                 angle = (_spawnSerial * 2.39996f) + indexInBatch * 0.65f;
-                offScreenPad = spawnDryer
+                offScreenPad = isHeavy
                     ? 1.85f
                     : 1.40f + ((_spawnSerial % 3) * 0.30f);
             }
@@ -258,33 +344,100 @@ namespace Glassfall.Gameplay.Combat
                 offScreenPad,
                 _playableBounds);
 
-            if (spawnDryer && _wetnessField != null)
+            Color entrancePrimary = new Color(1.35f, 0.45f, 1.0f, 1f);
+            GameObject spawnedObj;
+
+            switch (archetype)
             {
-                GameObject dryerObj = new GameObject($"HeatDryer_W{_encounterIndex}_{_spawnSerial}");
-                dryerObj.transform.SetParent(transform, false);
-                dryerObj.transform.position = spawnPos;
+                case PixelEnemyArchetype.HeatDryer when _wetnessField != null:
+                {
+                    spawnedObj = new GameObject($"HeatDryer_W{_encounterIndex}_{_spawnSerial}");
+                    spawnedObj.transform.SetParent(transform, false);
+                    spawnedObj.transform.position = spawnPos;
 
-                HeatDryer dryer = dryerObj.AddComponent<HeatDryer>();
-                dryer.Configure(_linkSystem, _wetnessField, _playableBounds, _contamination);
-                dryer.Defeated += HandleHeatDryerDefeated;
+                    HeatDryer dryer = spawnedObj.AddComponent<HeatDryer>();
+                    dryer.Configure(_linkSystem, _wetnessField, _playableBounds, _contamination);
+                    dryer.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                    dryer.Defeated += HandleHeatDryerDefeated;
 
-                _combat.RegisterTarget(dryer);
-                _spawnedSupport.Add(dryerObj);
-                _trackedTargets.Add(dryer);
-            }
-            else
-            {
-                GameObject miteObj = new GameObject($"SparkMite_W{_encounterIndex}_{_spawnSerial}");
-                miteObj.transform.SetParent(transform, false);
-                miteObj.transform.position = spawnPos;
+                    _combat.RegisterTarget(dryer);
+                    _spawnedSupport.Add(spawnedObj);
+                    _trackedTargets.Add(dryer);
+                    entrancePrimary = new Color(1.5f, 0.55f, 0.2f, 1f);
+                    break;
+                }
 
-                SparkMite mite = miteObj.AddComponent<SparkMite>();
-                mite.Configure(_linkSystem, _contamination, _playableBounds, _spawnSerial * 1.37f);
-                mite.Defeated += HandleSparkMiteDefeated;
+                case PixelEnemyArchetype.FrostShell:
+                {
+                    spawnedObj = new GameObject($"FrostShell_W{_encounterIndex}_{_spawnSerial}");
+                    spawnedObj.transform.SetParent(transform, false);
+                    spawnedObj.transform.position = spawnPos;
 
-                _combat.RegisterTarget(mite);
-                _spawnedSupport.Add(miteObj);
-                _trackedTargets.Add(mite);
+                    FrostShell frost = spawnedObj.AddComponent<FrostShell>();
+                    frost.Configure(_linkSystem, _wetnessField, _contamination, _playableBounds);
+                    frost.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                    frost.Defeated += HandleFrostShellDefeated;
+
+                    _combat.RegisterTarget(frost);
+                    _spawnedSupport.Add(spawnedObj);
+                    _trackedTargets.Add(frost);
+                    entrancePrimary = new Color(0.45f, 1.45f, 1.75f, 1f);
+                    break;
+                }
+
+                case PixelEnemyArchetype.PrismSniper:
+                {
+                    spawnedObj = new GameObject($"PrismSniper_W{_encounterIndex}_{_spawnSerial}");
+                    spawnedObj.transform.SetParent(transform, false);
+                    spawnedObj.transform.position = spawnPos;
+
+                    PrismSniper sniper = spawnedObj.AddComponent<PrismSniper>();
+                    sniper.Configure(_linkSystem, _combat, _contamination, _playableBounds, _spawnSerial * 1.13f);
+                    sniper.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                    sniper.Defeated += HandlePrismSniperDefeated;
+
+                    _combat.RegisterTarget(sniper);
+                    _spawnedSupport.Add(spawnedObj);
+                    _trackedTargets.Add(sniper);
+                    entrancePrimary = new Color(1.65f, 0.42f, 1.35f, 1f);
+                    break;
+                }
+
+                case PixelEnemyArchetype.SplitLeech:
+                {
+                    spawnedObj = new GameObject($"SplitLeech_W{_encounterIndex}_{_spawnSerial}");
+                    spawnedObj.transform.SetParent(transform, false);
+                    spawnedObj.transform.position = spawnPos;
+
+                    SplitLeech leech = spawnedObj.AddComponent<SplitLeech>();
+                    leech.Configure(_linkSystem, _contamination, _playableBounds, _spawnSerial * 1.49f, isSplitChild: false);
+                    leech.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                    leech.SplitRequested += HandleSplitLeechSplitRequested;
+                    leech.Defeated += HandleSplitLeechDefeated;
+
+                    _combat.RegisterTarget(leech);
+                    _spawnedSupport.Add(spawnedObj);
+                    _trackedTargets.Add(leech);
+                    entrancePrimary = new Color(0.38f, 1.58f, 1.05f, 1f);
+                    break;
+                }
+
+                default:
+                {
+                    spawnedObj = new GameObject($"SparkMite_W{_encounterIndex}_{_spawnSerial}");
+                    spawnedObj.transform.SetParent(transform, false);
+                    spawnedObj.transform.position = spawnPos;
+
+                    SparkMite mite = spawnedObj.AddComponent<SparkMite>();
+                    mite.Configure(_linkSystem, _contamination, _playableBounds, _spawnSerial * 1.37f);
+                    mite.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                    mite.Defeated += HandleSparkMiteDefeated;
+
+                    _combat.RegisterTarget(mite);
+                    _spawnedSupport.Add(spawnedObj);
+                    _trackedTargets.Add(mite);
+                    break;
+                }
             }
 
             if (Application.isPlaying &&
@@ -292,9 +445,81 @@ namespace Glassfall.Gameplay.Combat
             {
                 CombatVfxDirector.GetOrCreate()?.PlayEntranceBuildUp(
                     spawnPos,
-                    spawnDryer ? new Color(1.5f, 0.55f, 0.2f, 1f) : new Color(1.35f, 0.45f, 1.0f, 1f),
+                    entrancePrimary,
                     new Color(0.55f, 1.55f, 1.70f, 1f),
                     0.35f);
+            }
+        }
+
+        private void HandleSplitLeechSplitRequested(SplitLeech parent, Vector2 splitOrigin)
+        {
+            if (_combat == null || _linkSystem == null)
+                return;
+
+            PruneDefeatedEntries();
+            int cap = _waveProfile.MaxConcurrentAlive > 0 ? _waveProfile.MaxConcurrentAlive : 6;
+            int availableSlots = Mathf.Max(0, cap - _trackedTargets.Count);
+            int spawnCount = Mathf.Min(2, availableSlots);
+            if (spawnCount <= 0)
+                return;
+
+            for (int i = 0; i < spawnCount; i++)
+            {
+                float sign = i == 0 ? -1f : 1f;
+                Vector2 offset = new Vector2(sign * 0.55f, (i == 0 ? 0.22f : -0.22f));
+                Vector2 childPos = ConstrainSpawnPosition(splitOrigin + offset);
+                RegisterSplitLeechChild(childPos, _spawnSerial + i + 1);
+            }
+        }
+
+        public SplitLeech RegisterSplitLeechChild(Vector2 worldPosition, int seed)
+        {
+            if (_combat == null || _linkSystem == null)
+                return null;
+
+            PruneDefeatedEntries();
+            int cap = _waveProfile.MaxConcurrentAlive > 0 ? _waveProfile.MaxConcurrentAlive : 6;
+            if (_trackedTargets.Count >= cap)
+                return null;
+
+            _spawnSerial++;
+            GameObject childObj = new GameObject($"SplitLeechChild_W{_encounterIndex}_{_spawnSerial}");
+            childObj.transform.SetParent(transform, false);
+            childObj.transform.position = ConstrainSpawnPosition(worldPosition);
+
+            SplitLeech child = childObj.AddComponent<SplitLeech>();
+            child.Configure(_linkSystem, _contamination, _playableBounds, seed * 1.73f, isSplitChild: true);
+            child.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+            child.Defeated += HandleSplitLeechDefeated;
+
+            _combat.RegisterTarget(child);
+            _spawnedSupport.Add(childObj);
+            _trackedTargets.Add(child);
+            return child;
+        }
+
+        private Vector2 ConstrainSpawnPosition(Vector2 pos)
+        {
+            if (_playableBounds == null)
+                return pos;
+
+            Bounds b = _playableBounds.bounds;
+            const float margin = 0.45f;
+            return new Vector2(
+                Mathf.Clamp(pos.x, b.min.x + margin, b.max.x - margin),
+                Mathf.Clamp(pos.y, b.min.y + margin, b.max.y - margin));
+        }
+
+        private void RegisterWaveKill()
+        {
+            if (_waveActive && !_waveComplete)
+            {
+                _waveKills++;
+                if (_waveKills >= _waveProfile.KillTarget)
+                {
+                    _waveComplete = true;
+                    _waveActive = false;
+                }
             }
         }
 
@@ -303,17 +528,9 @@ namespace Glassfall.Gameplay.Combat
             if (mite != null)
                 mite.Defeated -= HandleSparkMiteDefeated;
 
-            if (_waveActive && !_waveComplete)
-            {
-                _waveKills++;
-                if (_waveKills >= _waveProfile.KillTarget)
-                {
-                    _waveComplete = true;
-                    _waveActive = false;
-                }
-            }
-
+            RegisterWaveKill();
             SupportEnemyDefeated?.Invoke(false);
+            ArchetypeEnemyDefeated?.Invoke(PixelEnemyArchetype.SparkMite, 12);
         }
 
         private void HandleHeatDryerDefeated(HeatDryer dryer)
@@ -321,17 +538,47 @@ namespace Glassfall.Gameplay.Combat
             if (dryer != null)
                 dryer.Defeated -= HandleHeatDryerDefeated;
 
-            if (_waveActive && !_waveComplete)
+            RegisterWaveKill();
+            SupportEnemyDefeated?.Invoke(true);
+            ArchetypeEnemyDefeated?.Invoke(PixelEnemyArchetype.HeatDryer, 28);
+        }
+
+        private void HandleFrostShellDefeated(FrostShell frost)
+        {
+            if (frost != null)
+                frost.Defeated -= HandleFrostShellDefeated;
+
+            RegisterWaveKill();
+            SupportEnemyDefeated?.Invoke(true);
+            ArchetypeEnemyDefeated?.Invoke(PixelEnemyArchetype.FrostShell, 30);
+        }
+
+        private void HandlePrismSniperDefeated(PrismSniper sniper)
+        {
+            if (sniper != null)
+                sniper.Defeated -= HandlePrismSniperDefeated;
+
+            RegisterWaveKill();
+            SupportEnemyDefeated?.Invoke(true);
+            ArchetypeEnemyDefeated?.Invoke(PixelEnemyArchetype.PrismSniper, 34);
+        }
+
+        private void HandleSplitLeechDefeated(SplitLeech leech, bool cleanBurstKill)
+        {
+            if (leech != null)
             {
-                _waveKills++;
-                if (_waveKills >= _waveProfile.KillTarget)
-                {
-                    _waveComplete = true;
-                    _waveActive = false;
-                }
+                leech.Defeated -= HandleSplitLeechDefeated;
+                leech.SplitRequested -= HandleSplitLeechSplitRequested;
             }
 
-            SupportEnemyDefeated?.Invoke(true);
+            // Children never inflate wave kills and grant 0 XP (preventing infinite XP/kill farming).
+            if (leech != null && leech.IsSplitChild)
+                return;
+
+            RegisterWaveKill();
+            SupportEnemyDefeated?.Invoke(false);
+            int xp = cleanBurstKill ? 38 : 26;
+            ArchetypeEnemyDefeated?.Invoke(PixelEnemyArchetype.SplitLeech, xp);
         }
 
         private void PruneDefeatedEntries()
@@ -386,12 +633,12 @@ namespace Glassfall.Gameplay.Combat
                 : 1;
 
             for (int i = 0; i < miteCount; i++)
-                SpawnSingleEnemy(false, playerPosition, isOpeningPack: true, i, miteCount);
+                SpawnSingleEnemy(PixelEnemyArchetype.SparkMite, playerPosition, isOpeningPack: true, i, miteCount);
 
             if (dryerCount > 0 && wetnessField != null)
             {
                 for (int d = 0; d < dryerCount; d++)
-                    SpawnSingleEnemy(true, playerPosition, isOpeningPack: true, d, dryerCount);
+                    SpawnSingleEnemy(PixelEnemyArchetype.HeatDryer, playerPosition, isOpeningPack: true, d, dryerCount);
             }
         }
 
@@ -400,6 +647,8 @@ namespace Glassfall.Gameplay.Combat
             _waveActive = false;
             _waveComplete = false;
             _miniBossTrickleMode = false;
+            _eventSpeedMultiplier = 1f;
+            _eventWindVelocity = Vector2.zero;
             _trackedTargets.Clear();
             combat?.ClearExtraTargets();
 
@@ -415,6 +664,18 @@ namespace Glassfall.Gameplay.Combat
                 HeatDryer dryer = obj.GetComponent<HeatDryer>();
                 if (dryer != null)
                     dryer.Defeated -= HandleHeatDryerDefeated;
+                FrostShell frost = obj.GetComponent<FrostShell>();
+                if (frost != null)
+                    frost.Defeated -= HandleFrostShellDefeated;
+                PrismSniper sniper = obj.GetComponent<PrismSniper>();
+                if (sniper != null)
+                    sniper.Defeated -= HandlePrismSniperDefeated;
+                SplitLeech leech = obj.GetComponent<SplitLeech>();
+                if (leech != null)
+                {
+                    leech.Defeated -= HandleSplitLeechDefeated;
+                    leech.SplitRequested -= HandleSplitLeechSplitRequested;
+                }
 
                 if (Application.isPlaying)
                     Destroy(obj);

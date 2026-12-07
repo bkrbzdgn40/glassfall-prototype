@@ -471,6 +471,22 @@ namespace Glassfall.Presentation
                 : idleStateColor;
             color.a *= ringAlphaMultiplier;
 
+            if (_hunter.IsMiniBoss && _hunter.ActiveMiniBossMutation != MiniBossMutation.None)
+            {
+                Color mutAccent = WaveEncounterRules.GetMiniBossMutationAccent(_hunter.ActiveMiniBossMutation);
+                if (_hunter.ActiveMiniBossMutation == MiniBossMutation.Armored && _hunter.IsMiniBossArmorIntact)
+                {
+                    float armorPulse = 0.72f + 0.25f * Mathf.Sin(Time.time * 7f);
+                    color = new Color(mutAccent.r * 1.1f, mutAccent.g * 1.15f, mutAccent.b * 1.2f, armorPulse);
+                    readabilityWidthMultiplier *= 1.45f;
+                }
+                else
+                {
+                    color = Color.Lerp(color, new Color(mutAccent.r, mutAccent.g, mutAccent.b, 0.78f), 0.55f);
+                    readabilityWidthMultiplier *= 1.15f;
+                }
+            }
+
             _line.startColor = color;
             _line.endColor = color;
             _line.startWidth = ringWidth * readabilityWidthMultiplier;
@@ -998,11 +1014,15 @@ namespace Glassfall.Presentation
             Rect panelRect = new Rect(left, top, barWidth, panelHeight);
 
             Color accent;
+            MiniBossMutation mutation = isMiniBoss ? _hunter.ActiveMiniBossMutation : MiniBossMutation.None;
             if (isMiniBoss)
             {
-                accent = _hunter.IsTelegraphing || _hunter.IsCommittingAttack
-                    ? new Color(1f, 0.34f, 0.24f, 0.98f)
-                    : new Color(1f, 0.72f, 0.24f, 0.96f);
+                if (_hunter.IsTelegraphing || _hunter.IsCommittingAttack)
+                    accent = new Color(1f, 0.34f, 0.24f, 0.98f);
+                else if (mutation != MiniBossMutation.None)
+                    accent = WaveEncounterRules.GetMiniBossMutationAccent(mutation);
+                else
+                    accent = new Color(1f, 0.72f, 0.24f, 0.96f);
             }
             else
             {
@@ -1016,12 +1036,23 @@ namespace Glassfall.Presentation
             string titleLabel;
             if (isMiniBoss)
             {
-                titleLabel = _hunter.MovementMode switch
+                string mutLabel = WaveEncounterRules.GetMiniBossMutationLabelTr(mutation);
+                if (!string.IsNullOrEmpty(mutLabel))
                 {
-                    ArcHunterMovementMode.Strafe => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  YAN SÜZÜLME",
-                    ArcHunterMovementMode.WetRoutePressure => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  ISLAK ROTA",
-                    _ => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  TAKİP"
-                };
+                    string armorSuffix = mutation == MiniBossMutation.Armored && !_hunter.IsMiniBossArmorIntact
+                        ? " (KIRIK)"
+                        : string.Empty;
+                    titleLabel = $"★ MİNİ-BOSS  ·  ARK AVCISI  ·  {mutLabel}{armorSuffix}";
+                }
+                else
+                {
+                    titleLabel = _hunter.MovementMode switch
+                    {
+                        ArcHunterMovementMode.Strafe => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  YAN SÜZÜLME",
+                        ArcHunterMovementMode.WetRoutePressure => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  ISLAK ROTA",
+                        _ => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  TAKİP"
+                    };
+                }
             }
             else
             {
