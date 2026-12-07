@@ -59,6 +59,8 @@ namespace Glassfall.Gameplay.Combat
         private float _hydroSnapRadiusMultiplier = 1f;
         private float _hydroSnapPushMultiplier = 1f;
         private bool _tidalRecoilEnabled;
+        private float _metaDamageMultiplier = 1f;
+        private float _metaRadiusMultiplier = 1f;
 
         public event Action<SnapMergeBurstEvent> BurstTriggered;
 
@@ -95,6 +97,12 @@ namespace Glassfall.Gameplay.Combat
         public void ApplyTidalRecoilReward()
         {
             _tidalRecoilEnabled = true;
+        }
+
+        public void SetMetaShockwaveModifiers(float damageMultiplier, float radiusMultiplier)
+        {
+            _metaDamageMultiplier = Mathf.Clamp(damageMultiplier, 0.5f, 3f);
+            _metaRadiusMultiplier = Mathf.Clamp(radiusMultiplier, 0.5f, 2.5f);
         }
 
         private void Awake()
@@ -156,11 +164,11 @@ namespace Glassfall.Gameplay.Combat
                 result.ClosingSpeed);
 
             float massBonus = Mathf.Clamp(result.CombinedMass * 0.025f, 0f, 0.75f);
-            float radius = (baseBurstRadius + massBonus) * _hydroSnapRadiusMultiplier;
+            float radius = (baseBurstRadius + massBonus) * _hydroSnapRadiusMultiplier * _metaRadiusMultiplier;
             float capacitorBonus = combat != null && combat.CapacitorEnabled
                 ? 1f + Mathf.Clamp01(combat.CapacitorCharge01) * 0.60f
                 : 1f;
-            float damage = Mathf.Lerp(minimumBurstDamage, maximumBurstDamage, intensity01) * capacitorBonus;
+            float damage = Mathf.Lerp(minimumBurstDamage, maximumBurstDamage, intensity01) * capacitorBonus * _metaDamageMultiplier;
             float push = basePushDistance * Mathf.Lerp(0.8f, 1.35f, intensity01) * _hydroSnapPushMultiplier;
 
             wetnessField?.DepositWorld(

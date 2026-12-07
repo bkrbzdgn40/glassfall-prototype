@@ -1,4 +1,5 @@
 using Glassfall.Gameplay.Builds;
+using Glassfall.Gameplay.Meta;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -15,6 +16,7 @@ namespace Glassfall.Presentation
         private const string BestScoreKey = "Glassfall_BestScore_V1";
 
         public static bool IsSummaryOpen { get; private set; }
+        public static bool SuppressDiskPersistenceForTests { get; set; }
         public static int PrismsRefracted { get; private set; }
         public static int MaxAvalancheCombo { get; private set; }
         public static int WaveBeadsScooped { get; private set; }
@@ -24,6 +26,7 @@ namespace Glassfall.Presentation
         private static void ResetStaticState()
         {
             IsSummaryOpen = false;
+            SuppressDiskPersistenceForTests = false;
             ResetRunStats();
         }
 
@@ -36,8 +39,6 @@ namespace Glassfall.Presentation
         private bool _isNewRecord;
         private float _fade;
 
-        private static Texture2D _panelTex;
-        private static Texture2D _pillTex;
         private static Texture2D _softGlowTex;
 
         private GUIStyle _titleStyle;
@@ -159,10 +160,10 @@ namespace Glassfall.Presentation
                 + (victory ? 1000 : 0);
 
             _finalScore = score;
-            int prevBest = PlayerPrefs.GetInt(BestScoreKey, 0);
+            int prevBest = SuppressDiskPersistenceForTests ? 0 : PlayerPrefs.GetInt(BestScoreKey, 0);
             _isNewRecord = score > prevBest && score > 0;
             _bestScore = Mathf.Max(prevBest, score);
-            if (_isNewRecord)
+            if (_isNewRecord && !SuppressDiskPersistenceForTests)
             {
                 PlayerPrefs.SetInt(BestScoreKey, _bestScore);
                 PlayerPrefs.Save();
@@ -171,7 +172,7 @@ namespace Glassfall.Presentation
 
         private void OnGUI()
         {
-            if (_fade <= 0.01f || runController == null || PauseMenuOverlay.IsPaused)
+            if (_fade <= 0.01f || runController == null || PauseMenuOverlay.IsPaused || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen)
                 return;
 
             EnsureStyles();
@@ -190,38 +191,39 @@ namespace Glassfall.Presentation
             float sw = Screen.width;
             float sh = Screen.height;
 
-            GUI.color = new Color(0.01f, 0.025f, 0.05f, 0.72f * _fade);
+            GUI.color = new Color(0.01f, 0.025f, 0.05f, 0.78f * _fade);
             GUI.DrawTexture(new Rect(0f, 0f, sw, sh), Texture2D.whiteTexture);
 
-            const float w = 540f;
-            float desiredH = showBossRetry ? 536f : 454f;
+            float w = Mathf.Min(540f, sw - 28f);
+            float desiredH = showBossRetry ? 616f : 548f;
             float h = Mathf.Min(desiredH, sh - 24f);
+            bool compact = h < 530f;
             float slide = (1f - _fade) * 24f;
             Rect box = new Rect((sw - w) * 0.5f, (sh - h) * 0.5f + slide, w, h);
 
             GUI.color = new Color(accent.r, accent.g, accent.b, 0.22f * _fade);
             GUI.DrawTexture(new Rect(box.x - 32f, box.y - 32f, box.width + 64f, box.height + 64f), _softGlowTex);
 
-            GUI.color = new Color(1f, 1f, 1f, 0.97f * _fade);
-            GUI.DrawTexture(box, _panelTex);
+            GUI.color = new Color(1f, 1f, 1f, 0.98f * _fade);
+            GlassUiTheme.DrawGlassPanel(box, victory ? GlassUiTheme.ChampagneGold : accent, topAccent: true);
+
+            float padX = Mathf.Clamp(w * 0.08f, 24f, 44f);
+            float innerW = box.width - padX * 2f;
 
             // Title & Subtitle
             GUI.color = new Color(accent.r, accent.g, accent.b, _fade);
             GUI.Label(
-                new Rect(box.x, box.y + 24f, box.width, 40f),
-                victory ? "PENCERE STABİLİZE EDİLDİ!" : (showBossRetry ? "YENİLDİN" : "DAMLA KİRLENDİ"),
+                new Rect(box.x + padX, box.y + (compact ? 14f : 22f), innerW, 34f),
+                victory ? "CAM ARINDIRILDI!" : (showBossRetry ? "YENİLDİN" : "DAMLA KİRLENDİ"),
                 _titleStyle);
 
-            float yOffset = 0f;
+            float cursorY = box.y + (compact ? 48f : 60f);
             if (showBossRetry)
             {
                 // Part 3 Step 7 ("Show how close: 6% LEFT! Then back to the checkpoint, not the start.")
                 int pctLeft = Mathf.Clamp(Mathf.CeilToInt(bossFail.RemainingHp01 * 100f), 1, 100);
-                Rect barBg = new Rect(box.x + 44f, box.y + 68f, box.width - 88f, 16f);
-                GUI.color = new Color(0.08f, 0.11f, 0.16f, 0.92f * _fade);
-                GUI.DrawTexture(barBg, Texture2D.whiteTexture);
-                GUI.color = new Color(0.96f, 0.24f, 0.30f, 0.95f * _fade);
-                GUI.DrawTexture(new Rect(barBg.x, barBg.y, barBg.width * bossFail.RemainingHp01, barBg.height), Texture2D.whiteTexture);
+                Rect barBg = new Rect(box.x + padX, cursorY + 4f, innerW, 14f);
+                GlassUiTheme.DrawGlassBar(barBg, bossFail.RemainingHp01, new Color(0.96f, 0.24f, 0.30f, _fade));
 
                 // 50% Checkpoint Notch on the retry bar
                 float midX = barBg.x + barBg.width * 0.5f;
@@ -232,11 +234,11 @@ namespace Glassfall.Presentation
 
                 GUI.color = new Color(1f, 0.86f, 0.36f, _fade);
                 GUI.Label(
-                    new Rect(box.x + 44f, box.y + 88f, box.width - 88f, 22f),
-                    $"{bossFail.BossDisplayName}  ·  SADECE %{pctLeft} KALDI!" +
-                    (bossFail.Phase2CheckpointReached ? "   ⚑ FAZ 2 KONTROL NOKTASI AKTİF" : string.Empty),
+                    new Rect(box.x + padX, cursorY + 21f, innerW, 20f),
+                    $"{bossFail.BossDisplayName}  ·  %{pctLeft} KALDI" +
+                    (bossFail.Phase2CheckpointReached ? "  ·  ⚑ FAZ 2" : string.Empty),
                     _recordBadgeStyle);
-                yOffset = 58f;
+                cursorY += compact ? 42f : 48f;
             }
 
             string buildName = buildController != null && buildController.HasChoice
@@ -245,36 +247,48 @@ namespace Glassfall.Presentation
             string worldName = MicroRunOverlay.FormatWorldName(runController.CurrentWorldId);
             GUI.color = new Color(0.72f, 0.88f, 0.96f, 0.90f * _fade);
             GUI.Label(
-                new Rect(box.x, box.y + 62f + yOffset, box.width, 24f),
-                $"BUILD: {buildName}  ·  DÜNYA: {worldName}",
+                new Rect(box.x + padX, cursorY, innerW, 20f),
+                $"YAPI: {buildName}  ·  {worldName}",
                 _subtitleStyle);
+            cursorY += compact ? 22f : 26f;
 
             // Big Score readout
             GUI.color = new Color(1f, 1f, 1f, _fade);
             GUI.Label(
-                new Rect(box.x, box.y + 96f + yOffset, box.width, 46f),
+                new Rect(box.x + padX, cursorY, innerW, compact ? 34f : 42f),
                 $"SKOR  {_finalScore:N0}",
                 _scoreStyle);
+            cursorY += compact ? 34f : 42f;
 
             if (_isNewRecord)
             {
-                Rect badge = new Rect(box.x + (box.width - 156f) * 0.5f, box.y + 142f + yOffset, 156f, 24f);
-                GUI.color = new Color(1f, 0.84f, 0.26f, 0.24f * _fade);
-                GUI.DrawTexture(badge, _pillTex);
-                GUI.color = new Color(1f, 0.90f, 0.36f, _fade);
+                Rect badge = new Rect(box.x + (box.width - 168f) * 0.5f, cursorY, 168f, 22f);
+                GlassUiTheme.DrawGlassPill(badge, GlassUiTheme.ChampagneGold, _fade, 0.28f);
+                GUI.color = new Color(1f, 0.94f, 0.52f, _fade);
                 GUI.Label(badge, "★ YENİ REKOR!", _recordBadgeStyle);
             }
             else
             {
                 GUI.color = new Color(0.64f, 0.82f, 0.94f, 0.85f * _fade);
-                GUI.Label(new Rect(box.x, box.y + 142f + yOffset, box.width, 22f), $"EN İYİ SKOR: {_bestScore:N0}", _subtitleStyle);
+                GUI.Label(new Rect(box.x + padX, cursorY, innerW, 20f), $"EN İYİ SKOR: {_bestScore:N0}", _subtitleStyle);
             }
+            cursorY += compact ? 24f : 28f;
 
-            // Stats table
-            float rowX = box.x + 44f;
-            float rowW = box.width - 88f;
-            float y = box.y + 178f + yOffset;
-            float rowH = h < 490f ? 26f : 29f;
+            GlassUiTheme.DrawPrismDivider(new Rect(box.x + padX, cursorY, innerW, 9f), GlassUiTheme.ChampagneGold, 0.65f * _fade);
+            cursorY += compact ? 10f : 14f;
+
+            // Reserve space from the bottom for buttons + XP bar so rows NEVER collide on short screens
+            float btnH = compact ? 34f : 38f;
+            float btnGapY = compact ? 7f : 9f;
+            int btnRows = showBossRetry ? 3 : 2;
+            float buttonsBlockH = btnRows * btnH + (btnRows - 1) * btnGapY + 14f;
+            float xpBlockH = compact ? 32f : 38f;
+            float statsAvailH = Mathf.Max(90f, (box.yMax - buttonsBlockH - xpBlockH - 8f) - cursorY);
+            float rowH = Mathf.Clamp(statsAvailH / 5f, 18f, 28f);
+
+            float rowX = box.x + padX;
+            float rowW = innerW;
+            float y = cursorY;
 
             DrawStatRow(rowX, y, rowW, rowH, "Tamamlanan Karşılaşma", $"{GetClearedEncounterCount(victory)} / {runController.EncounterCount}", _fade);
             y += rowH;
@@ -285,15 +299,44 @@ namespace Glassfall.Presentation
             DrawStatRow(rowX, y, rowW, rowH, "Toplanan Silecek Boncuğu", WaveBeadsScooped.ToString(), _fade);
             y += rowH;
             DrawStatRow(rowX, y, rowW, rowH, "Fırtına Şimşeği İsabeti", StormStrikesLanded.ToString(), _fade);
+            y += rowH + (compact ? 4f : 8f);
 
-            // Action buttons: Checkpoint Retry (when died to Boss!) / Restart Run & Main Menu
+            // Meta Progression XP & Level summary bar
+            MetaProgressionProfile metaProfile = MetaProgressionStore.Current;
+            int runXp = runController.RunXpEarned;
+            int runLvls = runController.RunLevelsGained;
+            int availPts = metaProfile.AvailableSkillPoints;
+            string xpSummary = runLvls > 0
+                ? $"+{runXp} XP  ·  SEVİYE {metaProfile.Level}  (★ +{runLvls} SEVİYE!)"
+                : $"+{runXp} XP  ·  SEVİYE {metaProfile.Level}";
+            GUI.color = runLvls > 0
+                ? new Color(1f, 0.90f, 0.38f, _fade)
+                : new Color(0.76f, 0.94f, 1f, 0.94f * _fade);
+            GUI.Label(new Rect(rowX, y, rowW, 18f), xpSummary, _recordBadgeStyle);
+
+            float xpBarProgress = 1f;
+            if (metaProfile.Level < MetaSkillTreeRules.MaxLevel)
+            {
+                MetaSkillTreeRules.ComputeLevelFromTotalXp(metaProfile.TotalXp, out int xpInto, out int needXp);
+                xpBarProgress = needXp > 0 ? Mathf.Clamp01(xpInto / (float)needXp) : 1f;
+            }
+            GlassUiTheme.DrawGlassBar(
+                new Rect(rowX, y + 20f, rowW, 7f),
+                xpBarProgress,
+                runLvls > 0 ? new Color(1f, 0.84f, 0.28f, _fade) : new Color(0.28f, 0.92f, 0.88f, _fade));
+
+            // Action buttons: Checkpoint Retry (when died to Boss!) / Skill Tree / Restart Run & Main Menu
+            float bottomBtnY = box.yMax - 14f - btnH;
+            float skillBtnY = bottomBtnY - btnH - btnGapY;
+
             if (showBossRetry)
             {
-                Rect cpBtn = new Rect(box.x + 44f, box.yMax - 118f, box.width - 88f, 44f);
+                float cpBtnY = skillBtnY - btnH - btnGapY;
+                Rect cpBtn = new Rect(rowX, cpBtnY, innerW, btnH);
                 string cpLabel = bossFail.Phase2CheckpointReached
                     ? "⚑ KONTROL NOKTASINDAN DEVAM ET (FAZ 2)"
                     : "↻ BOSS'U TEKRAR DENE";
-                if (DrawActionPill(cpBtn, cpLabel, new Color(1f, 0.82f, 0.26f, 1f), _fade))
+                if (DrawActionPill(cpBtn, cpLabel, GlassUiTheme.ChampagneGold, _fade))
                 {
                     GlassfallAudioDirector.PlayCardSelect();
                     IsSummaryOpen = false;
@@ -304,11 +347,38 @@ namespace Glassfall.Presentation
                 }
             }
 
-            float btnY = box.yMax - 64f;
-            float btnW = 204f;
-            float btnH = 42f;
-            Rect retryRect = new Rect(box.x + 44f, btnY, btnW, btnH);
-            Rect menuRect = new Rect(box.xMax - 44f - btnW, btnY, btnW, btnH);
+            const float btnGapX = 12f;
+            float btnW = (innerW - btnGapX) * 0.5f;
+            bool newlyUnlockedForm = MetaProgressionStore.RunNewlyUnlockedFormsMask != 0;
+            Rect skillBtn = new Rect(rowX, skillBtnY, btnW, btnH);
+            string skillLabel = availPts > 0
+                ? $"★ YETENEK (+{availPts})"
+                : "YETENEK AĞACI";
+            Color skillAccent = availPts > 0
+                ? GlassUiTheme.ChampagneGold
+                : GlassUiTheme.RefractiveAqua;
+            if (DrawActionPill(skillBtn, skillLabel, skillAccent, _fade))
+            {
+                GlassfallAudioDirector.PlayCardSelect();
+                MetaSkillTreeOverlay.Open(readOnly: false, showNextRunNotice: showBossRetry);
+            }
+
+            Rect formBtn = new Rect(box.xMax - padX - btnW, skillBtnY, btnW, btnH);
+            string formLabel = newlyUnlockedForm
+                ? "★ YENİ SIVI!"
+                : $"💧 {LiquidFormRules.GetSpec(LiquidFormRules.ResolveSelectedFormId(metaProfile)).DisplayNameTr}";
+            Color formAccent = newlyUnlockedForm
+                ? GlassUiTheme.ChampagneGold
+                : LiquidFormRules.GetSpec(LiquidFormRules.ResolveSelectedFormId(metaProfile)).AccentColor;
+            if (DrawActionPill(formBtn, formLabel, formAccent, _fade))
+            {
+                GlassfallAudioDirector.PlayCardSelect();
+                LiquidFormOverlay.Open(showNextRunNotice: showBossRetry);
+            }
+
+            float btnY = bottomBtnY;
+            Rect retryRect = new Rect(rowX, btnY, btnW, btnH);
+            Rect menuRect = new Rect(box.xMax - padX - btnW, btnY, btnW, btnH);
 
             if (DrawActionPill(retryRect, showBossRetry ? "BAŞTAN BAŞLA" : "TEKRAR DENE", new Color(0.18f, 0.96f, 0.86f, 1f), _fade))
             {
@@ -330,6 +400,7 @@ namespace Glassfall.Presentation
                 SceneManager.LoadScene(active.buildIndex >= 0 ? active.buildIndex : 0);
             }
 
+            GlassUiTheme.DrawActiveWaterSplashes();
             GUI.color = prev;
         }
 
@@ -358,11 +429,7 @@ namespace Glassfall.Presentation
 
         private bool DrawActionPill(Rect rect, string label, Color accent, float alpha)
         {
-            bool hover = rect.Contains(Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity);
-            GUI.color = new Color(accent.r, accent.g, accent.b, (hover ? 0.36f : 0.18f) * alpha);
-            GUI.DrawTexture(rect, _pillTex);
-            GUI.color = new Color(1f, 1f, 1f, alpha);
-            return GUI.Button(rect, label, _buttonStyle);
+            return GlassUiTheme.DrawPrismButton(rect, label, accent, _buttonStyle, alpha, controlKey: $"RunSummary_{label}");
         }
 
         private void EnsureStyles()
@@ -388,66 +455,16 @@ namespace Glassfall.Presentation
             _statValueStyle = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
             _statValueStyle.normal.textColor = Color.white;
 
-            _buttonStyle = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            _buttonStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             _buttonStyle.normal.textColor = Color.white;
         }
 
         private static void EnsureTextures()
         {
-            if (_panelTex != null)
+            if (_softGlowTex != null)
                 return;
 
-            _panelTex = CreateRoundedShell(256, 256, 22f);
-            _pillTex = CreateRoundedShell(160, 44, 18f);
             _softGlowTex = CreateSoftGlow(128);
-        }
-
-        private static Texture2D CreateRoundedShell(int w, int h, float radius)
-        {
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
-            {
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            Color[] px = new Color[w * h];
-            float halfW = w * 0.5f - 2f;
-            float halfH = h * 0.5f - 2f;
-
-            for (int y = 0; y < h; y++)
-            {
-                float v = (y + 0.5f) / h;
-                float py = y - h * 0.5f + 0.5f;
-                for (int x = 0; x < w; x++)
-                {
-                    float pxC = x - w * 0.5f + 0.5f;
-                    float qx = Mathf.Abs(pxC) - (halfW - radius);
-                    float qy = Mathf.Abs(py) - (halfH - radius);
-                    float sd = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f))
-                        + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
-                    float mask = 1f - SmoothStep01(-1.1f, 1.0f, sd);
-                    if (mask <= 0.001f)
-                    {
-                        px[y * w + x] = Color.clear;
-                        continue;
-                    }
-
-                    float border = SmoothStep01(-2.4f, -0.8f, sd) * (1f - SmoothStep01(-0.4f, 0.9f, sd));
-                    Color body = Color.Lerp(
-                        new Color(0.032f, 0.062f, 0.114f, 0.95f),
-                        new Color(0.078f, 0.142f, 0.230f, 0.93f),
-                        v);
-                    px[y * w + x] = new Color(
-                        Mathf.Clamp01(body.r + border * 0.40f),
-                        Mathf.Clamp01(body.g + border * 0.65f),
-                        Mathf.Clamp01(body.b + border * 0.80f),
-                        body.a * mask);
-                }
-            }
-
-            tex.SetPixels(px);
-            tex.Apply(false, true);
-            return tex;
         }
 
         private static Texture2D CreateSoftGlow(int size)

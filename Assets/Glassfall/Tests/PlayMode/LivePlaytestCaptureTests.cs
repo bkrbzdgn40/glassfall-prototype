@@ -12,6 +12,12 @@ namespace Glassfall.Tests.PlayMode
 {
     public sealed class LivePlaytestCaptureTests
     {
+        [SetUp]
+        public void SetUp() => PlayModeTestIsolation.BeginIsolatedRun();
+
+        [TearDown]
+        public void TearDown() => PlayModeTestIsolation.EndIsolatedRun();
+
         private static string CaptureDir =>
             Path.Combine(Application.temporaryCachePath, "Glassfall_PlaytestShots");
 
@@ -124,9 +130,21 @@ namespace Glassfall.Tests.PlayMode
                 }
                 yield return new WaitForSeconds(0.25f);
 
-                Assert.That(arcHunter.gameObject.activeInHierarchy, Is.True, "ArcHunter should be active in Encounter 1");
+                // Phase 1: Encounter 1 starts with WaveAssault before ArcHunter Mini-Boss arrives.
+                if ((bool)GetProperty(runCtrl, "IsWaveAssaultActive"))
+                {
+                    int waveTargets = (int)GetProperty(combat, "ExtraTargetCount");
+                    Assert.That(waveTargets, Is.GreaterThanOrEqualTo(2), "Wave SparkMites should have spawned!");
+                    Component support = runCtrl.GetComponent(Type.GetType("Glassfall.Gameplay.Combat.EncounterSupportDirector, Assembly-CSharp", true));
+                    if (support != null)
+                        Invoke(support, "StepWaveForTest", 45f);
+                    yield return null;
+                    yield return null;
+                }
+
+                Assert.That(arcHunter.gameObject.activeInHierarchy, Is.True, "ArcHunter Mini-Boss should be active in Encounter 1 after wave");
                 int extraTargets = (int)GetProperty(combat, "ExtraTargetCount");
-                Assert.That(extraTargets, Is.GreaterThanOrEqualTo(2), "SparkMites should have spawned!");
+                Assert.That(extraTargets, Is.GreaterThanOrEqualTo(1), "Wave support enemies should be present!");
 
                 // Verify SparkMites spawned at safe distance from player
                 GameObject mite1 = GameObject.Find("SparkMite_1_1");
@@ -254,6 +272,16 @@ namespace Glassfall.Tests.PlayMode
                     rb.linearVelocity = Vector2.zero;
                 }
                 yield return new WaitForSeconds(0.35f);
+
+                // Complete WaveAssault so ArcHunter Mini-Boss activates for prism & avalanche evaluation
+                if ((bool)GetProperty(runCtrl, "IsWaveAssaultActive"))
+                {
+                    Component support = runCtrl.GetComponent(Type.GetType("Glassfall.Gameplay.Combat.EncounterSupportDirector, Assembly-CSharp", true));
+                    if (support != null)
+                        Invoke(support, "StepWaveForTest", 45f);
+                    yield return null;
+                    yield return null;
+                }
 
                 float bossHpStart = (float)GetProperty(arcHunter, "Health01");
                 float contStart = (float)GetProperty(contamination, "Value01");

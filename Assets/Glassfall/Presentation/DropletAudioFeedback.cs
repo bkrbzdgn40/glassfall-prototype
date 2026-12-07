@@ -45,10 +45,15 @@ namespace Glassfall.Presentation
             CacheSources();
 
             if (_mergeSystem != null)
+            {
+                _mergeSystem.DropletMerged -= HandleCollect;
                 _mergeSystem.DropletMerged += HandleCollect;
+            }
 
             if (_splitSystem != null)
             {
+                _splitSystem.SplitPerformed -= HandleSplit;
+                _splitSystem.ReMergePerformed -= HandleReMerge;
                 _splitSystem.SplitPerformed += HandleSplit;
                 _splitSystem.ReMergePerformed += HandleReMerge;
             }
@@ -78,12 +83,8 @@ namespace Glassfall.Presentation
 
         private void HandleSplit(SplitResult result)
         {
-            GlassfallAudioBank bank = GlassfallAudioDirector.ActiveBank;
-            if (bank != null && bank.splitZap != null)
-            {
-                GlassfallAudioDirector.PlaySplitZap();
+            if (GlassfallAudioDirector.PlaySplitZap())
                 return;
-            }
 
             PlayOneShot(splitClip, splitVolume, _authoredPitch);
         }

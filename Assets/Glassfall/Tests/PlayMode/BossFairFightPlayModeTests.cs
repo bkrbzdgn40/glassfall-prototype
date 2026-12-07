@@ -11,6 +11,12 @@ namespace Glassfall.Tests.PlayMode
 {
     public sealed class BossFairFightPlayModeTests
     {
+        [SetUp]
+        public void SetUp() => PlayModeTestIsolation.BeginIsolatedRun();
+
+        [TearDown]
+        public void TearDown() => PlayModeTestIsolation.EndIsolatedRun();
+
         [UnityTest]
         public IEnumerator WorldBossRunsFairPatternCoreCritsAndStaggerBreakCleanly()
         {

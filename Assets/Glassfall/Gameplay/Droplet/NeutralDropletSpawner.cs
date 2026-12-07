@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Glassfall.Presentation;
 using UnityEngine;
 using SystemRandom = System.Random;
 
@@ -330,7 +331,23 @@ namespace Glassfall.Gameplay.Droplet
                 Bounds samplingBounds =
                     NeutralSpawnPlanner.InsetBounds(bounds, edgePadding);
 
-                if (ShouldPreferPlayerRelevantRegion())
+                BossEncounterDirector bossDirector = BossEncounterDirector.Instance;
+                bool clampToBossArena = bossDirector != null && bossDirector.IsSealActive;
+                if (clampToBossArena)
+                {
+                    float arenaHalf = Mathf.Max(1.2f, bossDirector.ArenaRadius - edgePadding - 0.45f);
+                    Vector2 c = bossDirector.ArenaCenter;
+                    Bounds arenaBounds = new Bounds(
+                        new Vector3(c.x, c.y, bounds.center.z),
+                        new Vector3(arenaHalf * 2f, arenaHalf * 2f, bounds.size.z));
+                    Vector3 min = Vector3.Max(samplingBounds.min, arenaBounds.min);
+                    Vector3 max = Vector3.Min(samplingBounds.max, arenaBounds.max);
+                    if (min.x < max.x && min.y < max.y)
+                    {
+                        samplingBounds.SetMinMax(min, max);
+                    }
+                }
+                else if (ShouldPreferPlayerRelevantRegion())
                 {
                     samplingBounds =
                         NeutralSpawnPlanner.CreatePlayerRelevantBounds(
@@ -536,6 +553,14 @@ namespace Glassfall.Gameplay.Droplet
                 !spawnArea.OverlapPoint(position))
             {
                 return false;
+            }
+
+            BossEncounterDirector bossDirector = BossEncounterDirector.Instance;
+            if (bossDirector != null && bossDirector.IsSealActive)
+            {
+                float maxAllowedDist = Mathf.Max(1.0f, bossDirector.ArenaRadius - radius - 0.45f);
+                if (Vector2.Distance(position, bossDirector.ArenaCenter) > maxAllowedDist)
+                    return false;
             }
 
             if (!IsFarEnoughFromPlayer(position, radius))

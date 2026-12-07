@@ -56,7 +56,6 @@ namespace Glassfall.Presentation
         private static Texture2D _softGlowTex;
         private static Texture2D _pillFillTex;
         private static Texture2D _pillBorderTex;
-        private static Texture2D _dividerTex;
 
         private static GUIStyle _keyBadgeStyle;
         private static GUIStyle _tierBadgeStyle;
@@ -64,6 +63,17 @@ namespace Glassfall.Presentation
         private static GUIStyle _headlineStyle;
         private static GUIStyle _noteStyle;
         private static GUIStyle _ctaStyle;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _keyBadgeStyle = null;
+            _tierBadgeStyle = null;
+            _titleStyle = null;
+            _headlineStyle = null;
+            _noteStyle = null;
+            _ctaStyle = null;
+        }
 
         public static bool DrawPrismCard(
             Rect baseRect,
@@ -82,9 +92,12 @@ namespace Glassfall.Presentation
 
             bool wasHovered = hoverAmount01 > 0.05f;
             float targetHover = isHovered ? 1f : 0f;
-            if (isHovered && !wasHovered && Event.current != null && Event.current.type == EventType.Repaint)
-                GlassfallAudioDirector.PlayCardHover();
-            hoverAmount01 = Mathf.MoveTowards(hoverAmount01, targetHover, Mathf.Max(0.001f, deltaTime) * 8.5f);
+            if (Event.current != null && Event.current.type == EventType.Repaint)
+            {
+                if (isHovered && !wasHovered)
+                    GlassfallAudioDirector.PlayCardHover();
+                hoverAmount01 = Mathf.MoveTowards(hoverAmount01, targetHover, Mathf.Max(0.001f, deltaTime) * 8.5f);
+            }
             float smoothHover = hoverAmount01 * hoverAmount01 * (3f - 2f * hoverAmount01);
             float liftY = -10f * smoothHover;
 
@@ -112,21 +125,28 @@ namespace Glassfall.Presentation
                 new Rect(rect.x - 24f, rect.y - 24f, rect.width + 48f, rect.height + 48f),
                 _softGlowTex);
 
-            // 3. Invisible click button (keeps rounded visual silhouette pure)
+            // 3. Invisible click button (keeps chamfered visual silhouette pure)
             bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
             if (clicked)
+            {
+                Vector2 clickPt = Event.current != null && rect.Contains(Event.current.mousePosition)
+                    ? Event.current.mousePosition
+                    : rect.center;
+                GlassUiTheme.SpawnWaterSplash(clickPt, spec.Accent);
                 GlassfallAudioDirector.PlayCardSelect();
+            }
 
-            // 4. Rounded frosted-glass card shell
+            // 4. 9-sliced Chamfered Art-Deco obsidian-glass card shell (crisp 45° corners at any size!)
+            float cardSlice = Mathf.Min(32f, Mathf.Min(rect.width, rect.height) * 0.35f);
             GUI.color = new Color(
-                Mathf.Lerp(0.92f, 1f, smoothHover),
-                Mathf.Lerp(0.95f, 1f, smoothHover),
+                Mathf.Lerp(0.94f, 1f, smoothHover),
+                Mathf.Lerp(0.96f, 1f, smoothHover),
                 1f,
-                0.96f * alpha);
-            GUI.DrawTexture(rect, _cardShellTex, ScaleMode.StretchToFill, true);
+                0.97f * alpha);
+            GlassUiTheme.DrawNineSlice(rect, _cardShellTex, 32f, 32f, cardSlice, cardSlice);
 
-            // 5. Rounded top-half accent light wash (smooth vertical fade inside rounded mask)
-            GUI.color = new Color(spec.Accent.r, spec.Accent.g, spec.Accent.b, (0.26f + smoothHover * 0.18f) * alpha);
+            // 5. Subtle upper refractive wash inside chamfered card
+            GUI.color = new Color(spec.Accent.r, spec.Accent.g, spec.Accent.b, (0.20f + smoothHover * 0.16f) * alpha);
             GUI.DrawTexture(rect, _cardTopWashTex, ScaleMode.StretchToFill, true);
 
             // 6. Hover diagonal glass reflection sweep clipped to card
@@ -134,7 +154,7 @@ namespace Glassfall.Presentation
             {
                 float sweep = Mathf.Repeat(Time.unscaledTime * 0.65f, 1.6f) - 0.3f;
                 GUI.BeginGroup(rect);
-                GUI.color = new Color(0.88f, 0.98f, 1f, 0.22f * smoothHover * alpha);
+                GUI.color = new Color(0.88f, 0.98f, 1f, 0.20f * smoothHover * alpha);
                 float sheenW = rect.width * 0.72f;
                 GUI.DrawTexture(
                     new Rect(sweep * (rect.width + sheenW) - sheenW, 0f, sheenW, rect.height),
@@ -144,117 +164,117 @@ namespace Glassfall.Presentation
                 GUI.EndGroup();
             }
 
-            // 7. Glowing rounded prism border + top crown highlight
+            // 7. 9-sliced Art-Deco champagne-gold chamfered bezel + inset filigree
+            Color rimTint = Color.Lerp(GlassUiTheme.ChampagneGold, spec.Accent, 0.35f + smoothHover * 0.40f);
             GUI.color = new Color(
-                Mathf.Lerp(spec.Accent.r, 1f, smoothHover * 0.28f),
-                Mathf.Lerp(spec.Accent.g, 1f, smoothHover * 0.28f),
-                Mathf.Lerp(spec.Accent.b, 1f, smoothHover * 0.28f),
-                (0.68f + smoothHover * 0.32f) * alpha);
-            GUI.DrawTexture(rect, _cardAccentRimTex, ScaleMode.StretchToFill, true);
+                Mathf.Lerp(rimTint.r, 1f, smoothHover * 0.18f),
+                Mathf.Lerp(rimTint.g, 1f, smoothHover * 0.18f),
+                Mathf.Lerp(rimTint.b, 1f, smoothHover * 0.18f),
+                (0.76f + smoothHover * 0.24f) * alpha);
+            GlassUiTheme.DrawNineSlice(rect, _cardAccentRimTex, 32f, 32f, cardSlice, cardSlice);
 
-            const float pad = 18f;
+            const float pad = 20f;
 
-            // 8. Top-left rounded keycap pill [1]
-            Rect keyRect = new Rect(rect.x + pad, rect.y + 15f, 38f, 24f);
-            DrawPill(
-                keyRect,
-                new Color(spec.Accent.r, spec.Accent.g, spec.Accent.b, (0.16f + smoothHover * 0.22f) * alpha),
-                new Color(spec.Accent.r, spec.Accent.g, spec.Accent.b, (0.58f + smoothHover * 0.36f) * alpha));
+            // 8. Top-left chamfered diamond keycap [1]
+            Rect keyRect = new Rect(rect.x + pad, rect.y + 18f, 44f, 24f);
+            GlassUiTheme.DrawGlassPill(keyRect, spec.Accent, alpha, 0.12f + smoothHover * 0.22f);
             GUI.color = new Color(
-                Mathf.Lerp(spec.Accent.r, 1f, 0.45f),
-                Mathf.Lerp(spec.Accent.g, 1f, 0.45f),
-                Mathf.Lerp(spec.Accent.b, 1f, 0.45f),
+                Mathf.Lerp(GlassUiTheme.ChampagneGold.r, 1f, 0.45f),
+                Mathf.Lerp(GlassUiTheme.ChampagneGold.g, 1f, 0.45f),
+                Mathf.Lerp(GlassUiTheme.ChampagneGold.b, 1f, 0.45f),
                 alpha);
             GUI.Label(keyRect, spec.KeyLabel, _keyBadgeStyle);
 
-            // 9. Top-right rounded tier / synergy pill
+            // 9. Top-right faceted tier / synergy blade badge (sized to content so long labels never clip!)
             if (!string.IsNullOrEmpty(spec.BadgeLabel))
             {
                 Color badgeCol = spec.IsSynergyBadge
-                    ? new Color(1f, 0.86f, 0.28f, 1f)
-                    : new Color(Mathf.Lerp(spec.Accent.r, 0.85f, 0.45f), Mathf.Lerp(spec.Accent.g, 0.94f, 0.45f), Mathf.Lerp(spec.Accent.b, 1f, 0.45f), 1f);
-                float badgeW = spec.IsSynergyBadge ? 140f : 118f;
-                Rect badgeRect = new Rect(rect.xMax - pad - badgeW, rect.y + 15f, badgeW, 24f);
-                DrawPill(
-                    badgeRect,
-                    new Color(badgeCol.r, badgeCol.g, badgeCol.b, (spec.IsSynergyBadge ? 0.22f : 0.12f) * alpha),
-                    new Color(badgeCol.r, badgeCol.g, badgeCol.b, (spec.IsSynergyBadge ? 0.88f : 0.44f) * alpha));
+                    ? new Color(1f, 0.84f, 0.36f, 1f)
+                    : Color.Lerp(GlassUiTheme.ChampagneGold, spec.Accent, 0.45f);
+                float maxBadgeW = Mathf.Max(110f, rect.width - pad * 2f - 52f);
+                float preferredW = Mathf.Max(spec.IsSynergyBadge ? 148f : 122f, spec.BadgeLabel.Length * 7.2f + 26f);
+                float badgeW = Mathf.Min(maxBadgeW, preferredW);
+                Rect badgeRect = new Rect(rect.xMax - pad - badgeW, rect.y + 18f, badgeW, 24f);
+                GlassUiTheme.DrawGlassPill(badgeRect, badgeCol, alpha, spec.IsSynergyBadge ? 0.24f : 0.10f);
                 GUI.color = new Color(badgeCol.r, badgeCol.g, badgeCol.b, alpha);
                 GUI.Label(badgeRect, spec.BadgeLabel, _tierBadgeStyle);
             }
 
-            // 10. Luminous emblem medallion with radial bloom behind it
-            float iconBaseSize = 86f;
-            float iconSize = Mathf.Lerp(iconBaseSize, iconBaseSize + 8f, smoothHover);
+            // 10. Faceted Art-Deco diamond emblem medallion with luminous halo
+            bool compactCard = rect.height < 350f;
+            float iconBaseSize = compactCard ? 72f : 84f;
+            float iconSize = Mathf.Lerp(iconBaseSize, iconBaseSize + 7f, smoothHover);
             float iconCenterX = rect.x + rect.width * 0.5f;
-            float iconCenterY = rect.y + 88f;
+            float iconCenterY = rect.y + (compactCard ? 82f : 92f);
 
-            // Soft colored halo behind medallion
-            float haloSize = iconSize * (1.72f + smoothHover * 0.22f + pulse * 0.08f);
-            GUI.color = new Color(spec.Accent.r, spec.Accent.g, spec.Accent.b, (0.34f + smoothHover * 0.28f + pulse * 0.06f) * alpha);
-            GUI.DrawTexture(
-                new Rect(iconCenterX - haloSize * 0.5f, iconCenterY - haloSize * 0.5f, haloSize, haloSize),
-                _softGlowTex,
-                ScaleMode.StretchToFill,
-                true);
+            float socketSize = iconSize * 1.12f;
+            GlassUiTheme.DrawDiamondSocket(
+                new Rect(iconCenterX - socketSize * 0.5f, iconCenterY - socketSize * 0.5f, socketSize, socketSize),
+                spec.Accent,
+                alpha,
+                0.22f + smoothHover * 0.22f + pulse * 0.05f);
 
-            // Crisp 128x128 transparent SDF emblem
+            // Crisp 128x128 transparent SDF emblem nested inside diamond socket
             Texture2D iconTex = GetOrCreateIcon(spec.Icon);
+            float glyphSize = iconSize * 0.72f;
             GUI.color = new Color(
-                Mathf.Lerp(spec.Accent.r, 1f, 0.35f + smoothHover * 0.25f),
-                Mathf.Lerp(spec.Accent.g, 1f, 0.35f + smoothHover * 0.25f),
-                Mathf.Lerp(spec.Accent.b, 1f, 0.35f + smoothHover * 0.25f),
+                Mathf.Lerp(spec.Accent.r, 1f, 0.42f + smoothHover * 0.22f),
+                Mathf.Lerp(spec.Accent.g, 1f, 0.42f + smoothHover * 0.22f),
+                Mathf.Lerp(spec.Accent.b, 1f, 0.42f + smoothHover * 0.22f),
                 alpha);
             GUI.DrawTexture(
-                new Rect(iconCenterX - iconSize * 0.5f, iconCenterY - iconSize * 0.5f, iconSize, iconSize),
+                new Rect(iconCenterX - glyphSize * 0.5f, iconCenterY - glyphSize * 0.5f, glyphSize, glyphSize),
                 iconTex,
                 ScaleMode.ScaleToFit,
                 true);
 
             // 11. Card Title (with subtle dark drop-shadow for crisp readability)
-            Rect titleRect = new Rect(rect.x + pad, rect.y + 136f, rect.width - pad * 2f, 32f);
+            float titleY = iconCenterY + iconBaseSize * 0.56f + 6f;
+            Rect titleRect = new Rect(rect.x + pad, titleY, rect.width - pad * 2f, 32f);
             GUI.color = new Color(0f, 0.02f, 0.06f, 0.72f * alpha);
             GUI.Label(new Rect(titleRect.x, titleRect.y + 1.5f, titleRect.width, titleRect.height), spec.Title, _titleStyle);
-            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.color = new Color(0.96f, 0.98f, 1f, alpha);
             GUI.Label(titleRect, spec.Title, _titleStyle);
 
-            // 12. Tapered luminous glass divider with center diamond spark
-            GUI.color = new Color(spec.Accent.r, spec.Accent.g, spec.Accent.b, (0.65f + smoothHover * 0.30f) * alpha);
-            GUI.DrawTexture(
-                new Rect(rect.x + pad * 1.4f, rect.y + 170f, rect.width - pad * 2.8f, 7f),
-                _dividerTex,
-                ScaleMode.StretchToFill,
-                true);
+            // 12. Tapered champagne-gold filigree divider with center diamond prism
+            float divY = titleRect.yMax + 2f;
+            Color divCol = Color.Lerp(GlassUiTheme.ChampagneGold, spec.Accent, smoothHover * 0.55f);
+            GlassUiTheme.DrawPrismDivider(
+                new Rect(rect.x + pad * 1.3f, divY, rect.width - pad * 2.6f, 9f),
+                divCol,
+                (0.70f + smoothHover * 0.30f) * alpha);
 
-            // 13. Punchy headline effect
+            // 13. Punchy headline effect + 14. Tactical flavor note (adaptive vertical split prevents collision)
+            float bodyTop = divY + 12f;
+            float ctaTop = rect.yMax - 42f;
+            float bodyAvail = Mathf.Max(64f, (ctaTop - 8f) - bodyTop);
+            float headlineH = bodyAvail * 0.54f;
+            float noteH = bodyAvail * 0.46f;
+
             GUI.color = new Color(
                 Mathf.Lerp(spec.Accent.r, 1f, 0.58f),
                 Mathf.Lerp(spec.Accent.g, 1f, 0.58f),
                 Mathf.Lerp(spec.Accent.b, 1f, 0.58f),
                 alpha);
             GUI.Label(
-                new Rect(rect.x + pad, rect.y + 182f, rect.width - pad * 2f, 58f),
+                new Rect(rect.x + pad, bodyTop, rect.width - pad * 2f, headlineH),
                 spec.HeadlineEffect,
                 _headlineStyle);
 
-            // 14. Tactical flavor note
-            GUI.color = new Color(0.76f, 0.87f, 0.96f, 0.88f * alpha);
+            GUI.color = new Color(0.76f, 0.85f, 0.93f, 0.88f * alpha);
             GUI.Label(
-                new Rect(rect.x + pad + 4f, rect.yMax - 92f, rect.width - (pad + 4f) * 2f, 48f),
+                new Rect(rect.x + pad + 2f, bodyTop + headlineH, rect.width - (pad + 2f) * 2f, noteH),
                 spec.TacticalNote,
                 _noteStyle);
 
-            // 15. Bottom tactile CTA pill (illuminates smoothly on hover)
-            Rect ctaRect = new Rect(rect.x + (rect.width - 136f) * 0.5f, rect.yMax - 36f, 136f, 22f);
-            DrawPill(
-                ctaRect,
-                new Color(spec.Accent.r, spec.Accent.g, spec.Accent.b, (0.07f + smoothHover * 0.24f) * alpha),
-                new Color(spec.Accent.r, spec.Accent.g, spec.Accent.b, (0.24f + smoothHover * 0.68f) * alpha));
+            // 15. Bottom chamfered liquid-meniscus CTA blade (fills with GPU-masked liquid wave ONLY on hover!)
+            Rect ctaRect = new Rect(rect.x + (rect.width - 156f) * 0.5f, ctaTop, 156f, 26f);
+            GlassUiTheme.DrawGlassPill(ctaRect, spec.Accent, alpha, 0.08f + smoothHover * 0.22f, liquidWave01: smoothHover);
             GUI.color = new Color(
-                Mathf.Lerp(0.72f, 1f, smoothHover),
-                Mathf.Lerp(0.84f, 1f, smoothHover),
-                Mathf.Lerp(0.94f, 1f, smoothHover),
-                (0.68f + smoothHover * 0.32f) * alpha);
+                Mathf.Lerp(0.80f, 1f, smoothHover),
+                Mathf.Lerp(0.88f, 1f, smoothHover),
+                Mathf.Lerp(0.95f, 1f, smoothHover),
+                (0.78f + smoothHover * 0.22f) * alpha);
             GUI.Label(ctaRect, smoothHover > 0.35f ? "SEÇ" : $"TUŞ {spec.KeyLabel}", _ctaStyle);
 
             GUI.color = prevGuiColor;
@@ -333,14 +353,12 @@ namespace Glassfall.Presentation
             BuildCardTextures();
             _softGlowTex = CreateSoftGlowTexture(128);
             BuildPillTextures(128, 36);
-            _dividerTex = CreateDividerTexture(128, 12);
         }
 
         private static void BuildCardTextures()
         {
             const int w = 256;
             const int h = 360;
-            const float radius = 20f;
 
             _cardShellTex = CreateTexture("Glassfall_CardShell", w, h);
             _cardAccentRimTex = CreateTexture("Glassfall_CardAccentRim", w, h);
@@ -365,8 +383,8 @@ namespace Glassfall.Presentation
                     float u = (x + 0.5f) / w;
                     float px = x - w * 0.5f + 0.5f;
 
-                    float sd = SignedDistRoundedBox(px, py, halfW, halfH, radius);
-                    float mask = 1f - SmoothStep01(-1.2f, 1.0f, sd);
+                    float sd = SignedDistChamferBox(px, py, halfW, halfH, 22f);
+                    float mask = 1f - SmoothStep01(-1.1f, 1.0f, sd);
                     int idx = y * w + x;
 
                     if (mask <= 0.001f)
@@ -377,45 +395,41 @@ namespace Glassfall.Presentation
                         continue;
                     }
 
-                    // Rich frosted midnight-glass vertical gradient
-                    Color bottomCol = new Color(0.032f, 0.060f, 0.112f, 0.94f);
-                    Color midCol = new Color(0.052f, 0.096f, 0.165f, 0.92f);
-                    Color topCol = new Color(0.088f, 0.155f, 0.245f, 0.90f);
+                    // Deep obsidian-indigo Art-Deco glass body
+                    Color bottomCol = new Color(0.026f, 0.044f, 0.080f, 0.96f);
+                    Color midCol = new Color(0.044f, 0.076f, 0.132f, 0.95f);
+                    Color topCol = new Color(0.076f, 0.128f, 0.205f, 0.93f);
                     Color body = v < 0.55f
                         ? Color.Lerp(bottomCol, midCol, v / 0.55f)
                         : Color.Lerp(midCol, topCol, (v - 0.55f) / 0.45f);
 
-                    // Subtle curved glass diagonal reflection near upper-left
+                    // Subtle prism diagonal glass reflection
                     float diag = u * 0.72f + (1f - v) * 1.15f;
-                    float sheenBand = Mathf.Exp(-Mathf.Pow((diag - 0.34f) * 7.5f, 2f)) * 0.095f;
-                    float sheenBand2 = Mathf.Exp(-Mathf.Pow((diag - 0.52f) * 16f, 2f)) * 0.045f;
+                    float sheenBand = Mathf.Exp(-Mathf.Pow((diag - 0.34f) * 8.5f, 2f)) * 0.075f;
+                    float sheenBand2 = Mathf.Exp(-Mathf.Pow((diag - 0.52f) * 18f, 2f)) * 0.035f;
 
-                    // Inner crisp glass bevel highlight along top & left rim
+                    // Crisp inner bevel highlight
                     float innerRim = SmoothStep01(-3.2f, -0.8f, sd) * (1f - SmoothStep01(-0.8f, 0.6f, sd));
                     float rimLight = Mathf.Clamp01(0.28f + v * 0.45f + (1f - u) * 0.22f);
 
-                    // Subtle arched glass specular curve in top header zone
-                    float arcDist = Vector2.Distance(new Vector2(u, v), new Vector2(0.5f, 1.38f));
-                    float topArcHighlight = Mathf.Exp(-Mathf.Pow((arcDist - 0.55f) * 18f, 2f)) * 0.06f * SmoothStep01(0.55f, 0.78f, v);
-
-                    float add = sheenBand + sheenBand2 + topArcHighlight + innerRim * rimLight * 0.20f;
+                    float add = sheenBand + sheenBand2 + innerRim * rimLight * 0.16f;
                     shellPixels[idx] = new Color(
                         Mathf.Clamp01(body.r + add),
-                        Mathf.Clamp01(body.g + add * 1.08f),
-                        Mathf.Clamp01(body.b + add * 1.15f),
+                        Mathf.Clamp01(body.g + add * 1.06f),
+                        Mathf.Clamp01(body.b + add * 1.12f),
                         body.a * mask);
 
-                    // Accent rim: strong luminous top crown + sleek side outline fading softly at bottom
-                    float borderBand = SmoothStep01(-2.6f, -1.0f, sd) * (1f - SmoothStep01(-0.5f, 0.8f, sd));
-                    float topCrown = SmoothStep01(0.92f, 0.995f, v) * SmoothStep01(-5.5f, -0.8f, sd);
-                    float cornerAccent = SmoothStep01(0.18f, 0.95f, v) * 0.72f + 0.28f;
-                    float rimAlpha = Mathf.Clamp01(borderBand * cornerAccent + topCrown * 0.85f) * mask;
+                    // Chamfered outer bezel + inset Art-Deco filigree frame (pure 9-slice ready, zero stretched studs!)
+                    float borderBand = SmoothStep01(-2.2f, -0.8f, sd) * (1f - SmoothStep01(-0.20f, 0.80f, sd));
+                    float sdInner = SignedDistChamferBox(px, py, halfW - 7.5f, halfH - 7.5f, 16f);
+                    float innerFiligree = SmoothStep01(-1.25f, -0.35f, sdInner) * (1f - SmoothStep01(-0.10f, 0.55f, sdInner));
+                    float rimAlpha = Mathf.Clamp01(borderBand * 0.95f + innerFiligree * 0.52f) * mask;
                     rimPixels[idx] = new Color(1f, 1f, 1f, rimAlpha);
 
-                    // Smooth radial/vertical top light wash inside the rounded card
-                    float radialTop = Mathf.Exp(-(Mathf.Pow((u - 0.5f) * 1.9f, 2f) + Mathf.Pow((v - 0.84f) * 2.5f, 2f)));
-                    float linearTop = SmoothStep01(0.42f, 1.0f, v) * 0.35f;
-                    washPixels[idx] = new Color(1f, 1f, 1f, Mathf.Clamp01(radialTop * 0.75f + linearTop) * mask);
+                    // Smooth radial/vertical top light wash inside the chamfered card
+                    float radialTop = Mathf.Exp(-(Mathf.Pow((u - 0.5f) * 2.0f, 2f) + Mathf.Pow((v - 0.80f) * 2.6f, 2f)));
+                    float linearTop = SmoothStep01(0.45f, 1.0f, v) * 0.28f;
+                    washPixels[idx] = new Color(1f, 1f, 1f, Mathf.Clamp01(radialTop * 0.65f + linearTop) * mask);
                 }
             }
 
@@ -658,6 +672,15 @@ namespace Glassfall.Presentation
         private static float EvaluateIconGlow(GlassCardIconKind kind, float x, float y, float dist)
         {
             return Mathf.Exp(-dist * dist * 3.4f);
+        }
+
+        private static float SignedDistChamferBox(float px, float py, float halfW, float halfH, float chamfer)
+        {
+            float ax = Mathf.Abs(px);
+            float ay = Mathf.Abs(py);
+            float dBox = Mathf.Max(ax - halfW, ay - halfH);
+            float dChamfer = (ax + ay - (halfW + halfH - chamfer)) * 0.70710678f;
+            return Mathf.Max(dBox, dChamfer);
         }
 
         private static float SignedDistRoundedBox(float px, float py, float halfW, float halfH, float radius)

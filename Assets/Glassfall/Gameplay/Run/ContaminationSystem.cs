@@ -65,6 +65,12 @@ namespace Glassfall.Gameplay.Run
         private float _dodgeSafeFramesRemaining;
         private float _dodgeSafeFramesTotal;
         private bool _bossMercyActive;
+        private float _metaDamageMultiplier = 1f;
+
+        public void SetMetaDamageMultiplier(float multiplier)
+        {
+            _metaDamageMultiplier = Mathf.Clamp(multiplier, 0.4f, 2f);
+        }
 
         public float Value01 => Mathf.Clamp01(_contamination01);
         public bool IsBossMercyActive => _bossMercyActive;
@@ -144,7 +150,7 @@ namespace Glassfall.Gameplay.Run
             if (IsShielded || IsInDodgeSafeFrames)
                 return Value01;
 
-            float safeGain = Mathf.Clamp01(gain);
+            float safeGain = Mathf.Clamp01(gain * _metaDamageMultiplier);
             if (safeGain <= 0f)
                 return Value01;
 
@@ -168,6 +174,20 @@ namespace Glassfall.Gameplay.Run
             return ApplyCleanse(
                 RecoveryCleanseAmount,
                 guaranteeTierDrop: true);
+        }
+
+        /// <summary>
+        /// Continuous gentle purification from WarmPatch (heated window defroster) boil-off.
+        /// </summary>
+        public float ApplyThermalCleanse(float amount)
+        {
+            if (amount <= 0f || _contamination01 <= 0f || HasFailed)
+                return Value01;
+
+            _contamination01 = Mathf.Clamp01(_contamination01 - amount);
+            _cleansePulseRemaining = Mathf.Max(_cleansePulseRemaining, cleansePulseSeconds * 0.35f);
+            UpdateDiagnostics();
+            return Value01;
         }
 
         public void ResetRuntimeRewardTuning()

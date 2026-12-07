@@ -136,6 +136,7 @@ namespace Glassfall.Presentation
         private float _nextHitSparkTime;
         private float _nextAfterimageTime;
         private Vector3 _spriteBaseLocalPos;
+        private Glassfall.Gameplay.Droplet.DropletSplitSystem _cachedPlayerSplit;
 
         private const float EntranceDuration = 0.55f;
 
@@ -187,7 +188,7 @@ namespace Glassfall.Presentation
         private void Awake()
         {
             _hunter = GetComponent<ArcHunter>();
-            if (GetComponent<WorldBossCrownVisual>() == null)
+            if (_hunter != null && _hunter.IsWorldBoss && GetComponent<WorldBossCrownVisual>() == null)
                 gameObject.AddComponent<WorldBossCrownVisual>();
             _stalkerSpriteVisual = GetComponent<PixelEnemySpriteVisual>();
             if (_stalkerSpriteVisual == null)
@@ -199,10 +200,10 @@ namespace Glassfall.Presentation
                 buildController = FindAnyObjectByType<MicroBuildChoiceController>();
             if (combat == null)
                 combat = FindAnyObjectByType<SplitLinkCombat>();
+            _cachedPlayerSplit = FindAnyObjectByType<Glassfall.Gameplay.Droplet.DropletSplitSystem>();
 
             CacheAuthoredSprite();
             ConfigureRenderer();
-            EnsureGlassCoreVisual();
             EnsureTelegraphBeam();
             RebuildCircle();
         }
@@ -280,20 +281,33 @@ namespace Glassfall.Presentation
                     _wasDefeated = true;
                     CombatVfxDirector vfx = CombatVfxDirector.GetOrCreate();
                     bool triggerExtraHitstop = !_hunter.IsWorldBoss || _hunter.BossState != BossFightState.Dying;
-                    vfx?.PlayEnemyShatter(
-                        transform.position,
-                        new Color(1.50f, 0.48f, 0.20f, 1f),
-                        new Color(0.55f, 1.55f, 1.70f, 1f),
-                        scale: 1.35f,
-                        isBoss: triggerExtraHitstop);
+                    if (!_hunter.IsWorldBoss && _stalkerSpriteVisual != null)
+                    {
+                        vfx?.PlayEnemyDeathBurst(
+                            transform.position,
+                            _stalkerSpriteVisual,
+                            new Color(1.50f, 0.48f, 0.20f, 1f),
+                            new Color(0.55f, 1.55f, 1.70f, 1f),
+                            scale: 1.25f,
+                            isBoss: triggerExtraHitstop);
+                    }
+                    else
+                    {
+                        vfx?.PlayEnemyShatter(
+                            transform.position,
+                            new Color(1.50f, 0.48f, 0.20f, 1f),
+                            new Color(0.55f, 1.55f, 1.70f, 1f),
+                            scale: 1.35f,
+                            isBoss: triggerExtraHitstop);
+                    }
 
-                    Glassfall.Gameplay.Droplet.DropletSplitSystem playerSplit =
-                        FindAnyObjectByType<Glassfall.Gameplay.Droplet.DropletSplitSystem>();
-                    if (playerSplit != null && playerSplit.PrimaryTransform != null)
+                    if (_cachedPlayerSplit == null)
+                        _cachedPlayerSplit = FindAnyObjectByType<Glassfall.Gameplay.Droplet.DropletSplitSystem>();
+                    if (_cachedPlayerSplit != null && _cachedPlayerSplit.PrimaryTransform != null)
                     {
                         vfx?.PlayMassOrbsToTarget(
                             transform.position,
-                            playerSplit.PrimaryTransform,
+                            _cachedPlayerSplit.PrimaryTransform,
                             6);
                     }
                 }
@@ -319,6 +333,8 @@ namespace Glassfall.Presentation
 
             _wasDefeated = false;
             bool isWorldBoss = _hunter.IsWorldBoss;
+            if (isWorldBoss && GetComponent<WorldBossCrownVisual>() == null)
+                gameObject.AddComponent<WorldBossCrownVisual>();
             if (authoredSprite != null)
                 authoredSprite.enabled = false;
             if (_line != null)
@@ -492,8 +508,10 @@ namespace Glassfall.Presentation
                 combatPulse = 0.94f;
             }
 
+            float miniBossScale = _hunter.MiniBossScaleMultiplier;
+            _stalkerSpriteVisual?.SetWorldSizeMultiplier(miniBossScale);
             transform.localScale =
-                Vector3.one * conductivePulse * hitPulse * combatPulse * entranceScale;
+                Vector3.one * conductivePulse * hitPulse * combatPulse * entranceScale * miniBossScale;
 
             // Continuous cutting sparks + micro hit-jitter while link slices the hunter
             if (takingLinkDamage)
@@ -592,7 +610,7 @@ namespace Glassfall.Presentation
             float telegraph01,
             float conductivity)
         {
-            if (_coreMaterial == null || _hunter == null)
+            if (_coreMaterial == null || _hunter == null || authoredSprite == null || !authoredSprite.enabled)
                 return;
 
             float visualTelegraph = combatState == ArcHunterCombatState.CommitAttack
@@ -970,24 +988,50 @@ namespace Glassfall.Presentation
                 return;
             }
 
-            float barWidth = Mathf.Min(400f, Screen.width * 0.34f);
+            bool isMiniBoss = _hunter.IsMiniBoss;
+            float barWidth = isMiniBoss
+                ? Mathf.Min(448f, Screen.width * 0.38f)
+                : Mathf.Min(400f, Screen.width * 0.34f);
             const float panelHeight = 52f;
             float left = (Screen.width - barWidth) * 0.5f;
             const float top = 16f;
             Rect panelRect = new Rect(left, top, barWidth, panelHeight);
 
-            Color accent = _hunter.IsTelegraphing || _hunter.IsCommittingAttack
-                ? new Color(1f, 0.80f, 0.25f, 0.95f)
-                : new Color(1f, 0.44f, 0.24f, 0.92f);
+            Color accent;
+            if (isMiniBoss)
+            {
+                accent = _hunter.IsTelegraphing || _hunter.IsCommittingAttack
+                    ? new Color(1f, 0.34f, 0.24f, 0.98f)
+                    : new Color(1f, 0.72f, 0.24f, 0.96f);
+            }
+            else
+            {
+                accent = _hunter.IsTelegraphing || _hunter.IsCommittingAttack
+                    ? new Color(1f, 0.80f, 0.25f, 0.95f)
+                    : new Color(1f, 0.44f, 0.24f, 0.92f);
+            }
 
             GlassUiTheme.DrawGlassPanel(panelRect, accent, topAccent: true);
 
-            string titleLabel = _hunter.MovementMode switch
+            string titleLabel;
+            if (isMiniBoss)
             {
-                ArcHunterMovementMode.Strafe => "ARK AVCISI  ·  YAN SÜZÜLME",
-                ArcHunterMovementMode.WetRoutePressure => "ARK AVCISI  ·  ISLAK ROTA",
-                _ => "ARK AVCISI  ·  TAKİP"
-            };
+                titleLabel = _hunter.MovementMode switch
+                {
+                    ArcHunterMovementMode.Strafe => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  YAN SÜZÜLME",
+                    ArcHunterMovementMode.WetRoutePressure => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  ISLAK ROTA",
+                    _ => "★ MİNİ-BOSS  ·  ARK AVCISI  ·  TAKİP"
+                };
+            }
+            else
+            {
+                titleLabel = _hunter.MovementMode switch
+                {
+                    ArcHunterMovementMode.Strafe => "ARK AVCISI  ·  YAN SÜZÜLME",
+                    ArcHunterMovementMode.WetRoutePressure => "ARK AVCISI  ·  ISLAK ROTA",
+                    _ => "ARK AVCISI  ·  TAKİP"
+                };
+            }
 
             GUI.Label(
                 new Rect(panelRect.x + 14f, panelRect.y + 7f, panelRect.width - 28f, 22f),

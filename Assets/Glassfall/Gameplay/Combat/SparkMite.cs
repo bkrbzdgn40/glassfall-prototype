@@ -1,3 +1,4 @@
+using System;
 using Glassfall.Gameplay.Droplet;
 using Glassfall.Gameplay.Link;
 using Glassfall.Gameplay.Run;
@@ -9,14 +10,6 @@ namespace Glassfall.Gameplay.Combat
     [DisallowMultipleComponent]
     public sealed class SparkMite : MonoBehaviour, ISplitLinkTarget
     {
-        private const int RingSegments = 20;
-        private const string EntityCoreShaderName = "Glassfall/GlassEntityCore";
-        private const string DropletsSortingLayerName = "Droplets";
-
-        private static readonly int Health01Id = Shader.PropertyToID("_Health01");
-        private static readonly int Conductivity01Id = Shader.PropertyToID("_Conductivity01");
-        private static readonly int HitFlash01Id = Shader.PropertyToID("_HitFlash01");
-
         [SerializeField] private float maxHealth = 1.8f;
         [SerializeField] private float moveSpeed = 1.85f;
         [SerializeField] private float interactionRadius = 0.22f;
@@ -29,8 +22,6 @@ namespace Glassfall.Gameplay.Combat
         private ContaminationSystem _contamination;
         private Collider2D _playableBounds;
         private LineRenderer _ring;
-        private Material _ringMaterial;
-        private Material _coreMaterial;
         private PixelEnemySpriteVisual _spriteVisual;
         private float _health;
         private bool _defeated;
@@ -40,6 +31,9 @@ namespace Glassfall.Gameplay.Combat
         private float _nextContactTime;
         private float _spawnedAtTime;
         private float _nextSparkTime;
+        private bool _enteredPlayableBounds = true;
+
+        public event Action<SparkMite> Defeated;
 
         public Vector2 Position => transform.position;
         public float InteractionRadius => interactionRadius;
@@ -60,6 +54,7 @@ namespace Glassfall.Gameplay.Combat
             _defeated = false;
             _spawnedAtTime = Time.time;
             _nextContactTime = Time.time + spawnGraceSeconds;
+            _enteredPlayableBounds = IsInsidePlayableBounds(transform.position);
             EnsureVisual();
         }
 
@@ -71,46 +66,53 @@ namespace Glassfall.Gameplay.Combat
             EnsureVisual();
         }
 
-        private void OnDestroy()
-        {
-            if (_ringMaterial != null)
-            {
-                Destroy(_ringMaterial);
-                _ringMaterial = null;
-            }
-
-            if (_coreMaterial != null)
-            {
-                Destroy(_coreMaterial);
-                _coreMaterial = null;
-            }
-        }
-
         private void Update()
         {
-            if (_defeated || _linkSystem == null || _linkSystem.SplitSystem == null)
+            if (_defeated ||
+                _linkSystem == null ||
+                _linkSystem.SplitSystem == null ||
+                PauseMenuOverlay.IsPaused ||
+                Time.timeScale <= 0.001f ||
+                Time.deltaTime <= 0f)
+            {
                 return;
+            }
 
             DropletController target = GetNearestDroplet();
             if (target == null)
                 return;
 
             Vector2 current = transform.position;
+            if (!_enteredPlayableBounds && IsInsidePlayableBounds(current))
+                _enteredPlayableBounds = true;
+
             Vector2 toTarget = (Vector2)target.transform.position - current;
             float dist = toTarget.magnitude;
 
             float grace01 = Mathf.Clamp01(
                 (Time.time - _spawnedAtTime) / Mathf.Max(spawnGraceSeconds, 0.01f));
-            float speedFactor = Mathf.Lerp(0.25f, 1f, grace01);
+            bool approachingFromOffScreen = !_enteredPlayableBounds || dist > 6.5f;
+            float speedFactor = approachingFromOffScreen
+                ? 1.55f
+                : Mathf.Lerp(0.45f, 1f, grace01);
 
             if (dist > 0.001f)
             {
                 Vector2 dir = toTarget / dist;
-                Vector2 perp = new Vector2(-dir.y, dir.x);
-                float weave = Mathf.Sin(Time.time * 4.2f + _weavePhase) * 0.48f;
-                Vector2 moveDir = (dir + perp * weave).normalized;
-                Vector2 next = Constrain(current + moveDir * (moveSpeed * speedFactor * Time.deltaTime));
-                transform.position = next;
+                Vector2 moveDir;
+                if (approachingFromOffScreen)
+                {
+                    moveDir = dir;
+                }
+                else
+                {
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    float weave = Mathf.Sin(Time.time * 4.2f + _weavePhase) * 0.48f;
+                    moveDir = (dir + perp * weave).normalized;
+                }
+
+                Vector2 next = current + moveDir * (moveSpeed * speedFactor * Time.deltaTime);
+                transform.position = _enteredPlayableBounds ? Constrain(next) : next;
             }
 
             // Gentle contact sting only after spawn grace ends and with generous cooldown.
@@ -125,7 +127,9 @@ namespace Glassfall.Gameplay.Combat
                 transform.position = Constrain((Vector2)transform.position + bounce);
             }
 
-            transform.localScale = Vector3.one * Mathf.Lerp(0.35f, 1f, grace01);
+            transform.localScale = approachingFromOffScreen
+                ? Vector3.one
+                : Vector3.one * Mathf.Lerp(0.55f, 1f, grace01);
             UpdateVisual();
         }
 
@@ -173,11 +177,12 @@ namespace Glassfall.Gameplay.Combat
             _takingLinkDamage = false;
             _conductivity01 = 0f;
             CombatVfxDirector vfx = CombatVfxDirector.GetOrCreate();
-            vfx?.PlayEnemyShatter(
+            vfx?.PlayEnemyDeathBurst(
                 transform.position,
+                _spriteVisual,
                 new Color(1.45f, 0.40f, 1.05f, 1f),
                 new Color(0.55f, 1.50f, 1.65f, 1f),
-                scale: 0.78f,
+                scale: 0.84f,
                 isBoss: false);
             if (_linkSystem != null && _linkSystem.SplitSystem != null)
             {
@@ -187,6 +192,7 @@ namespace Glassfall.Gameplay.Combat
                     2);
             }
             _linkSystem?.TryAddCombinedMassReward(massReward);
+            Defeated?.Invoke(this);
             gameObject.SetActive(false);
         }
 
@@ -202,6 +208,19 @@ namespace Glassfall.Gameplay.Combat
             float d1 = Vector2.SqrMagnitude((Vector2)primary.transform.position - (Vector2)transform.position);
             float d2 = Vector2.SqrMagnitude((Vector2)mirror.transform.position - (Vector2)transform.position);
             return d1 <= d2 ? primary : mirror;
+        }
+
+        private bool IsInsidePlayableBounds(Vector2 pos)
+        {
+            if (_playableBounds == null)
+                return true;
+
+            Bounds b = _playableBounds.bounds;
+            float margin = interactionRadius + 0.15f;
+            return pos.x >= b.min.x + margin &&
+                   pos.x <= b.max.x - margin &&
+                   pos.y >= b.min.y + margin &&
+                   pos.y <= b.max.y - margin;
         }
 
         private Vector2 Constrain(Vector2 pos)

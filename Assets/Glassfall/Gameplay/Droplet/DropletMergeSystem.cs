@@ -28,13 +28,14 @@ namespace Glassfall.Gameplay.Droplet
         private float _runtimeMergedCollectionMultiplier;
         private float _runtimeSplitCollectionMultiplier;
         private bool _runtimeCollectionInitialized;
+        private float _metaCollectionMultiplier = 1f;
 
         public float MergedCollectionMultiplier
         {
             get
             {
                 EnsureRuntimeCollectionInitialized();
-                return _runtimeMergedCollectionMultiplier;
+                return _runtimeMergedCollectionMultiplier * _metaCollectionMultiplier;
             }
         }
 
@@ -85,6 +86,11 @@ namespace Glassfall.Gameplay.Droplet
             _runtimeMergedCollectionMultiplier = Mathf.Max(
                 _runtimeMergedCollectionMultiplier,
                 Mathf.Max(0f, mergedMultiplier));
+        }
+
+        public void SetMetaCollectionMultiplier(float multiplier)
+        {
+            _metaCollectionMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
         }
 
         public static float CalculateCollectionMassGain(

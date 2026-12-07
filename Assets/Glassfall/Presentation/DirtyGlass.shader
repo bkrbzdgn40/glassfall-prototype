@@ -4,10 +4,11 @@ Shader "Glassfall/DirtyGlass"
     {
         [PerRendererData] _MainTex ("Dirty Texture", 2D) = "white" {}
         _DirtyTint ("Dirty Tint", Color) = (0.48, 0.39, 0.33, 1)
-        _Opacity ("Opacity", Range(0, 1)) = 0.22
+        _Opacity ("Opacity", Range(0, 1)) = 0.68
         _NoiseScale ("Noise Scale", Range(0.01, 20)) = 3.5
         _NoiseStrength ("Noise Strength", Range(0, 1)) = 0.12
-        _EdgeSoftness ("Edge Softness", Range(0, 0.5)) = 0.08
+        _EdgeSoftness ("Edge Softness", Range(0, 0.5)) = 0.04
+        _ActiveBoost ("Player Inside (0..1)", Range(0, 1)) = 0.0
     }
 
     SubShader
@@ -29,7 +30,7 @@ Shader "Glassfall/DirtyGlass"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma target 2.0
+            #pragma target 3.0
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
@@ -56,6 +57,7 @@ Shader "Glassfall/DirtyGlass"
                 float _NoiseScale;
                 float _NoiseStrength;
                 float _EdgeSoftness;
+                float _ActiveBoost;
             CBUFFER_END
 
             float Hash21(float2 p)
@@ -97,11 +99,15 @@ Shader "Glassfall/DirtyGlass"
                     _MainTex,
                     sampler_MainTex,
                     input.uv);
+
+                float t = _Time.y;
+                float boost = saturate(_ActiveBoost);
                 float noise = ValueNoise(input.uv * _NoiseScale);
                 float variation = lerp(
                     1.0 - _NoiseStrength,
                     1.0 + _NoiseStrength,
                     noise);
+
                 float edgeDistance = min(
                     min(input.uv.x, 1.0 - input.uv.x),
                     min(input.uv.y, 1.0 - input.uv.y));
@@ -109,9 +115,28 @@ Shader "Glassfall/DirtyGlass"
                     0.0,
                     max(_EdgeSoftness, 0.0001),
                     edgeDistance);
-                half3 color = saturate(
-                    source.rgb * _DirtyTint.rgb * variation);
-                half alpha = source.a * _Opacity * edge * input.color.a;
+
+                // Viscous slow-down readability layered over the authored grime mask:
+                // 1) Slowly inward-pulling concentric drag rings
+                // 2) Tactile gritty cross-hatch friction grain
+                // 3) Crisp amber-rust meniscus contour rim
+                float2 centered = input.uv * 2.0 - 1.0;
+                float r = length(centered);
+                float inwardRings = pow(0.5 + 0.5 * sin(r * 16.0 + t * (2.2 + boost * 2.0)), 4.5) *
+                                    smoothstep(0.95, 0.15, r);
+                float gritA = abs(sin((centered.x + centered.y) * 14.0));
+                float gritB = abs(sin((centered.x - centered.y) * 14.0));
+                float crossHatch = smoothstep(0.84, 0.98, max(gritA, gritB)) * 0.32;
+                float meniscusRim = smoothstep(0.08, 0.36, source.a) * (1.0 - smoothstep(0.48, 0.86, source.a));
+
+                half3 tarBase = saturate(source.rgb * _DirtyTint.rgb * variation * half3(0.58, 0.42, 0.30));
+                half3 stickyAmber = half3(0.95, 0.58, 0.24);
+                half3 color = tarBase + stickyAmber * (meniscusRim * (0.85 + boost * 0.35) +
+                                                       inwardRings * (0.48 + boost * 0.38) +
+                                                       crossHatch * 0.35);
+
+                float effectiveOpacity = max(_Opacity, 0.52);
+                half alpha = saturate((source.a * effectiveOpacity + meniscusRim * 0.45 + inwardRings * source.a * 0.22) * edge) * input.color.a;
                 return half4(color, alpha);
             }
             ENDHLSL

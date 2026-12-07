@@ -108,6 +108,15 @@ namespace Glassfall.Presentation
             ResolveReferences();
             if (targetCamera == null ||
                 runController == null ||
+                PauseMenuOverlay.IsPaused ||
+                MainMenuCanvasController.IsMenuOpen ||
+                MainMenuOverlay.IsMenuOpen ||
+                RunSummaryOverlay.IsSummaryOpen ||
+                MetaSkillTreeOverlay.IsOpen ||
+                LiquidFormOverlay.IsOpen ||
+                BranchRoomChoiceOverlay.IsOpen ||
+                MidRunRewardOverlay.IsOpen ||
+                MicroBuildChoiceOverlay.IsChoiceOpen ||
                 runController.Phase == MicroRunPhase.ChooseBuild ||
                 runController.Phase == MicroRunPhase.RewardChoice ||
                 runController.Phase == MicroRunPhase.Complete ||
@@ -129,7 +138,7 @@ namespace Glassfall.Presentation
             {
                 DrawWorldIndicator(
                     arcHunter.transform.position,
-                    "ENEMY",
+                    "DÜŞMAN",
                     new Color(1f, 0.60f, 0.34f, 0.98f),
                     ref indicatorIndex);
                 return;

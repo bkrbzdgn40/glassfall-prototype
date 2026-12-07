@@ -282,6 +282,12 @@ namespace Glassfall.Gameplay.Combat
         private Glassfall.Gameplay.Surface.WindowFogWipeSystem _cachedFogWipe;
         private SplitLinkCombat _cachedSplitLinkCombat;
 
+        // Mini-Boss & Meta Skill Tree bonuses
+        private bool _isMiniBoss;
+        private float _miniBossScaleMultiplier = 1f;
+        private float _metaCritAndStaggerMultiplier = 1f;
+        private bool _allowOffScreenEntry;
+
         public event Action<BossCombatPopupEvent> BossCombatPopup;
         public event Action<int, Vector2, float> BossPhaseTransitionStarted;
 
@@ -295,6 +301,8 @@ namespace Glassfall.Gameplay.Combat
             ? 0f
             : Mathf.Clamp01(_health / EffectiveMaxHealth);
         public bool IsWorldBoss => _isWorldBoss;
+        public bool IsMiniBoss => _isMiniBoss;
+        public float MiniBossScaleMultiplier => _isMiniBoss ? _miniBossScaleMultiplier : 1f;
         public bool IsPhase2Enraged => _isPhase2Enraged;
         public int BossWorldIndex => _bossWorldIndex;
         public string BossDisplayTitle => _bossDisplayTitle;
@@ -512,6 +520,33 @@ namespace Glassfall.Gameplay.Combat
             if (_defeated || linkSystem == null)
                 return;
 
+            if (Glassfall.Presentation.PauseMenuOverlay.IsPaused || Time.timeScale <= 0.001f || Time.deltaTime <= 0f)
+                return;
+
+            if (_allowOffScreenEntry && !_isWorldBoss)
+            {
+                Vector2 rawPos = transform.position;
+                if (IsInsidePlayableBoundsRect(rawPos))
+                {
+                    _allowOffScreenEntry = false;
+                }
+                else
+                {
+                    DropletController entryTarget = GetCandidateTarget(rawPos);
+                    Vector2 dest = entryTarget != null
+                        ? (Vector2)entryTarget.transform.position
+                        : (playableBounds != null ? (Vector2)playableBounds.bounds.center : Vector2.zero);
+                    Vector2 toDest = dest - rawPos;
+                    if (toDest.sqrMagnitude > 0.001f)
+                    {
+                        float entrySpeed = Mathf.Max(moveSpeed * 1.65f, 4.4f);
+                        transform.position = rawPos + toDest.normalized * (entrySpeed * Time.deltaTime);
+                    }
+                    UpdateDiagnostics();
+                    return;
+                }
+            }
+
             Vector2 currentPosition = ConstrainToPlayableBounds(
                 transform.position);
             transform.position = currentPosition;
@@ -598,6 +633,9 @@ namespace Glassfall.Gameplay.Combat
         public void ConfigureBossTier(bool isWorldBoss, string displayTitle = null, float healthMultiplier = 1.6f, float visualScale = 1.38f, int worldIndex = 0)
         {
             _isWorldBoss = isWorldBoss;
+            _isMiniBoss = false;
+            _allowOffScreenEntry = false;
+            _miniBossScaleMultiplier = 1f;
             _isPhase2Enraged = false;
             _bossWorldIndex = worldIndex;
             _bossDisplayTitle = displayTitle;
@@ -611,6 +649,32 @@ namespace Glassfall.Gameplay.Combat
             transform.localScale = isWorldBoss ? Vector3.one * Mathf.Max(1f, visualScale) : Vector3.one;
             ResetBossFairFightState(isWorldBoss);
             UpdateDiagnostics();
+        }
+
+        public void ConfigureMiniBossTier(bool enabled, float healthMultiplier = 1.35f, float scaleMultiplier = 1.18f)
+        {
+            _isWorldBoss = false;
+            _isMiniBoss = enabled;
+            _miniBossScaleMultiplier = enabled ? Mathf.Max(1f, scaleMultiplier) : 1f;
+            _isPhase2Enraged = false;
+            _bossDisplayTitle = null;
+            _effectiveMaxHealth = enabled
+                ? Mathf.Max(0.1f, maxHealth * Mathf.Max(1f, healthMultiplier))
+                : maxHealth;
+            _health = _effectiveMaxHealth;
+            transform.localScale = Vector3.one * _miniBossScaleMultiplier;
+            ResetBossFairFightState(active: false);
+            UpdateDiagnostics();
+        }
+
+        public void AllowOffScreenEntry()
+        {
+            _allowOffScreenEntry = !_isWorldBoss && !IsInsidePlayableBoundsRect(transform.position);
+        }
+
+        public void SetMetaCritAndStaggerMultiplier(float multiplier)
+        {
+            _metaCritAndStaggerMultiplier = Mathf.Max(1f, multiplier);
         }
 
         private void ResetBossFairFightState(bool active)
@@ -738,12 +802,17 @@ namespace Glassfall.Gameplay.Combat
                 ? BossHitZone.StaggerCrit
                 : (inDesperation && zone == BossHitZone.CoreCrit ? BossHitZone.CoreCrit : zone);
 
-            float mult = BossFairFightRules.CalculateDamageMultiplier(resolvedZone, inPunish);
+            float baseMult = BossFairFightRules.CalculateDamageMultiplier(resolvedZone, inPunish);
+            float mult = baseMult;
+            if (resolvedZone == BossHitZone.CoreCrit || resolvedZone == BossHitZone.StaggerCrit)
+                mult *= _metaCritAndStaggerMultiplier;
             float scaledRaw = isBurst ? rawAmount * BossFairFightRules.BossBurstDamageScale : rawAmount;
+            float preMetaDamage = scaledRaw * baseMult;
             float finalDamage = scaledRaw * mult;
             if (isBurst)
             {
                 float maxSingleBurst = EffectiveMaxHealth * BossFairFightRules.BossSingleHitMaxHpFraction;
+                preMetaDamage = Mathf.Min(preMetaDamage, maxSingleBurst);
                 finalDamage = Mathf.Min(finalDamage, maxSingleBurst);
             }
 
@@ -757,7 +826,8 @@ namespace Glassfall.Gameplay.Combat
             }
 
             // Step 10 (Part 2): Build Stagger bar (heavily from Core Crits & Bursts, barely from Armor).
-            float staggerGain = BossFairFightRules.CalculateStaggerGain(resolvedZone, finalDamage, isBurst);
+            // Use pre-meta damage so CoreBreaker scales stagger once by _metaCritAndStaggerMultiplier (not squared).
+            float staggerGain = BossFairFightRules.CalculateStaggerGain(resolvedZone, preMetaDamage, isBurst) * _metaCritAndStaggerMultiplier;
             if (staggerGain > 0f && _bossFightState != BossFightState.Staggered && !inDesperation)
             {
                 _bossStaggerCurrent = Mathf.Min(BossStaggerMax, _bossStaggerCurrent + staggerGain);
@@ -916,6 +986,7 @@ namespace Glassfall.Gameplay.Combat
             _activeMeteorCount = 0;
             _coreBeamFiring = false;
             _bossLaserFireFlashRemaining = 0f;
+            _bossCurrentMoveDodged = false;
             _combatState = ArcHunterCombatState.Telegraph;
 
             EmitBossPopup((Vector2)transform.position + new Vector2(0f, 1.15f), "ÇEKİRDEĞE VUR!", BossPopupKind.PunishOpen);
@@ -1410,21 +1481,32 @@ namespace Glassfall.Gameplay.Combat
                 return;
 
             DropletController primary = linkSystem.SplitSystem.PrimaryController;
-            if (primary == null || !primary.gameObject.activeInHierarchy)
-                return;
+            DropletController mirror = linkSystem.IsSplit ? linkSystem.SplitSystem.MirrorController : null;
 
             for (int i = 0; i < _hazardPatchCount; i++)
             {
                 BossHazardPatch p = _hazardPatches[i];
-                if (BossFairFightRules.EvaluateForgivingCircleHit(primary.transform.position, primary.CurrentRadius, p.Position, p.Radius))
+                DropletController hitDroplet = null;
+                if (primary != null && primary.gameObject.activeInHierarchy &&
+                    BossFairFightRules.EvaluateForgivingCircleHit(primary.transform.position, primary.CurrentRadius, p.Position, p.Radius))
                 {
-                    Glassfall.Gameplay.Run.ContaminationSystem contam = FindAnyObjectByType<Glassfall.Gameplay.Run.ContaminationSystem>();
+                    hitDroplet = primary;
+                }
+                else if (mirror != null && mirror.gameObject.activeInHierarchy &&
+                    BossFairFightRules.EvaluateForgivingCircleHit(mirror.transform.position, mirror.CurrentRadius, p.Position, p.Radius))
+                {
+                    hitDroplet = mirror;
+                }
+
+                if (hitDroplet != null)
+                {
+                    Glassfall.Gameplay.Run.ContaminationSystem contam = GetContaminationSystem();
                     if (contam != null && !contam.IsInDodgeSafeFrames && !contam.IsShielded)
                     {
                         _hazardTickCooldown = 0.65f;
                         contam.ApplyMinorContaminationHit(0.06f);
                         Glassfall.Presentation.CombatVfxDirector.GetOrCreate()?.PlayHitSparks(
-                            primary.transform.position, new Color(1f, 0.45f, 0.22f, 1f), 4, 0.85f);
+                            hitDroplet.transform.position, new Color(1f, 0.45f, 0.22f, 1f), 4, 0.85f);
                     }
                     break;
                 }
@@ -1852,6 +1934,7 @@ namespace Glassfall.Gameplay.Combat
                     _coreBeamSweepDir = (_phase2CycleCount % 4 == 1) ? 1f : -1f;
                     _coreBeamFiring = false;
                     _coreBeamHitCooldown = 0f;
+                    _bossCurrentMoveDodged = false;
                     EmitBossPopup((Vector2)transform.position + new Vector2(0f, 1.05f), "SİPER AL!", BossPopupKind.PunishOpen);
                     if (Application.isPlaying)
                     {
@@ -2195,6 +2278,7 @@ namespace Glassfall.Gameplay.Combat
         public void ResetHunter()
         {
             _isWorldBoss = false;
+            _isMiniBoss = false;
             _isPhase2Enraged = false;
             _bossIntroLocked = false;
             _bossArenaSealActive = false;
@@ -2243,7 +2327,8 @@ namespace Glassfall.Gameplay.Combat
                 currentPosition,
                 direction,
                 targetPosition);
-            MoveByDirection(direction, moveSpeed, deltaTime);
+            float huntSpeed = (_isMiniBoss && distance > 7.0f) ? moveSpeed * 1.65f : moveSpeed;
+            MoveByDirection(direction, huntSpeed, deltaTime);
         }
 
         private void UpdateTargetLock(Vector2 currentPosition, float deltaTime)
@@ -2563,8 +2648,23 @@ namespace Glassfall.Gameplay.Combat
             _attackImpactApplied = false;
         }
 
+        private bool IsInsidePlayableBoundsRect(Vector2 position)
+        {
+            if (playableBounds == null)
+                return true;
+
+            Bounds bounds = playableBounds.bounds;
+            float margin = Mathf.Max(0.05f, interactionRadius + containmentPadding);
+            return position.x >= bounds.min.x + margin &&
+                   position.x <= bounds.max.x - margin &&
+                   position.y >= bounds.min.y + margin &&
+                   position.y <= bounds.max.y - margin;
+        }
+
         private Vector2 ConstrainToPlayableBounds(Vector2 position)
         {
+            if (_allowOffScreenEntry && !_isWorldBoss)
+                return position;
             if (_bossArenaSealActive && _bossArenaSealRadius > 0.5f)
             {
                 Vector2 rel = position - _bossArenaSealCenter;

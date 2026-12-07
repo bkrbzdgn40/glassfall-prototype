@@ -55,6 +55,13 @@ namespace Glassfall.Diagnostics
         private static string _processCaptureId;
         private static int _sceneRunCounter;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _processCaptureId = null;
+            _sceneRunCounter = 0;
+        }
+
         private readonly List<EvidenceSnapshot> _snapshots =
             new List<EvidenceSnapshot>(32);
 
@@ -246,6 +253,7 @@ namespace Glassfall.Diagnostics
             CaptureSnapshot("before_scene_reload");
             WriteReport();
             StopBinaryProfilerLog();
+            TimeScaleArbiter.ResetAll();
 
             Scene active = SceneManager.GetActiveScene();
             if (active.IsValid())

@@ -18,9 +18,19 @@ namespace Glassfall.Gameplay.Wetness
         private DropletController _controller;
         private Vector2 _depositAnchor;
         private bool _hasAnchor;
+        private float _liquidDepositMultiplier = 1f;
+        private float _liquidWidthMultiplier = 1f;
 
         public int DepositCount { get; private set; }
         public WetnessField Field => wetnessField;
+        public float LiquidDepositMultiplier => _liquidDepositMultiplier;
+        public float LiquidWidthMultiplier => _liquidWidthMultiplier;
+
+        public void SetLiquidTrailModifiers(float depositMultiplier, float widthMultiplier)
+        {
+            _liquidDepositMultiplier = Mathf.Clamp(depositMultiplier, 0.25f, 3f);
+            _liquidWidthMultiplier = Mathf.Clamp(widthMultiplier, 0.25f, 3f);
+        }
 
         public void ResetDepositAnchor(Vector2 worldPosition)
         {
@@ -58,11 +68,12 @@ namespace Glassfall.Gameplay.Wetness
                 return;
 
             Vector2 direction = displacement / distance;
-            float radius = _controller.MassRadius * trailWidthMultiplier;
+            float radius = _controller.MassRadius * trailWidthMultiplier * _liquidWidthMultiplier;
+            float effectiveDeposit = depositAmount * _liquidDepositMultiplier;
             while (distance >= trailSpacing)
             {
                 _depositAnchor += direction * trailSpacing;
-                wetnessField.DepositWorld(_depositAnchor, radius, depositAmount);
+                wetnessField.DepositWorld(_depositAnchor, radius, effectiveDeposit);
                 DepositCount++;
                 displacement = currentPosition - _depositAnchor;
                 distance = displacement.magnitude;

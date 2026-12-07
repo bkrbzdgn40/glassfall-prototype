@@ -160,6 +160,13 @@ namespace Glassfall.Gameplay.Droplet
             _runtimeSeparationDistanceBonus = Mathf.Max(0f, distanceBonus);
         }
 
+        private float _metaSplitCostMultiplier = 1f;
+
+        public void SetMetaSplitCostMultiplier(float multiplier)
+        {
+            _metaSplitCostMultiplier = Mathf.Clamp(multiplier, 0.25f, 2f);
+        }
+
         public static float CalculateSeparationResistance01(
             float separation,
             float resistanceStartDistance,
@@ -376,15 +383,46 @@ namespace Glassfall.Gameplay.Droplet
             if (IsSplit || _splitActive)
                 return false;
 
-            if (!HasRequiredComponents() ||
-                !TryCalculateChildMass(
-                    _primaryController.CurrentMass,
-                    GetRuntimeSplitCostRatio(),
-                    minimumChildMass,
+            if (!HasRequiredComponents())
+                return false;
+
+            float originalMass = _primaryController.CurrentMass;
+            float effectiveCostRatio = GetRuntimeSplitCostRatio();
+
+            // Prevent repeated splits from disarming the player below minimumChildMass * 2 (especially in Boss duels).
+            float costFreeFloor = minimumChildMass * 2.25f;
+            if (originalMass <= costFreeFloor)
+                effectiveCostRatio = 0f;
+
+            float effectiveMinimumChild = minimumChildMass;
+            if (!TryCalculateChildMass(
+                    originalMass,
+                    effectiveCostRatio,
+                    effectiveMinimumChild,
                     out float splitCost,
                     out float childMass))
             {
-                return false;
+                // Fallback 1: waive split cost if raw mass is enough for two minimum children.
+                if (effectiveCostRatio > 0f &&
+                    TryCalculateChildMass(originalMass, 0f, effectiveMinimumChild, out splitCost, out childMass))
+                {
+                    effectiveCostRatio = 0f;
+                }
+                else
+                {
+                    // Fallback 2: inside an active World Boss fight, never leave the player completely disarmed.
+                    bool inBossFight = BossEncounterDirector.Instance != null &&
+                                       BossEncounterDirector.Instance.IsBossFightOrIntroActive;
+                    if (inBossFight && originalMass >= 4f)
+                    {
+                        splitCost = 0f;
+                        childMass = originalMass * 0.5f;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                }
             }
 
             Vector2 axis = GetSplitAxis(requestedAxis);
@@ -444,6 +482,14 @@ namespace Glassfall.Gameplay.Droplet
                 mirrorObject.GetComponent<DropletWetnessSensor>();
             mirrorWetness?.Refresh(mirrorPosition);
             mirrorController.ConfigureSplitRole(-1f, false, false, true);
+            mirrorController.SetMetaMoveSpeedMultiplier(_primaryController.MetaMoveSpeedMultiplier);
+            mirrorController.SetLiquidWarmEvaporationMultiplier(_primaryController.LiquidWarmEvaporationMultiplier);
+            if (_primaryDepositor != null && mirrorDepositor != null)
+            {
+                mirrorDepositor.SetLiquidTrailModifiers(
+                    _primaryDepositor.LiquidDepositMultiplier,
+                    _primaryDepositor.LiquidWidthMultiplier);
+            }
 
             _primaryController.ConfigureSplitRole(1f, true, false, true);
             _primaryController.SetMass(childMass);
@@ -489,7 +535,7 @@ namespace Glassfall.Gameplay.Droplet
         private float GetRuntimeSplitCostRatio()
         {
             EnsureRuntimeSplitCostInitialized();
-            return _runtimeSplitCostRatio;
+            return Mathf.Clamp(_runtimeSplitCostRatio * _metaSplitCostMultiplier, 0f, 0.99f);
         }
 
         private void EnsureRuntimeSplitCostInitialized()

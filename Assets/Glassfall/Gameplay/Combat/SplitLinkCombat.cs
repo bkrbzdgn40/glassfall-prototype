@@ -196,7 +196,7 @@ namespace Glassfall.Gameplay.Combat
                     GetRuntimeFullConductivityDamageMultiplier());
 
                 Vector2 pushDir = dist > 0.001f ? toTarget / dist : Vector2.right;
-                Vector2 displacement = pushDir * Mathf.Max(0f, pushDistance) * falloff;
+                Vector2 displacement = pushDir * pushDistance * falloff;
                 if (candidate is ArcHunter worldBoss && worldBoss.IsWorldBoss)
                 {
                     BossHitZone zone = BossFairFightRules.EvaluateBurstHitZone(
@@ -839,10 +839,23 @@ namespace Glassfall.Gameplay.Combat
             return _runtimeHitPadding;
         }
 
+        private float _metaDamageMultiplier = 1f;
+        private float _encounterTempDamageMultiplier = 1f;
+
+        public void SetMetaDamageMultiplier(float multiplier)
+        {
+            _metaDamageMultiplier = Mathf.Clamp(multiplier, 0.5f, 3f);
+        }
+
+        public void SetEncounterTemporaryDamageMultiplier(float multiplier)
+        {
+            _encounterTempDamageMultiplier = Mathf.Clamp(multiplier, 0.5f, 1.5f);
+        }
+
         private float GetRuntimeDamagePerSecond()
         {
             EnsureRuntimeInitialized();
-            return _runtimeDamagePerSecond;
+            return _runtimeDamagePerSecond * _metaDamageMultiplier * _encounterTempDamageMultiplier;
         }
 
         private float GetRuntimeConductivityActivationThreshold()

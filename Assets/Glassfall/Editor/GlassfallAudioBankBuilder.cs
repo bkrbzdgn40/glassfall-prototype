@@ -1,4 +1,5 @@
 using System.IO;
+using Glassfall.Gameplay.Meta;
 using Glassfall.Presentation;
 using UnityEditor;
 using UnityEngine;
@@ -11,6 +12,9 @@ namespace Glassfall.Editor
         private const string AudioFolder = "Assets/Glassfall/Audio";
         private const string MusicFolder = "Assets/Glassfall/Audio/Music";
         private const string BossFolder = "Assets/Glassfall/Audio/Boss";
+        private const string SkinsFolder = "Assets/Glassfall/Audio/Skins";
+        private const string EnemiesFolder = "Assets/Glassfall/Audio/Enemies";
+        private const string MenuFolder = "Assets/Glassfall/Audio/Menu";
         private const string ResourcesFolder = "Assets/Glassfall/Resources";
         private const string BankAssetPath = ResourcesFolder + "/GlassfallAudioBank.asset";
 
@@ -56,6 +60,12 @@ namespace Glassfall.Editor
                 bank.worldGameplayMusic = new AudioClip[3];
             if (bank.worldBossMusic == null || bank.worldBossMusic.Length != 3)
                 bank.worldBossMusic = new AudioClip[3];
+            if (bank.bossSealWorldClips == null || bank.bossSealWorldClips.Length != 3)
+                bank.bossSealWorldClips = new AudioClip[3];
+            if (bank.menuBubblePops == null || bank.menuBubblePops.Length != 3)
+                bank.menuBubblePops = new AudioClip[3];
+            if (bank.skinAudioSets == null || bank.skinAudioSets.Length != LiquidFormRules.FormCount)
+                bank.skinAudioSets = new LiquidFormAudioSet[LiquidFormRules.FormCount];
 
             bool dirty = created;
             dirty |= AssignClip(ref bank.rainOnGlassLoop, AudioFolder, "rain_on_glass_loop", isStreamingLoop: true);
@@ -81,6 +91,11 @@ namespace Glassfall.Editor
             dirty |= AssignClip(ref bank.wiperThunkSweep, AudioFolder, "wiper_thunk_sweep");
             dirty |= AssignClip(ref bank.prismBeamRefract, AudioFolder, "prism_beam_refract");
             dirty |= AssignClip(ref bank.enemyShatter, AudioFolder, "enemy_shatter");
+            dirty |= AssignClip(ref bank.enemyShatterSpark, EnemiesFolder, "enemy_shatter_spark");
+            dirty |= AssignClip(ref bank.enemyShatterHeat, EnemiesFolder, "enemy_shatter_heat");
+            dirty |= AssignClip(ref bank.heatDryerCharge, EnemiesFolder, "heat_dryer_charge");
+            dirty |= AssignClip(ref bank.heatDryerSizzle, EnemiesFolder, "heat_dryer_sizzle");
+            dirty |= AssignClip(ref bank.heatDryerPulse, EnemiesFolder, "heat_dryer_pulse");
             dirty |= AssignClip(ref bank.lightningTelegraph, AudioFolder, "lightning_telegraph");
             dirty |= AssignClip(ref bank.lightningStrike, AudioFolder, "lightning_strike");
             dirty |= AssignClip(ref bank.linkConductionLoop, AudioFolder, "link_conduction_loop", isMediumLoop: true);
@@ -93,9 +108,27 @@ namespace Glassfall.Editor
             dirty |= AssignClip(ref bank.defeatSting, AudioFolder, "defeat_sting");
             dirty |= AssignClip(ref bank.cardHover, AudioFolder, "card_hover");
             dirty |= AssignClip(ref bank.cardSelect, AudioFolder, "card_select");
+            dirty |= AssignClip(ref bank.menuBubblePops[0], MenuFolder, "menu_bubble_pop_1");
+            dirty |= AssignClip(ref bank.menuBubblePops[1], MenuFolder, "menu_bubble_pop_2");
+            dirty |= AssignClip(ref bank.menuBubblePops[2], MenuFolder, "menu_bubble_pop_3");
+            dirty |= AssignClip(ref bank.menuGlassRipple, MenuFolder, "menu_glass_ripple");
+            dirty |= AssignClip(ref bank.menuUiWaterClick, MenuFolder, "menu_ui_water_click");
+            dirty |= AssignClip(ref bank.menuUiWaterHover, MenuFolder, "menu_ui_water_hover");
 
-            // Boss Signature SFX
+            // Liquid Form Skin Audio Sets (ElevenLabs generated per-form SFX)
+            dirty |= AssignSkinAudioSet(bank, LiquidFormId.Mercury, "mercury");
+            dirty |= AssignSkinAudioSet(bank, LiquidFormId.NeonInk, "neon_ink");
+            dirty |= AssignSkinAudioSet(bank, LiquidFormId.CryoCrystal, "cryo_crystal");
+            dirty |= AssignSkinAudioSet(bank, LiquidFormId.StormPlasma, "storm_plasma");
+
+            // Boss Signature & Elemental Arena Barrier SFX
             dirty |= AssignClip(ref bank.bossSealSlam, BossFolder, "boss_seal_slam");
+            dirty |= AssignClip(ref bank.bossSealWorldClips[0], BossFolder, "boss_seal_w1_frost");
+            dirty |= AssignClip(ref bank.bossSealWorldClips[1], BossFolder, "boss_seal_w2_neon");
+            dirty |= AssignClip(ref bank.bossSealWorldClips[2], BossFolder, "boss_seal_w3_firestorm");
+            dirty |= AssignClip(ref bank.bossBarrierLoop, BossFolder, "boss_barrier_loop", isMediumLoop: true);
+            dirty |= AssignClip(ref bank.bossBarrierBounce, BossFolder, "boss_barrier_bounce");
+            dirty |= AssignClip(ref bank.bossBarrierShatter, BossFolder, "boss_barrier_shatter");
             dirty |= AssignClip(ref bank.bossNameSlam, BossFolder, "boss_name_slam");
             dirty |= AssignClip(ref bank.bossRoar, BossFolder, "boss_roar");
             dirty |= AssignClip(ref bank.bossSlamImpact, BossFolder, "boss_slam_impact");
@@ -113,8 +146,62 @@ namespace Glassfall.Editor
                 AssetDatabase.SaveAssets();
             }
 
+            EnsureShaderAlwaysIncluded("Glassfall/BossArenaBarrier");
+            EnsureShaderAlwaysIncluded("Glassfall/UiPrismBladeLiquid");
+            EnsureShaderAlwaysIncluded("Glassfall/BossRevealSprite");
+            EnsureShaderAlwaysIncluded("Glassfall/NeonVideoBackground");
+            EnsureShaderAlwaysIncluded("Glassfall/DirtyGlass");
+            EnsureShaderAlwaysIncluded("Glassfall/VideoBackgroundBlur");
+            EnsureShaderAlwaysIncluded("Glassfall/WetnessTrail");
+
             if (logSummary)
-                Debug.Log($"[Glassfall] Synced all audio clips (SFX + Music + Boss) to {BankAssetPath}.");
+                Debug.Log($"[Glassfall] Synced all audio clips (SFX + Skins + Enemies + Music + Boss) to {BankAssetPath}.");
+        }
+
+        private static void EnsureShaderAlwaysIncluded(string shaderName)
+        {
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null)
+                return;
+
+            Object graphicsSettingsObj = AssetDatabase.LoadAssetAtPath<Object>("ProjectSettings/GraphicsSettings.asset");
+            if (graphicsSettingsObj == null)
+                return;
+
+            SerializedObject serialized = new SerializedObject(graphicsSettingsObj);
+            SerializedProperty arrayProp = serialized.FindProperty("m_AlwaysIncludedShaders");
+            if (arrayProp == null || !arrayProp.isArray)
+                return;
+
+            for (int i = 0; i < arrayProp.arraySize; i++)
+            {
+                if (arrayProp.GetArrayElementAtIndex(i).objectReferenceValue == shader)
+                    return;
+            }
+
+            int nextIdx = arrayProp.arraySize;
+            arrayProp.InsertArrayElementAtIndex(nextIdx);
+            arrayProp.GetArrayElementAtIndex(nextIdx).objectReferenceValue = shader;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.SaveAssets();
+        }
+
+        private static bool AssignSkinAudioSet(GlassfallAudioBank bank, LiquidFormId formId, string key)
+        {
+            int idx = (int)formId;
+            if (bank == null || bank.skinAudioSets == null || idx < 0 || idx >= bank.skinAudioSets.Length)
+                return false;
+
+            LiquidFormAudioSet set = bank.skinAudioSets[idx];
+            bool changed = false;
+            changed |= AssignClip(ref set.collect, SkinsFolder, $"skin_{key}_collect");
+            changed |= AssignClip(ref set.split, SkinsFolder, $"skin_{key}_split");
+            changed |= AssignClip(ref set.remerge, SkinsFolder, $"skin_{key}_remerge");
+            changed |= AssignClip(ref set.snapMergeBoom, SkinsFolder, $"skin_{key}_snap_boom");
+            changed |= AssignClip(ref set.conductionLoop, SkinsFolder, $"skin_{key}_conduction_loop", isMediumLoop: true);
+            if (changed)
+                bank.skinAudioSets[idx] = set;
+            return changed;
         }
 
         private static bool AssignClip(

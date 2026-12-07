@@ -21,12 +21,26 @@ namespace Glassfall.Presentation
         private const string DropletsSortingLayerName = "Droplets";
 
         private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>(8);
+        private static readonly Dictionary<Sprite, Sprite[]> ChunkCache = new Dictionary<Sprite, Sprite[]>(8);
+        private static Material _sharedUnlitMat;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            SpriteCache.Clear();
+            ChunkCache.Clear();
+            if (_sharedUnlitMat != null)
+            {
+                Object.DestroyImmediate(_sharedUnlitMat);
+                _sharedUnlitMat = null;
+            }
+        }
 
         private PixelEnemyArchetype _archetype;
         private float _worldSize = 1.0f;
+        private float _worldSizeMultiplier = 1.0f;
         private GameObject _visualChild;
         private SpriteRenderer _renderer;
-        private Material _unlitMat;
         private Sprite _frame0;
         private Sprite _frame1;
 
@@ -36,13 +50,53 @@ namespace Glassfall.Presentation
         private float _hitFlash;
         private bool _isHidden;
 
+        public float EffectiveWorldSize => _worldSize * _worldSizeMultiplier;
+        public PixelEnemyArchetype Archetype => _archetype;
+        public Sprite CurrentSprite => _renderer != null && _renderer.sprite != null ? _renderer.sprite : _frame0;
+        public float CurrentFacingAngle => _facingAngle;
+
+        public static Sprite[] GetShatterChunkSprites(Sprite source)
+        {
+            if (source == null || source.texture == null)
+                return null;
+
+            if (ChunkCache.TryGetValue(source, out Sprite[] cached) &&
+                cached != null &&
+                cached.Length == 4 &&
+                cached[0] != null)
+            {
+                return cached;
+            }
+
+            Texture2D tex = source.texture;
+            Rect r = source.rect;
+            float halfW = r.width * 0.5f;
+            float halfH = r.height * 0.5f;
+            float ppu = Mathf.Max(1f, source.pixelsPerUnit);
+
+            Sprite[] chunks = new Sprite[4];
+            chunks[0] = Sprite.Create(tex, new Rect(r.x, r.y + halfH, halfW, halfH), new Vector2(0.5f, 0.5f), ppu);
+            chunks[1] = Sprite.Create(tex, new Rect(r.x + halfW, r.y + halfH, halfW, halfH), new Vector2(0.5f, 0.5f), ppu);
+            chunks[2] = Sprite.Create(tex, new Rect(r.x, r.y, halfW, halfH), new Vector2(0.5f, 0.5f), ppu);
+            chunks[3] = Sprite.Create(tex, new Rect(r.x + halfW, r.y, halfW, halfH), new Vector2(0.5f, 0.5f), ppu);
+
+            ChunkCache[source] = chunks;
+            return chunks;
+        }
+
         public void Configure(PixelEnemyArchetype archetype, float desiredWorldSize)
         {
             _archetype = archetype;
             _worldSize = Mathf.Max(0.25f, desiredWorldSize);
+            _worldSizeMultiplier = 1f;
             _lastPosition = transform.position;
             EnsureVisual();
             LoadFrames();
+        }
+
+        public void SetWorldSizeMultiplier(float multiplier)
+        {
+            _worldSizeMultiplier = Mathf.Max(0.25f, multiplier);
         }
 
         public void SetHidden(bool hidden)
@@ -74,10 +128,17 @@ namespace Glassfall.Presentation
             _renderer.color = c;
         }
 
-        private void OnDestroy()
+        private static Material GetSharedUnlitMaterial()
         {
-            if (_unlitMat != null)
-                Destroy(_unlitMat);
+            if (_sharedUnlitMat != null)
+                return _sharedUnlitMat;
+
+            Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+            if (shader == null)
+                shader = Shader.Find("Sprites/Default");
+            if (shader != null)
+                _sharedUnlitMat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            return _sharedUnlitMat;
         }
 
         private void LateUpdate()
@@ -94,7 +155,7 @@ namespace Glassfall.Presentation
             _lastPosition = transform.position;
 
             float parentScale = Mathf.Max(0.2f, transform.localScale.x);
-            float baseScale = _worldSize / parentScale;
+            float baseScale = EffectiveWorldSize / parentScale;
 
             switch (_archetype)
             {
@@ -149,17 +210,14 @@ namespace Glassfall.Presentation
             if (_visualChild != null)
                 return;
 
-            Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-            if (shader == null)
-                shader = Shader.Find("Sprites/Default");
-            _unlitMat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-
             _visualChild = new GameObject("PixelEnemySprite");
             _visualChild.transform.SetParent(transform, false);
             _visualChild.transform.localPosition = new Vector3(0f, 0f, -0.04f);
 
             _renderer = _visualChild.AddComponent<SpriteRenderer>();
-            _renderer.sharedMaterial = _unlitMat;
+            Material sharedMat = GetSharedUnlitMaterial();
+            if (sharedMat != null)
+                _renderer.sharedMaterial = sharedMat;
             if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
             {
                 _renderer.sortingLayerName = DropletsSortingLayerName;

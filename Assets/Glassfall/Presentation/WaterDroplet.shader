@@ -21,6 +21,7 @@ Shader "Glassfall/WaterDroplet"
 
         // Runtime-driven state
         _FormState ("Form State (0=Merged, 1=Primary, 2=Mirror)", Float) = 0.0
+        _LiquidStyle ("Liquid Form Style (0=Water, 1=Mercury, 2=Neon, 3=Cryo, 4=Plasma)", Float) = 0.0
         _Speed01 ("Normalized Speed", Range(0.0, 1.0)) = 0.0
         _Contamination01 ("Contamination", Range(0.0, 1.0)) = 0.0
         _HitFlash01 ("Hit Flash", Range(0.0, 1.0)) = 0.0
@@ -84,6 +85,7 @@ Shader "Glassfall/WaterDroplet"
                 float _ShadowOpacity;
                 float _WobbleAmplitude;
                 float _FormState;
+                float _LiquidStyle;
                 float _Speed01;
                 float _Contamination01;
                 float _HitFlash01;
@@ -222,6 +224,56 @@ Shader "Glassfall/WaterDroplet"
                     saturate(taintedT * 0.75 + corruptedT * 0.40));
                 half3 bodyColor = lerp(cloudedBg, tintedBody, murkOpacity);
 
+                // Bespoke Liquid Form visual identity (preserved cleanly under contamination feedback)
+                float styleMask = 1.0 - corruptedT * 0.65;
+                if (_LiquidStyle > 0.5 && _LiquidStyle < 1.5)
+                {
+                    // 1: MERCURY — Liquid chrome metallic mirror horizon reflection
+                    float horizon = normal.y + sin(normal.x * 3.2 + t * 1.4) * 0.08;
+                    half3 darkMetal = half3(0.14, 0.17, 0.24);
+                    half3 midSilver = half3(0.76, 0.82, 0.90);
+                    half3 brightChrome = half3(1.18, 1.24, 1.34);
+                    float band = smoothstep(-0.22, 0.18, horizon);
+                    float dGlint = (horizon - 0.24) * 7.5;
+                    float glintBand = exp(-(dGlint * dGlint));
+                    half3 chromeCol = lerp(darkMetal, midSilver, band) + brightChrome * glintBand * 0.72;
+                    bodyColor = lerp(bodyColor, chromeCol, 0.74 * styleMask);
+                }
+                else if (_LiquidStyle >= 1.5 && _LiquidStyle < 2.5)
+                {
+                    // 2: NEON INK — Swirling bioluminescent cyan-magenta ink currents
+                    float inkA = ValueNoise(centered * 3.8 + float2(t * 0.75, -t * 0.52));
+                    float inkB = ValueNoise(centered * 7.2 - float2(t * 0.95, t * 0.68));
+                    float swirl = smoothstep(0.28, 0.78, inkA * 0.65 + inkB * 0.35);
+                    half3 neonCyan = half3(0.14, 1.15, 1.35);
+                    half3 neonMagenta = half3(1.32, 0.22, 1.12);
+                    half3 inkCol = lerp(neonCyan, neonMagenta, swirl);
+                    float coreGlow = (0.35 + normZ * 0.55);
+                    bodyColor = lerp(bodyColor, bodyColor * 0.55 + inkCol * coreGlow, 0.62 * styleMask);
+                }
+                else if (_LiquidStyle >= 2.5 && _LiquidStyle < 3.5)
+                {
+                    // 3: CRYO CRYSTAL — Faceted hexagonal glacial ice prism glints
+                    float hexSector = abs(sin(angle * 3.0 + 0.52));
+                    float facetLines = pow(1.0 - abs(sin((dist * 9.5 + hexSector * 2.1))), 10.0);
+                    float crystalSpark = pow(saturate(dot(normal.xy, float2(-0.6, 0.8)) * 0.5 + 0.5) * hexSector, 3.0);
+                    half3 iceBody = half3(0.68, 0.94, 1.08);
+                    half3 iceDiamond = half3(1.15, 1.42, 1.60);
+                    bodyColor = lerp(bodyColor, bodyColor * 0.65 + iceBody * 0.45, 0.48 * styleMask);
+                    bodyColor += iceDiamond * (facetLines * 0.42 + crystalSpark * 0.36) * styleMask;
+                }
+                else if (_LiquidStyle >= 3.5)
+                {
+                    // 4: STORM PLASMA — Crackling violet-gold internal lightning filaments
+                    float arcNoise = ValueNoise(centered * 5.2 + float2(t * 2.6, -t * 2.1));
+                    float arcWave = abs(sin(angle * 3.0 + arcNoise * 6.2 + t * 3.5));
+                    float bolt = pow(1.0 - saturate(arcWave), 9.0) * smoothstep(0.95, 0.20, dist);
+                    half3 plasmaViolet = half3(0.55, 0.22, 1.18);
+                    half3 plasmaGold = half3(1.55, 1.18, 0.36);
+                    bodyColor = lerp(bodyColor, bodyColor * 0.58 + plasmaViolet * (0.45 + normZ * 0.35), 0.58 * styleMask);
+                    bodyColor += lerp(plasmaViolet * 1.4, plasmaGold, smoothstep(0.35, 0.85, bolt)) * bolt * 1.15 * styleMask;
+                }
+
                 // Critical heartbeat pulse on the rim & outer warning ring.
                 float dangerPulse = 0.5 + 0.5 * sin(t * lerp(8.5, 22.0, criticalT));
                 half3 warningRim = lerp(amberCol * 1.35, criticalCol * 1.65, corruptedT * 0.55 + criticalT * 0.45);
@@ -236,7 +288,8 @@ Shader "Glassfall/WaterDroplet"
                 if (c01 > 0.10)
                 {
                     float normR = dist / max(radius, 0.001);
-                    float warnRing = exp(-pow((normR - 0.85) * 12.5, 2.0));
+                    float dWarn = (normR - 0.85) * 12.5;
+                    float warnRing = exp(-(dWarn * dWarn));
                     float warnStrength = taintedT * 0.55 + corruptedT * 0.55 + criticalT * (0.50 + dangerPulse * 0.65);
                     bodyColor += warningRim * warnRing * warnStrength;
                 }
@@ -244,7 +297,8 @@ Shader "Glassfall/WaterDroplet"
                 // Subtle split-form inner core ring so Primary & Mirror read clearly at a glance.
                 if (_FormState > 0.5)
                 {
-                    float coreRing = exp(-pow((dist / max(radius, 0.001) - 0.52) * 8.5, 2.0));
+                    float dCoreRing = (dist / max(radius, 0.001) - 0.52) * 8.5;
+                    float coreRing = exp(-(dCoreRing * dCoreRing));
                     bodyColor += rimColor * coreRing * 0.28;
                 }
 
@@ -269,7 +323,8 @@ Shader "Glassfall/WaterDroplet"
                     float h = saturate(_HitFlash01);
                     float whitePunch = smoothstep(0.58, 1.0, h);
                     float normR = dist / max(radius, 0.001);
-                    float shockRim = exp(-pow((normR - 0.80) * 9.0, 2.0));
+                    float dShock = (normR - 0.80) * 9.0;
+                    float shockRim = exp(-(dShock * dShock));
                     half3 crimsonFlash = half3(1.65, 0.16, 0.18);
                     half3 impactTint = lerp(crimsonFlash, half3(1.85, 1.55, 1.45), whitePunch * 0.78);
                     bodyColor = lerp(bodyColor, impactTint, h * 0.86);
