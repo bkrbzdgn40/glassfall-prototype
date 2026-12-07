@@ -383,15 +383,46 @@ namespace Glassfall.Gameplay.Droplet
             if (IsSplit || _splitActive)
                 return false;
 
-            if (!HasRequiredComponents() ||
-                !TryCalculateChildMass(
-                    _primaryController.CurrentMass,
-                    GetRuntimeSplitCostRatio(),
-                    minimumChildMass,
+            if (!HasRequiredComponents())
+                return false;
+
+            float originalMass = _primaryController.CurrentMass;
+            float effectiveCostRatio = GetRuntimeSplitCostRatio();
+
+            // Prevent repeated splits from disarming the player below minimumChildMass * 2 (especially in Boss duels).
+            float costFreeFloor = minimumChildMass * 2.25f;
+            if (originalMass <= costFreeFloor)
+                effectiveCostRatio = 0f;
+
+            float effectiveMinimumChild = minimumChildMass;
+            if (!TryCalculateChildMass(
+                    originalMass,
+                    effectiveCostRatio,
+                    effectiveMinimumChild,
                     out float splitCost,
                     out float childMass))
             {
-                return false;
+                // Fallback 1: waive split cost if raw mass is enough for two minimum children.
+                if (effectiveCostRatio > 0f &&
+                    TryCalculateChildMass(originalMass, 0f, effectiveMinimumChild, out splitCost, out childMass))
+                {
+                    effectiveCostRatio = 0f;
+                }
+                else
+                {
+                    // Fallback 2: inside an active World Boss fight, never leave the player completely disarmed.
+                    bool inBossFight = BossEncounterDirector.Instance != null &&
+                                       BossEncounterDirector.Instance.IsBossFightOrIntroActive;
+                    if (inBossFight && originalMass >= 4f)
+                    {
+                        splitCost = 0f;
+                        childMass = originalMass * 0.5f;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                }
             }
 
             Vector2 axis = GetSplitAxis(requestedAxis);

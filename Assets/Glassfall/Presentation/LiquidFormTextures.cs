@@ -15,7 +15,15 @@ namespace Glassfall.Presentation
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
-            _previewOrbs = null;
+            if (_previewOrbs != null)
+            {
+                for (int i = 0; i < _previewOrbs.Length; i++)
+                {
+                    if (_previewOrbs[i] != null)
+                        Object.DestroyImmediate(_previewOrbs[i]);
+                }
+                _previewOrbs = null;
+            }
         }
 
         public static Texture2D GetPreviewOrb(LiquidFormId id)

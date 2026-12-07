@@ -150,6 +150,8 @@ namespace Glassfall.Presentation
                 {
                     name = $"{name}_WaterDropletMaterial"
                 };
+                if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
+                    targetRenderer.sortingLayerName = DropletsSortingLayerName;
             }
 
             Sprite quad = GetOrCreateSharedQuadSprite();
@@ -157,9 +159,6 @@ namespace Glassfall.Presentation
                 targetRenderer.sprite = quad;
             if (targetRenderer.sharedMaterial != _runtimeDropletMaterial)
                 targetRenderer.sharedMaterial = _runtimeDropletMaterial;
-
-            if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
-                targetRenderer.sortingLayerName = DropletsSortingLayerName;
 
             targetRenderer.color = Color.white;
             _refractionActive = true;
@@ -266,8 +265,13 @@ namespace Glassfall.Presentation
         {
             if (controller == null)
                 controller = GetComponent<DropletController>();
-            if (_runController == null)
+            if (_runController == null && Time.unscaledTime >= _nextContaminationLookupTime)
+            {
                 _runController = FindAnyObjectByType<MicroRunController>();
+                if (contaminationSystem == null)
+                    contaminationSystem = FindAnyObjectByType<ContaminationSystem>();
+                _nextContaminationLookupTime = Time.unscaledTime + 0.5f;
+            }
 
             if (targetRenderer != null)
                 return;

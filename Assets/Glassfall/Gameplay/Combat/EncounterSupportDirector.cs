@@ -60,6 +60,11 @@ namespace Glassfall.Gameplay.Combat
             _nextWaveIntensityMultiplier = Mathf.Clamp(multiplier, 1f, 1.6f);
         }
 
+        private void OnDestroy()
+        {
+            ClearSupport(_combat);
+        }
+
         public void BeginWaveAssault(
             int encounterIndex,
             Vector2 encounterCenter,

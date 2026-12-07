@@ -196,7 +196,7 @@ namespace Glassfall.Gameplay.Combat
                     GetRuntimeFullConductivityDamageMultiplier());
 
                 Vector2 pushDir = dist > 0.001f ? toTarget / dist : Vector2.right;
-                Vector2 displacement = pushDir * Mathf.Max(0f, pushDistance) * falloff;
+                Vector2 displacement = pushDir * pushDistance * falloff;
                 if (candidate is ArcHunter worldBoss && worldBoss.IsWorldBoss)
                 {
                     BossHitZone zone = BossFairFightRules.EvaluateBurstHitZone(

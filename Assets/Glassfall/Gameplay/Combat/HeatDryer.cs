@@ -127,7 +127,7 @@ namespace Glassfall.Gameplay.Combat
 
         private void Update()
         {
-            if (_defeated)
+            if (_defeated || PauseMenuOverlay.IsPaused || Time.timeScale <= 0.001f || Time.deltaTime <= 0f)
                 return;
 
             StepBehavior(Time.deltaTime);
@@ -322,14 +322,15 @@ namespace Glassfall.Gameplay.Combat
             CombatVfxDirector.GetOrCreate()?.PlayHeatPulseBurst(center, blastRadius);
             GlassfallAudioDirector.PlayHeatDryerPulse();
 
-            // Check both primary & mirror droplets inside the thermal blast
+            // Check both primary & mirror droplets inside the thermal blast (deduplicate contamination when split)
             bool hitAny = false;
+            bool contaminationApplied = false;
             Vector2 recoilFrom = Vector2.zero;
             if (_linkSystem != null && _linkSystem.SplitSystem != null)
             {
-                hitAny |= TryApplyOverheatHit(_linkSystem.SplitSystem.PrimaryController, center, blastRadius, ref recoilFrom);
+                hitAny |= TryApplyOverheatHit(_linkSystem.SplitSystem.PrimaryController, center, blastRadius, ref recoilFrom, ref contaminationApplied);
                 if (_linkSystem.IsSplit)
-                    hitAny |= TryApplyOverheatHit(_linkSystem.SplitSystem.MirrorController, center, blastRadius, ref recoilFrom);
+                    hitAny |= TryApplyOverheatHit(_linkSystem.SplitSystem.MirrorController, center, blastRadius, ref recoilFrom, ref contaminationApplied);
             }
 
             // Also evaporate a stronger burst of wet trails around the dryer
@@ -346,7 +347,8 @@ namespace Glassfall.Gameplay.Combat
             DropletController droplet,
             Vector2 center,
             float blastRadius,
-            ref Vector2 hitOrigin)
+            ref Vector2 hitOrigin,
+            ref bool contaminationApplied)
         {
             if (droplet == null || !droplet.gameObject.activeInHierarchy)
                 return false;
@@ -357,7 +359,11 @@ namespace Glassfall.Gameplay.Combat
                 return false;
 
             float evapMult = Mathf.Clamp(droplet.LiquidWarmEvaporationMultiplier, 0.4f, 1.8f);
-            _contamination?.ApplyMinorContaminationHit(overheatContamination * Mathf.Lerp(1f, evapMult, 0.5f));
+            if (!contaminationApplied)
+            {
+                contaminationApplied = true;
+                _contamination?.ApplyMinorContaminationHit(overheatContamination * Mathf.Lerp(1f, evapMult, 0.5f));
+            }
             if (droplet.CurrentMass > SafeMassFloor)
             {
                 droplet.SetMass(Mathf.Max(SafeMassFloor, droplet.CurrentMass - 0.55f * evapMult));

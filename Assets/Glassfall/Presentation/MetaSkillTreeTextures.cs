@@ -25,14 +25,31 @@ namespace Glassfall.Presentation
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
-            _nodeRingTex = null;
-            _nodeFillTex = null;
-            _keystoneFrameTex = null;
-            _originMandalaTex = null;
-            _conduitTex = null;
-            _softGlowTex = null;
-            _dropletBeadTex = null;
-            _nodeIcons = null;
+            DestroyStaticTex(ref _nodeRingTex);
+            DestroyStaticTex(ref _nodeFillTex);
+            DestroyStaticTex(ref _keystoneFrameTex);
+            DestroyStaticTex(ref _originMandalaTex);
+            DestroyStaticTex(ref _conduitTex);
+            DestroyStaticTex(ref _softGlowTex);
+            DestroyStaticTex(ref _dropletBeadTex);
+            if (_nodeIcons != null)
+            {
+                for (int i = 0; i < _nodeIcons.Length; i++)
+                {
+                    if (_nodeIcons[i] != null)
+                        Object.DestroyImmediate(_nodeIcons[i]);
+                }
+                _nodeIcons = null;
+            }
+        }
+
+        private static void DestroyStaticTex(ref Texture2D tex)
+        {
+            if (tex != null)
+            {
+                Object.DestroyImmediate(tex);
+                tex = null;
+            }
         }
 
         public static Texture2D NodeRing => EnsureAndGet(ref _nodeRingTex, CreateNodeRingTex);

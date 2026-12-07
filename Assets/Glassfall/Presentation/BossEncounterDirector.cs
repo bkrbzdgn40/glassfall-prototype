@@ -1527,6 +1527,9 @@ namespace Glassfall.Presentation
 
         private void OnGUI()
         {
+            if (Event.current == null || Event.current.type != EventType.Repaint)
+                return;
+
             if (PauseMenuOverlay.IsPaused || RunSummaryOverlay.IsSummaryOpen)
                 return;
 

@@ -99,6 +99,9 @@ namespace Glassfall.Gameplay.Surface
 
         private void Update()
         {
+            if (PauseMenuOverlay.IsPaused || Time.timeScale <= 0.001f)
+                return;
+
             UpdatePrismFlashVisual(Time.deltaTime);
 
             if (!CanRunEvent())

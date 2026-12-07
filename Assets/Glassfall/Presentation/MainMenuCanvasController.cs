@@ -417,10 +417,36 @@ namespace Glassfall.Presentation
 #endif
         }
 
+        private static Rect GetSkillTreeButtonRect() => new Rect(24f, 22f, 272f, 40f);
+        private static Rect GetLiquidFormButtonRect() => new Rect(24f, 70f, 272f, 38f);
+
+        private bool IsPointerOverOverlayButtons()
+        {
+            if (Mouse.current == null)
+                return false;
+
+            Vector2 screenPos = Mouse.current.position.ReadValue();
+            Vector2 guiPos = new Vector2(screenPos.x, Screen.height - screenPos.y);
+            Rect skillPad = ExpandRect(GetSkillTreeButtonRect(), 6f);
+            Rect liquidPad = ExpandRect(GetLiquidFormButtonRect(), 6f);
+            return skillPad.Contains(guiPos) || liquidPad.Contains(guiPos);
+        }
+
+        private static Rect ExpandRect(Rect r, float pad)
+        {
+            return new Rect(r.x - pad, r.y - pad, r.width + pad * 2f, r.height + pad * 2f);
+        }
+
         private void HandleBackdropClicked()
         {
-            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || (howToPlayModal != null && howToPlayModal.activeSelf))
+            if (_isStartingTransition ||
+                MetaSkillTreeOverlay.IsOpen ||
+                LiquidFormOverlay.IsOpen ||
+                (howToPlayModal != null && howToPlayModal.activeSelf) ||
+                IsPointerOverOverlayButtons())
+            {
                 return;
+            }
 
             if (effectsLayer == null || Mouse.current == null)
                 return;
@@ -630,8 +656,16 @@ namespace Glassfall.Presentation
 
         private void PopAmbientDroplet(AmbientDropletItem item)
         {
-            if (item == null || item.Rect == null)
+            if (item == null ||
+                item.Rect == null ||
+                _isStartingTransition ||
+                MetaSkillTreeOverlay.IsOpen ||
+                LiquidFormOverlay.IsOpen ||
+                (howToPlayModal != null && howToPlayModal.activeSelf) ||
+                IsPointerOverOverlayButtons())
+            {
                 return;
+            }
 
             Vector2 burstPos = GetLocalCenterInEffects(item.Rect);
             float radius01 = Mathf.Clamp01((item.Radius - 24f) / 28f);
@@ -848,7 +882,7 @@ namespace Glassfall.Presentation
             Color prev = GUI.color;
             Vector2 mousePos = Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity;
 
-            Rect btnRect = new Rect(24f, 22f, 272f, 40f);
+            Rect btnRect = GetSkillTreeButtonRect();
             Color accent = avail > 0
                 ? GlassUiTheme.ChampagneGold
                 : GlassUiTheme.RefractiveAqua;
@@ -859,7 +893,7 @@ namespace Glassfall.Presentation
                 MetaSkillTreeOverlay.Open(readOnly: false, showNextRunNotice: false);
             }
 
-            Rect liquidRect = new Rect(24f, 70f, 272f, 38f);
+            Rect liquidRect = GetLiquidFormButtonRect();
             Color liquidAccent = LiquidFormRules.GetSpec(selectedForm).AccentColor;
 
             if (GlassUiTheme.DrawPrismButton(liquidRect, _cachedLiquidBtnLabel, liquidAccent, _skillTreeBtnStyle, 0.98f, controlKey: "MainMenu_LiquidForm"))

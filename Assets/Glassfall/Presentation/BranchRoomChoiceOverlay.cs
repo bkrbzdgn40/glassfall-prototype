@@ -11,10 +11,21 @@ namespace Glassfall.Presentation
     [DisallowMultipleComponent]
     public sealed class BranchRoomChoiceOverlay : MonoBehaviour
     {
+        private static BranchRoomChoiceOverlay _instance;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+        }
+
+        public static bool IsOpen => _instance != null && _instance.isActiveAndEnabled && _instance.IsVisible();
+
         private MicroRunController _runController;
         private float _revealProgress;
         private readonly float[] _cardHovers = new float[2];
         private bool _wasChoosing;
+        private int _openedFrame = -1;
         private int _cachedNextEncounter = -1;
         private string _cachedHeader = string.Empty;
 
@@ -33,7 +44,19 @@ namespace Glassfall.Presentation
                 existing = host.AddComponent<BranchRoomChoiceOverlay>();
             }
             existing._runController = run;
+            _instance = existing;
             return existing;
+        }
+
+        private void Awake()
+        {
+            _instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (_instance == this)
+                _instance = null;
         }
 
         private void Update()
@@ -42,6 +65,7 @@ namespace Glassfall.Presentation
             if (!visible)
             {
                 _wasChoosing = false;
+                _openedFrame = -1;
                 _revealProgress = 0f;
                 return;
             }
@@ -49,12 +73,17 @@ namespace Glassfall.Presentation
             if (!_wasChoosing)
             {
                 _wasChoosing = true;
+                _openedFrame = Time.frameCount;
                 _revealProgress = 0f;
                 _cardHovers[0] = 0f;
                 _cardHovers[1] = 0f;
             }
 
             _revealProgress = Mathf.MoveTowards(_revealProgress, 1f, Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f) * 3.8f);
+
+            // Prevent reward-choice [1]/[2] keypress from carrying over into an accidental instant room pick.
+            if (Time.frameCount <= _openedFrame || _revealProgress < 0.12f)
+                return;
 
             if (Keyboard.current == null)
                 return;
@@ -135,6 +164,7 @@ namespace Glassfall.Presentation
             DrawRoomCard(new Rect(startX, cardsY, cardW, cardH), "1", optA, 0, alpha, dt);
             DrawRoomCard(new Rect(startX + cardW + gap, cardsY, cardW, cardH), "2", optB, 1, alpha, dt);
 
+            GlassUiTheme.DrawActiveWaterSplashes();
             GUI.color = prev;
         }
 

@@ -10,6 +10,22 @@ namespace Glassfall.Presentation
     [DisallowMultipleComponent]
     public sealed class MicroBuildChoiceOverlay : MonoBehaviour
     {
+        private static MicroBuildChoiceOverlay _instance;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+        }
+
+        public static bool IsChoiceOpen =>
+            _instance != null &&
+            _instance.isActiveAndEnabled &&
+            _instance.controller != null &&
+            !_instance.controller.HasChoice &&
+            !MainMenuCanvasController.IsMenuOpen &&
+            !MainMenuOverlay.IsMenuOpen;
+
         [SerializeField] private MicroBuildChoiceController controller;
 
         private MicroRunController _runController;
@@ -40,12 +56,24 @@ namespace Glassfall.Presentation
 
         private void Awake()
         {
+            _instance = this;
             if (controller == null)
                 controller = GetComponent<MicroBuildChoiceController>();
             _runController = GetComponent<MicroRunController>() ?? FindAnyObjectByType<MicroRunController>();
             _rewardController = GetComponent<MidRunRewardController>() ?? FindAnyObjectByType<MidRunRewardController>();
             PauseMenuOverlay.EnsureInstalled(controller);
             RunSummaryOverlay.EnsureInstalled(controller);
+        }
+
+        private void OnEnable()
+        {
+            _instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (_instance == this)
+                _instance = null;
         }
 
         private void OnGUI()
@@ -138,18 +166,13 @@ namespace Glassfall.Presentation
             }
 
             const float formBtnW = 248f;
-            Rect formBtnRect = new Rect(Screen.width - formBtnW - 22f, 18f, formBtnW, 34f);
-            bool formHover = Event.current != null && formBtnRect.Contains(Event.current.mousePosition);
+            Rect formBtnRect = new Rect(Screen.width - formBtnW - 22f, 18f, formBtnW, 36f);
             Color formAccent = LiquidFormRules.GetSpec(activeForm).AccentColor;
-            GlassUiTheme.DrawGlassPill(formBtnRect, formAccent, 0.96f, formHover ? 0.34f : 0.16f);
-            Color prevCol = GUI.color;
-            GUI.color = new Color(0.95f, 0.99f, 1f, 1f);
-            if (GUI.Button(formBtnRect, _cachedLiquidPillLabel, _liquidPillStyle))
+            if (GlassUiTheme.DrawPrismButton(formBtnRect, _cachedLiquidPillLabel, formAccent, _liquidPillStyle, 0.96f, controlKey: "BuildChoice_LiquidForm"))
             {
                 GlassfallAudioDirector.PlayCardSelect();
                 LiquidFormOverlay.Open(showNextRunNotice: false);
             }
-            GUI.color = prevCol;
 
             float cardsTop = top + headerHeight;
 
@@ -168,7 +191,7 @@ namespace Glassfall.Presentation
                 "GENİŞ SÜPÜRME",
                 isSynergyBadge: false,
                 "GENİŞ ARK",
-                "Genişletilmiş Kesme Halesi\n+15% Boss Patlama Hasarı",
+                "Genişletilmiş Kesme Halesi\n+%15 Boss Patlama Hasarı",
                 "Kıvılcım böceklerini ve avcıları geniş bağla temizle.",
                 new Color(0.35f, 0.78f, 1f, 1f),
                 GlassCardIconKind.BroadBeam);
@@ -213,14 +236,7 @@ namespace Glassfall.Presentation
                 controller.TryChoose(MicroBuildChoice.Capacitor);
             }
 
-            GUI.Label(
-                new Rect(
-                    left,
-                    cardsTop + desiredCardHeight + 14f,
-                    totalWidth,
-                    28f),
-                "Çekirdek rezonansın tüm koşu boyunca sinerjilerini şekillendirir.",
-                _hintStyle);
+            GlassUiTheme.DrawActiveWaterSplashes();
         }
 
         private void DrawPersistentBuildStatus()

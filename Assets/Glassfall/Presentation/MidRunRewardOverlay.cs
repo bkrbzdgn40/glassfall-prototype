@@ -8,6 +8,16 @@ namespace Glassfall.Presentation
     [DisallowMultipleComponent]
     public sealed class MidRunRewardOverlay : MonoBehaviour
     {
+        private static MidRunRewardOverlay _instance;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+        }
+
+        public static bool IsOpen => _instance != null && _instance.isActiveAndEnabled && _instance.IsRewardModalVisible();
+
         [SerializeField] private MicroRunController runController;
         [SerializeField] private MidRunRewardController rewardController;
         [SerializeField] private MicroBuildChoiceController buildController;
@@ -45,6 +55,7 @@ namespace Glassfall.Presentation
 
         private void Awake()
         {
+            _instance = this;
             if (runController == null)
                 runController = GetComponent<MicroRunController>();
             if (rewardController == null)
@@ -58,10 +69,42 @@ namespace Glassfall.Presentation
                     FindAnyObjectByType<MicroBuildChoiceController>();
         }
 
+        private void OnEnable()
+        {
+            _instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (_instance == this)
+                _instance = null;
+        }
+
+        private bool IsRewardModalVisible()
+        {
+            return !PauseMenuOverlay.IsPaused &&
+                   !MetaSkillTreeOverlay.IsOpen &&
+                   !LiquidFormOverlay.IsOpen &&
+                   !MainMenuCanvasController.IsMenuOpen &&
+                   !MainMenuOverlay.IsMenuOpen &&
+                   !RunSummaryOverlay.IsSummaryOpen &&
+                   runController != null &&
+                   rewardController != null &&
+                   runController.Phase == MicroRunPhase.RewardChoice &&
+                   rewardController.IsChoosing;
+        }
+
         private void OnGUI()
         {
-            if (PauseMenuOverlay.IsPaused)
+            if (PauseMenuOverlay.IsPaused ||
+                MetaSkillTreeOverlay.IsOpen ||
+                LiquidFormOverlay.IsOpen ||
+                MainMenuCanvasController.IsMenuOpen ||
+                MainMenuOverlay.IsMenuOpen ||
+                RunSummaryOverlay.IsSummaryOpen)
+            {
                 return;
+            }
 
             bool visible = runController != null &&
                 rewardController != null &&
@@ -125,15 +168,14 @@ namespace Glassfall.Presentation
             float totalWidth = Mathf.Min(1120f, availableWidth);
             const float gap = 20f;
             float cardWidth = (totalWidth - gap * 2f) / 3f;
-            float cardHeight = Mathf.Clamp(
-                Screen.height * 0.52f,
-                356f,
-                404f);
+            bool hasRerolls = rewardController.RemainingRerolls > 0;
+            float bottomReserve = hasRerolls ? 74f : 24f;
+            float maxCardH = Mathf.Max(260f, Screen.height - 92f - bottomReserve);
+            float cardHeight = Mathf.Min(maxCardH, Mathf.Clamp(Screen.height * 0.52f, 320f, 404f));
 
             float left = (Screen.width - totalWidth) * 0.5f;
-            float top = Mathf.Max(
-                28f,
-                (Screen.height - cardHeight) * 0.5f - 58f);
+            float blockHeight = 70f + cardHeight + (hasRerolls ? 54f : 0f);
+            float top = Mathf.Max(18f, (Screen.height - blockHeight) * 0.5f);
 
             GUI.Label(
                 new Rect(left, top + 12f, totalWidth, 44f),
@@ -178,17 +220,18 @@ namespace Glassfall.Presentation
 
                 const float rerollW = 300f;
                 const float rerollH = 38f;
-                float rerollY = Mathf.Min(cardsTop + cardHeight + 18f, Screen.height - rerollH - 16f);
+                float rerollY = Mathf.Min(cardsTop + cardHeight + 16f, Screen.height - rerollH - 12f);
                 Rect rerollRect = new Rect((Screen.width - rerollW) * 0.5f, rerollY, rerollW, rerollH);
-                bool hover = Event.current != null && rerollRect.Contains(Event.current.mousePosition);
-                Color goldAccent = new Color(1f, 0.82f, 0.28f, 1f);
+                Color goldAccent = GlassUiTheme.ChampagneGold;
 
-                GlassUiTheme.DrawGlassPill(rerollRect, goldAccent, entryAlpha, hover ? 0.34f : 0.18f);
-                GUI.color = new Color(1f, 0.96f, 0.84f, entryAlpha);
-                if (GUI.Button(
+                if (GlassUiTheme.DrawPrismButton(
                         rerollRect,
                         _cachedRerollLabel,
-                        _rerollButtonStyle))
+                        goldAccent,
+                        _rerollButtonStyle,
+                        entryAlpha,
+                        highlighted: true,
+                        controlKey: "Reward_Reroll"))
                 {
                     if (rewardController.TryRerollActiveChoices())
                     {
@@ -200,6 +243,8 @@ namespace Glassfall.Presentation
                 }
                 GUI.color = previousColor;
             }
+
+            GlassUiTheme.DrawActiveWaterSplashes();
         }
 
         private void DrawPrismRewardCard(
@@ -411,7 +456,7 @@ namespace Glassfall.Presentation
                 case MidRunReward.StableLink:
                     return "Merkez kesme alanını genişleterek tutarlı hasar ver.";
                 case MidRunReward.ConductiveResidue:
-                    return "Eşik 0.15 → 0.10. İletken Odak ile tam etki eşiği de düşer.";
+                    return "Islak bağ çok daha erken devreye girer; İletken Odak ile hızla tam güce ulaşır.";
                 case MidRunReward.GravitationalDrop:
                     return "Birleşik formda çevredeki nötr damlaları uzaktan çek.";
                 case MidRunReward.DenseCore:

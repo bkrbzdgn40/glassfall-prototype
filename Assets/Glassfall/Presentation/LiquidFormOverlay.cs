@@ -123,7 +123,7 @@ namespace Glassfall.Presentation
 
         private void OnGUI()
         {
-            if (!_isOpen && _fade <= 0.01f)
+            if ((!_isOpen && _fade <= 0.01f) || (!_isOpen && MetaSkillTreeOverlay.IsOpen))
                 return;
 
             EnsureStyles();
@@ -213,9 +213,14 @@ namespace Glassfall.Presentation
             const float pad = 22f;
             const float gap = 12f;
             float top = panel.y + 84f;
-            float footerSpace = _showNextRunNotice ? 44f : 22f;
-            float cardH = Mathf.Max(320f, panel.height - 96f - footerSpace);
+            float footerSpace = _showNextRunNotice ? 44f : 18f;
+            float cardH = Mathf.Max(240f, panel.height - 96f - footerSpace);
             float cardW = (panel.width - pad * 2f - gap * (specs.Length - 1)) / specs.Length;
+            bool compactH = cardH < 340f;
+            bool narrowCard = cardW < 185f;
+            _cardTitleStyle.fontSize = narrowCard ? 12 : 14;
+            _bonusStyle.fontSize = compactH ? 11 : 12;
+            _tradeoffStyle.fontSize = compactH ? 10 : 11;
 
             Vector2 mousePos = Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity;
             Texture2D glowTex = MetaSkillTreeTextures.SoftGlow;
@@ -258,8 +263,8 @@ namespace Glassfall.Presentation
                 GUI.Label(badgeRect, badgeText, _pillStyle);
 
                 // Procedural droplet preview orb framed inside a faceted Art-Deco diamond socket!
-                float orbSize = Mathf.Clamp(cardW * 0.44f, 70f, 94f);
-                Vector2 orbCenter = new Vector2(card.x + card.width * 0.5f, card.y + 42f + orbSize * 0.56f);
+                float orbSize = Mathf.Clamp(Mathf.Min(cardW * 0.42f, cardH * 0.24f), 50f, 92f);
+                Vector2 orbCenter = new Vector2(card.x + card.width * 0.5f, card.y + (compactH ? 34f : 42f) + orbSize * 0.54f);
                 float socketDiam = orbSize * (selected || hover ? 1.32f : 1.24f);
                 GlassUiTheme.DrawDiamondSocket(
                     new Rect(orbCenter.x - socketDiam * 0.5f, orbCenter.y - socketDiam * 0.5f, socketDiam, socketDiam),

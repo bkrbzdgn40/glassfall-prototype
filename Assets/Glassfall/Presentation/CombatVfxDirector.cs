@@ -30,12 +30,24 @@ namespace Glassfall.Presentation
         private readonly List<VaporPuff> _puffs = new List<VaporPuff>(32);
         private readonly List<ElectricArc> _arcs = new List<ElectricArc>(12);
         private readonly Stack<SpriteRenderer> _spritePool = new Stack<SpriteRenderer>(64);
+        private readonly Stack<LineRenderer> _linePool = new Stack<LineRenderer>(24);
+        private static readonly Vector2[] RingUnitCircle = BuildRingUnitCircle();
+
+        private static Vector2[] BuildRingUnitCircle()
+        {
+            Vector2[] pts = new Vector2[RingSegments];
+            for (int i = 0; i < RingSegments; i++)
+            {
+                float a = i * Mathf.PI * 2f / RingSegments;
+                pts[i] = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            }
+            return pts;
+        }
 
         private Material _ringMaterial;
         private CameraFeedbackTarget _cameraFeedback;
 
         private float _hitstopRemaining;
-        private float _preHitstopTimeScale = 1f;
         private bool _hitstopActive;
 
         private sealed class ShardParticle
@@ -580,21 +592,18 @@ namespace Glassfall.Presentation
                 safeDur,
                 primaryColor);
 
-            // Inward-spiraling energy motes
+            // Inward-spiraling energy motes (pooled)
             const int moteCount = 9;
+            Sprite quad = DropletPixelArtPresentation.GetOrCreateSharedQuadSprite();
             for (int i = 0; i < moteCount; i++)
             {
                 float angle = (i / (float)moteCount) * Mathf.PI * 2f + Random.Range(-0.15f, 0.15f);
                 float dist = Random.Range(1.8f, 2.7f);
-                GameObject obj = new GameObject("EntranceConvergeMote");
-                obj.transform.SetParent(transform, false);
-                SpriteRenderer sr = obj.AddComponent<SpriteRenderer>();
-                sr.sprite = DropletPixelArtPresentation.GetOrCreateSharedQuadSprite();
-                ApplySorting(sr, 2);
+                SpriteRenderer sr = AcquirePooledSprite(quad, 2);
 
                 _convergeMotes.Add(new ConvergeMote
                 {
-                    Transform = obj.transform,
+                    Transform = sr.transform,
                     Renderer = sr,
                     TargetCenter = position,
                     StartAngle = angle,
@@ -790,20 +799,16 @@ namespace Glassfall.Presentation
             Color color,
             float duration = 0.26f)
         {
-            GameObject obj = new GameObject("DashAfterimageGhost");
-            obj.transform.SetParent(transform, false);
-            obj.transform.position = new Vector3(position.x, position.y, 0f);
-            obj.transform.rotation = Quaternion.Euler(0f, 0f, rotationDeg);
-            obj.transform.localScale = scale;
-
-            SpriteRenderer sr = obj.AddComponent<SpriteRenderer>();
-            sr.sprite = DropletPixelArtPresentation.GetOrCreateSharedQuadSprite();
+            SpriteRenderer sr = AcquirePooledSprite(DropletPixelArtPresentation.GetOrCreateSharedQuadSprite(), 0);
+            Transform tr = sr.transform;
+            tr.position = new Vector3(position.x, position.y, 0f);
+            tr.rotation = Quaternion.Euler(0f, 0f, rotationDeg);
+            tr.localScale = scale;
             sr.color = color;
-            ApplySorting(sr, 0);
 
             _ghosts.Add(new GhostTrail
             {
-                Transform = obj.transform,
+                Transform = tr,
                 Renderer = sr,
                 Elapsed = 0f,
                 Duration = Mathf.Max(0.06f, duration),
@@ -828,24 +833,22 @@ namespace Glassfall.Presentation
             Vector2 perp = toTarget.sqrMagnitude > 0.001f
                 ? new Vector2(-toTarget.y, toTarget.x).normalized
                 : Vector2.up;
+            Sprite quad = DropletPixelArtPresentation.GetOrCreateSharedQuadSprite();
 
             for (int i = 0; i < safeCount; i++)
             {
-                GameObject obj = new GameObject("FlyingMassOrb");
-                obj.transform.SetParent(transform, false);
-                obj.transform.position = new Vector3(origin.x, origin.y, 0f);
-
-                SpriteRenderer sr = obj.AddComponent<SpriteRenderer>();
-                sr.sprite = DropletPixelArtPresentation.GetOrCreateSharedQuadSprite();
+                SpriteRenderer sr = AcquirePooledSprite(quad, 3);
+                Transform tr = sr.transform;
+                tr.position = new Vector3(origin.x, origin.y, 0f);
+                tr.rotation = Quaternion.identity;
                 sr.color = c;
-                ApplySorting(sr, 3);
 
                 float side = (i % 2 == 0 ? 1f : -1f) * Random.Range(0.75f, 1.75f);
                 Vector2 mid = Vector2.Lerp(origin, targetPos, 0.35f) + perp * side + Random.insideUnitCircle * 0.45f;
 
                 _massOrbs.Add(new MassOrb
                 {
-                    Transform = obj.transform,
+                    Transform = tr,
                     Renderer = sr,
                     Target = target,
                     StartPos = origin + Random.insideUnitCircle * 0.18f,
@@ -1115,29 +1118,12 @@ namespace Glassfall.Presentation
             float width,
             float duration)
         {
-            EnsureRingMaterial();
-            GameObject obj = new GameObject("CombatElectricArc");
-            obj.transform.SetParent(transform, false);
-            LineRenderer lr = obj.AddComponent<LineRenderer>();
-            lr.useWorldSpace = true;
-            lr.loop = false;
             const int pts = 5;
-            lr.positionCount = pts;
+            LineRenderer lr = AcquirePooledLine(loop: false, pointCount: pts, sortingOrderOffset: 5);
             lr.startWidth = width;
             lr.endWidth = width * 0.25f;
             lr.startColor = Color.Lerp(color, Color.white, 0.5f);
             lr.endColor = color;
-            if (_ringMaterial != null)
-                lr.sharedMaterial = _ringMaterial;
-            if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
-            {
-                lr.sortingLayerName = DropletsSortingLayerName;
-                lr.sortingOrder = 5;
-            }
-            else
-            {
-                lr.sortingOrder = 10;
-            }
 
             Vector2 delta = end - start;
             Vector2 perp = delta.sqrMagnitude > 0.0001f
@@ -1162,6 +1148,60 @@ namespace Glassfall.Presentation
                 StartWidth = width,
                 BaseColor = color
             });
+        }
+
+        private LineRenderer AcquirePooledLine(bool loop, int pointCount, int sortingOrderOffset)
+        {
+            EnsureRingMaterial();
+            LineRenderer lr = null;
+            while (_linePool.Count > 0 && lr == null)
+                lr = _linePool.Pop();
+
+            if (lr == null)
+            {
+                GameObject obj = new GameObject("CombatVfxLine");
+                obj.transform.SetParent(transform, false);
+                lr = obj.AddComponent<LineRenderer>();
+                lr.useWorldSpace = true;
+            }
+            else
+            {
+                lr.gameObject.SetActive(true);
+            }
+
+            lr.loop = loop;
+            lr.positionCount = pointCount;
+            lr.numCornerVertices = loop ? 2 : 0;
+            if (_ringMaterial != null)
+                lr.sharedMaterial = _ringMaterial;
+
+            if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
+            {
+                lr.sortingLayerName = DropletsSortingLayerName;
+                lr.sortingOrder = sortingOrderOffset;
+            }
+            else
+            {
+                lr.sortingOrder = 5 + sortingOrderOffset;
+            }
+
+            return lr;
+        }
+
+        private void ReleasePooledLine(LineRenderer lr)
+        {
+            if (lr == null)
+                return;
+
+            if (_linePool.Count < 48)
+            {
+                lr.gameObject.SetActive(false);
+                _linePool.Push(lr);
+            }
+            else
+            {
+                Destroy(lr.gameObject);
+            }
         }
 
         private SpriteRenderer AcquirePooledSprite(Sprite sprite, int sortingOrderOffset)
@@ -1242,6 +1282,7 @@ namespace Glassfall.Presentation
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
             _softPuffSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+            _softPuffSprite.hideFlags = HideFlags.HideAndDontSave;
             return _softPuffSprite;
         }
 
@@ -1282,6 +1323,7 @@ namespace Glassfall.Presentation
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
             _glassShardSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+            _glassShardSprite.hideFlags = HideFlags.HideAndDontSave;
             return _glassShardSprite;
         }
 
@@ -1321,6 +1363,7 @@ namespace Glassfall.Presentation
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
             _starGlintSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+            _starGlintSprite.hideFlags = HideFlags.HideAndDontSave;
             return _starGlintSprite;
         }
 
@@ -1333,26 +1376,7 @@ namespace Glassfall.Presentation
             float duration,
             Color color)
         {
-            EnsureRingMaterial();
-            GameObject obj = new GameObject("CombatRingPulse");
-            obj.transform.SetParent(transform, false);
-            LineRenderer lr = obj.AddComponent<LineRenderer>();
-            lr.useWorldSpace = true;
-            lr.loop = true;
-            lr.positionCount = RingSegments;
-            lr.numCornerVertices = 2;
-            if (_ringMaterial != null)
-                lr.sharedMaterial = _ringMaterial;
-
-            if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
-            {
-                lr.sortingLayerName = DropletsSortingLayerName;
-                lr.sortingOrder = 2;
-            }
-            else
-            {
-                lr.sortingOrder = 7;
-            }
+            LineRenderer lr = AcquirePooledLine(loop: true, pointCount: RingSegments, sortingOrderOffset: 2);
 
             _rings.Add(new RingPulse
             {
@@ -1443,8 +1467,7 @@ namespace Glassfall.Presentation
                 float t = Mathf.Clamp01(arc.Elapsed / arc.Duration);
                 if (t >= 1f || arc.Line == null)
                 {
-                    if (arc.Line != null)
-                        Destroy(arc.Line.gameObject);
+                    ReleasePooledLine(arc.Line);
                     _arcs.RemoveAt(i);
                     continue;
                 }
@@ -1468,8 +1491,7 @@ namespace Glassfall.Presentation
                 float t = Mathf.Clamp01(r.Elapsed / r.Duration);
                 if (t >= 1f || r.Line == null)
                 {
-                    if (r.Line != null)
-                        Destroy(r.Line.gameObject);
+                    ReleasePooledLine(r.Line);
                     _rings.RemoveAt(i);
                     continue;
                 }
@@ -1489,12 +1511,12 @@ namespace Glassfall.Presentation
 
                 for (int s = 0; s < RingSegments; s++)
                 {
-                    float a = s * Mathf.PI * 2f / RingSegments;
+                    Vector2 u = RingUnitCircle[s];
                     r.Line.SetPosition(
                         s,
                         new Vector3(
-                            r.Center.x + Mathf.Cos(a) * radius,
-                            r.Center.y + Mathf.Sin(a) * radius,
+                            r.Center.x + u.x * radius,
+                            r.Center.y + u.y * radius,
                             0f));
                 }
             }
@@ -1509,8 +1531,7 @@ namespace Glassfall.Presentation
                 float t = Mathf.Clamp01(m.Elapsed / m.Duration);
                 if (t >= 1f || m.Transform == null)
                 {
-                    if (m.Transform != null)
-                        Destroy(m.Transform.gameObject);
+                    ReleasePooledSprite(m.Renderer);
                     _convergeMotes.RemoveAt(i);
                     continue;
                 }
@@ -1540,8 +1561,7 @@ namespace Glassfall.Presentation
                 float t = Mathf.Clamp01(orb.Elapsed / orb.Duration);
                 if (t >= 1f || orb.Transform == null)
                 {
-                    if (orb.Transform != null)
-                        Destroy(orb.Transform.gameObject);
+                    ReleasePooledSprite(orb.Renderer);
                     _massOrbs.RemoveAt(i);
                     continue;
                 }
@@ -1575,8 +1595,7 @@ namespace Glassfall.Presentation
                 float t = Mathf.Clamp01(g.Elapsed / g.Duration);
                 if (t >= 1f || g.Transform == null)
                 {
-                    if (g.Transform != null)
-                        Destroy(g.Transform.gameObject);
+                    ReleasePooledSprite(g.Renderer);
                     _ghosts.RemoveAt(i);
                     continue;
                 }

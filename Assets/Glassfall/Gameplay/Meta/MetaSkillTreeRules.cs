@@ -101,6 +101,8 @@ namespace Glassfall.Gameplay.Meta
                 Version = 1;
             if (TotalXp < 0)
                 TotalXp = 0;
+            // Only bits 0..2 correspond to World 1..3 bosses
+            BossesDefeatedMask &= 0b111;
             if (string.IsNullOrEmpty(SelectedLiquidFormId))
                 SelectedLiquidFormId = "pure_water";
 
@@ -122,6 +124,18 @@ namespace Glassfall.Gameplay.Meta
             for (int i = 0; i < specs.Length; i++)
             {
                 NodeRanks[i] = Mathf.Clamp(NodeRanks[i], 0, specs[i].MaxRank);
+            }
+
+            // Enforce prerequisite chain integrity (top-down by tier so orphaned higher-tier ranks are cleared)
+            for (int tier = 2; tier <= 4; tier++)
+            {
+                for (int i = 0; i < specs.Length; i++)
+                {
+                    if (specs[i].Tier != tier || NodeRanks[i] <= 0)
+                        continue;
+                    if (specs[i].Prerequisite.HasValue && NodeRanks[(int)specs[i].Prerequisite.Value] <= 0)
+                        NodeRanks[i] = 0;
+                }
             }
 
             // If spent points somehow exceed total points (corrupted save), trim from highest tiers down
@@ -329,7 +343,7 @@ namespace Glassfall.Gameplay.Meta
                 prerequisite: MetaSkillNodeId.DoubleChance,
                 displayNameTr: "SIVI SİMYASI",
                 effectSummaryTr: "Koşu başı +1 rastgele yükseltme",
-                detailTr: "Her yeni koşuya 1 ücretsiz pasif yükseltme ile başlarsın (Faz 2 Sıvı Formları köprüsü).")
+                detailTr: "Her yeni koşuya 1 ücretsiz pasif yükseltme ile başlarsın.")
         };
 
         public static int GetXpRequiredForLevel(int level)

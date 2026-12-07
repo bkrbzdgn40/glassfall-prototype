@@ -52,9 +52,14 @@ namespace Glassfall.Gameplay.Rewards
         private MidRunReward _secondReward = MidRunReward.None;
         private float _selectedAtUnscaledTime = -1f;
         private bool _ownsGameplayFreeze;
-        private float _timeScaleBeforeFreeze = 1f;
         private System.Random _choiceRandom;
         private static int _sessionSeedSerial;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _sessionSeedSerial = 0;
+        }
         private int _remainingRerolls;
         private MidRunReward _starterAlchemyReward = MidRunReward.None;
 
@@ -181,8 +186,16 @@ namespace Glassfall.Gameplay.Rewards
 
         private void Update()
         {
-            if (!IsChoosing || Keyboard.current == null || Glassfall.Presentation.PauseMenuOverlay.IsPaused)
+            if (!IsChoosing ||
+                Keyboard.current == null ||
+                Glassfall.Presentation.PauseMenuOverlay.IsPaused ||
+                Glassfall.Presentation.MetaSkillTreeOverlay.IsOpen ||
+                Glassfall.Presentation.LiquidFormOverlay.IsOpen ||
+                Glassfall.Presentation.MainMenuCanvasController.IsMenuOpen ||
+                Glassfall.Presentation.RunSummaryOverlay.IsSummaryOpen)
+            {
                 return;
+            }
 
             if (Keyboard.current.digit1Key.wasPressedThisFrame ||
                 Keyboard.current.numpad1Key.wasPressedThisFrame)

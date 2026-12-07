@@ -283,7 +283,7 @@ namespace Glassfall.Presentation
             switch (surface)
             {
                 case SurfaceType.HydrophobicLane:
-                    GlassfallAudioDirector.PlayCollectPlip(1.24f, 0.34f);
+                    GlassfallAudioDirector.PlayDropletPop(0.34f, 1.24f);
                     break;
                 case SurfaceType.DirtyGlass:
                     GlassfallAudioDirector.PlayDropletPop(0.42f, 0.58f);

@@ -10,14 +10,6 @@ namespace Glassfall.Gameplay.Combat
     [DisallowMultipleComponent]
     public sealed class SparkMite : MonoBehaviour, ISplitLinkTarget
     {
-        private const int RingSegments = 20;
-        private const string EntityCoreShaderName = "Glassfall/GlassEntityCore";
-        private const string DropletsSortingLayerName = "Droplets";
-
-        private static readonly int Health01Id = Shader.PropertyToID("_Health01");
-        private static readonly int Conductivity01Id = Shader.PropertyToID("_Conductivity01");
-        private static readonly int HitFlash01Id = Shader.PropertyToID("_HitFlash01");
-
         [SerializeField] private float maxHealth = 1.8f;
         [SerializeField] private float moveSpeed = 1.85f;
         [SerializeField] private float interactionRadius = 0.22f;
@@ -30,8 +22,6 @@ namespace Glassfall.Gameplay.Combat
         private ContaminationSystem _contamination;
         private Collider2D _playableBounds;
         private LineRenderer _ring;
-        private Material _ringMaterial;
-        private Material _coreMaterial;
         private PixelEnemySpriteVisual _spriteVisual;
         private float _health;
         private bool _defeated;
@@ -76,25 +66,17 @@ namespace Glassfall.Gameplay.Combat
             EnsureVisual();
         }
 
-        private void OnDestroy()
-        {
-            if (_ringMaterial != null)
-            {
-                Destroy(_ringMaterial);
-                _ringMaterial = null;
-            }
-
-            if (_coreMaterial != null)
-            {
-                Destroy(_coreMaterial);
-                _coreMaterial = null;
-            }
-        }
-
         private void Update()
         {
-            if (_defeated || _linkSystem == null || _linkSystem.SplitSystem == null)
+            if (_defeated ||
+                _linkSystem == null ||
+                _linkSystem.SplitSystem == null ||
+                PauseMenuOverlay.IsPaused ||
+                Time.timeScale <= 0.001f ||
+                Time.deltaTime <= 0f)
+            {
                 return;
+            }
 
             DropletController target = GetNearestDroplet();
             if (target == null)

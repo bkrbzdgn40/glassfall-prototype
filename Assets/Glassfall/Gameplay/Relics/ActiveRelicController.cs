@@ -284,19 +284,30 @@ namespace Glassfall.Gameplay.Relics
                 push);
         }
 
-        private static void PullNearbyNeutralDroplets(Vector2 center, float radius)
+        private void PullNearbyNeutralDroplets(Vector2 fallbackCenter, float radius)
         {
             NeutralDroplet[] neutrals = FindObjectsByType<NeutralDroplet>();
             float rSq = radius * radius;
+            bool isSplit = _splitSystem != null && _splitSystem.IsSplit &&
+                           _splitSystem.PrimaryTransform != null && _splitSystem.MirrorTransform != null;
+            Vector2 pPos = isSplit ? (Vector2)_splitSystem.PrimaryTransform.position : fallbackCenter;
+            Vector2 mPos = isSplit ? (Vector2)_splitSystem.MirrorTransform.position : fallbackCenter;
+
             for (int i = 0; i < neutrals.Length; i++)
             {
                 NeutralDroplet n = neutrals[i];
                 if (n == null || !n.gameObject.activeInHierarchy)
                     continue;
-                Vector2 delta = center - (Vector2)n.transform.position;
+                Vector2 nPos = n.transform.position;
+                Vector2 target = fallbackCenter;
+                if (isSplit)
+                {
+                    target = (pPos - nPos).sqrMagnitude <= (mPos - nPos).sqrMagnitude ? pPos : mPos;
+                }
+                Vector2 delta = target - nPos;
                 if (delta.sqrMagnitude <= rSq && delta.sqrMagnitude > 0.04f)
                 {
-                    n.transform.position = Vector2.Lerp(n.transform.position, center, 0.72f);
+                    n.transform.position = Vector2.Lerp(nPos, target, 0.72f);
                 }
             }
         }

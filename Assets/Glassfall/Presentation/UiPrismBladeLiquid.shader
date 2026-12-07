@@ -107,7 +107,8 @@ Shader "Glassfall/UiPrismBladeLiquid"
                 // Subtle static warm highlight when highlighted (e.g. "+4 PUAN" available) — NO water motion!
                 if (_Highlight01 > 0.001)
                 {
-                    float centerGlow = exp(-pow(p.x / max(halfW * 0.85, 1.0), 2.0)) * (0.35 + 0.65 * (1.0 - v));
+                    float dCenter = p.x / max(halfW * 0.85, 1.0);
+                    float centerGlow = exp(-(dCenter * dCenter)) * (0.35 + 0.65 * (1.0 - v));
                     baseCol = lerp(baseCol, _AccentColor.rgb * 0.42, _Highlight01 * (0.24 + 0.22 * centerGlow));
                 }
 
@@ -136,8 +137,10 @@ Shader "Glassfall/UiPrismBladeLiquid"
                     float frontBody = (1.0 - smoothstep(waveFront - 1.4, waveFront + 1.2, p.y)) * innerMask;
 
                     // Crisp glowing liquid meniscus crest right along the curved front surface
-                    float crest = exp(-pow((p.y - waveFront) * 0.72, 2.0)) * innerMask;
-                    float backCrest = exp(-pow((p.y - waveBack) * 0.75, 2.0)) * innerMask * 0.42;
+                    float dCrest = (p.y - waveFront) * 0.72;
+                    float dBackCrest = (p.y - waveBack) * 0.75;
+                    float crest = exp(-(dCrest * dCrest)) * innerMask;
+                    float backCrest = exp(-(dBackCrest * dBackCrest)) * innerMask * 0.42;
 
                     // Soft vertical depth gradient inside liquid + tiny rising specular bubbles
                     float depth01 = saturate((waveFront - p.y) / max(h * 0.75, 1.0));

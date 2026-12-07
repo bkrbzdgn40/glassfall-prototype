@@ -520,6 +520,9 @@ namespace Glassfall.Gameplay.Combat
             if (_defeated || linkSystem == null)
                 return;
 
+            if (Glassfall.Presentation.PauseMenuOverlay.IsPaused || Time.timeScale <= 0.001f || Time.deltaTime <= 0f)
+                return;
+
             if (_allowOffScreenEntry && !_isWorldBoss)
             {
                 Vector2 rawPos = transform.position;
@@ -983,6 +986,7 @@ namespace Glassfall.Gameplay.Combat
             _activeMeteorCount = 0;
             _coreBeamFiring = false;
             _bossLaserFireFlashRemaining = 0f;
+            _bossCurrentMoveDodged = false;
             _combatState = ArcHunterCombatState.Telegraph;
 
             EmitBossPopup((Vector2)transform.position + new Vector2(0f, 1.15f), "ÇEKİRDEĞE VUR!", BossPopupKind.PunishOpen);
@@ -1477,21 +1481,32 @@ namespace Glassfall.Gameplay.Combat
                 return;
 
             DropletController primary = linkSystem.SplitSystem.PrimaryController;
-            if (primary == null || !primary.gameObject.activeInHierarchy)
-                return;
+            DropletController mirror = linkSystem.IsSplit ? linkSystem.SplitSystem.MirrorController : null;
 
             for (int i = 0; i < _hazardPatchCount; i++)
             {
                 BossHazardPatch p = _hazardPatches[i];
-                if (BossFairFightRules.EvaluateForgivingCircleHit(primary.transform.position, primary.CurrentRadius, p.Position, p.Radius))
+                DropletController hitDroplet = null;
+                if (primary != null && primary.gameObject.activeInHierarchy &&
+                    BossFairFightRules.EvaluateForgivingCircleHit(primary.transform.position, primary.CurrentRadius, p.Position, p.Radius))
                 {
-                    Glassfall.Gameplay.Run.ContaminationSystem contam = FindAnyObjectByType<Glassfall.Gameplay.Run.ContaminationSystem>();
+                    hitDroplet = primary;
+                }
+                else if (mirror != null && mirror.gameObject.activeInHierarchy &&
+                    BossFairFightRules.EvaluateForgivingCircleHit(mirror.transform.position, mirror.CurrentRadius, p.Position, p.Radius))
+                {
+                    hitDroplet = mirror;
+                }
+
+                if (hitDroplet != null)
+                {
+                    Glassfall.Gameplay.Run.ContaminationSystem contam = GetContaminationSystem();
                     if (contam != null && !contam.IsInDodgeSafeFrames && !contam.IsShielded)
                     {
                         _hazardTickCooldown = 0.65f;
                         contam.ApplyMinorContaminationHit(0.06f);
                         Glassfall.Presentation.CombatVfxDirector.GetOrCreate()?.PlayHitSparks(
-                            primary.transform.position, new Color(1f, 0.45f, 0.22f, 1f), 4, 0.85f);
+                            hitDroplet.transform.position, new Color(1f, 0.45f, 0.22f, 1f), 4, 0.85f);
                     }
                     break;
                 }
@@ -1919,6 +1934,7 @@ namespace Glassfall.Gameplay.Combat
                     _coreBeamSweepDir = (_phase2CycleCount % 4 == 1) ? 1f : -1f;
                     _coreBeamFiring = false;
                     _coreBeamHitCooldown = 0f;
+                    _bossCurrentMoveDodged = false;
                     EmitBossPopup((Vector2)transform.position + new Vector2(0f, 1.05f), "SİPER AL!", BossPopupKind.PunishOpen);
                     if (Application.isPlaying)
                     {

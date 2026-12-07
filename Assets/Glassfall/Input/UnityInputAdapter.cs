@@ -17,6 +17,11 @@ namespace Glassfall.Input
                 MainMenuOverlay.IsMenuOpen ||
                 PauseMenuOverlay.IsPaused ||
                 RunSummaryOverlay.IsSummaryOpen ||
+                MicroBuildChoiceOverlay.IsChoiceOpen ||
+                MidRunRewardOverlay.IsOpen ||
+                BranchRoomChoiceOverlay.IsOpen ||
+                MetaSkillTreeOverlay.IsOpen ||
+                LiquidFormOverlay.IsOpen ||
                 BossEncounterDirector.IsPlayerInputLocked ||
                 Time.timeScale <= 0.001f)
             {
@@ -42,11 +47,13 @@ namespace Glassfall.Input
                 if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed)
                     move.x += 1f;
 
-                // Prevent accidental R teleport reset during active World Boss fights!
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                // Prevent accidental R teleport reset during active World Boss fights (dev-only hotkey)!
                 bool inBossFight = BossEncounterDirector.Instance != null &&
                                    BossEncounterDirector.Instance.IsBossFightOrIntroActive;
                 if (!inBossFight && Keyboard.current.rKey.wasPressedThisFrame)
                     _resetQueued = true;
+#endif
 
                 if (Keyboard.current.spaceKey.wasPressedThisFrame)
                     _splitQueued = true;

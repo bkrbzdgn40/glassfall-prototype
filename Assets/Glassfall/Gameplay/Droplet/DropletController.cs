@@ -171,18 +171,38 @@ namespace Glassfall.Gameplay.Droplet
 
             _wetnessSensor?.Refresh(_body.position);
 
+            // While Avalanche Rush is active, let AvalancheRushSystem drive the high-speed hydro-comet velocity
+            // without DropletMovement clamping it back down to normal MaxSpeed.
+            if (Glassfall.Gameplay.Surface.AvalancheRushSystem.IsAnyRushActive)
+                return;
+
             // Unity'nin bir onceki fizik adiminda temaslara gore cozdugu
             // gercek hizi temel al. Boylece duvara dogru hiz birikmez ve
             // teget bilesen duvar boyunca kaymaya devam eder.
+            float speedMult = SurfaceSpeedMultiplier * WetnessSpeedMultiplier *
+                FormSpeedMultiplier * _metaMoveSpeedMultiplier;
+            Vector2 prevVelocity = _body.linearVelocity;
+            float prevSpeed = prevVelocity.magnitude;
+            float normalMaxSpeed = _movement.GetEffectiveMaxSpeed(speedMult);
+
             Vector2 nextVelocity = _movement.Step(
-                _body.linearVelocity,
+                prevVelocity,
                 command.MoveDirection * _movementInputPolarity,
                 dt,
-                SurfaceSpeedMultiplier * WetnessSpeedMultiplier *
-                FormSpeedMultiplier * _metaMoveSpeedMultiplier,
+                speedMult,
                 SurfaceDragMultiplier * WetnessDragMultiplier,
                 SurfaceAccelerationMultiplier,
                 SurfaceResponseMultiplier);
+
+            // Preserve external knockback impulses smoothly instead of truncating them in 1 physics frame.
+            if (prevSpeed > normalMaxSpeed * 1.15f)
+            {
+                float decayedSpeed = Mathf.MoveTowards(prevSpeed, normalMaxSpeed, 18f * dt);
+                Vector2 dir = nextVelocity.sqrMagnitude > 0.001f
+                    ? Vector2.Lerp(prevVelocity / prevSpeed, nextVelocity.normalized, 0.25f).normalized
+                    : prevVelocity / prevSpeed;
+                nextVelocity = dir * decayedSpeed;
+            }
 
             _body.linearVelocity = nextVelocity;
         }

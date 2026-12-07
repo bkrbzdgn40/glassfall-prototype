@@ -21,10 +21,15 @@ namespace Glassfall.Presentation
             CacheSources();
 
             if (_mergeSystem != null)
+            {
+                _mergeSystem.DropletMerged -= HandleCollect;
                 _mergeSystem.DropletMerged += HandleCollect;
+            }
 
             if (_splitSystem != null)
             {
+                _splitSystem.SplitPerformed -= HandleSplit;
+                _splitSystem.ReMergePerformed -= HandleReMerge;
                 _splitSystem.SplitPerformed += HandleSplit;
                 _splitSystem.ReMergePerformed += HandleReMerge;
             }

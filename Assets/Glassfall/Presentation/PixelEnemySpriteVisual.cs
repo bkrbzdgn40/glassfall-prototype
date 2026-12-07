@@ -22,13 +22,25 @@ namespace Glassfall.Presentation
 
         private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>(8);
         private static readonly Dictionary<Sprite, Sprite[]> ChunkCache = new Dictionary<Sprite, Sprite[]>(8);
+        private static Material _sharedUnlitMat;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            SpriteCache.Clear();
+            ChunkCache.Clear();
+            if (_sharedUnlitMat != null)
+            {
+                Object.DestroyImmediate(_sharedUnlitMat);
+                _sharedUnlitMat = null;
+            }
+        }
 
         private PixelEnemyArchetype _archetype;
         private float _worldSize = 1.0f;
         private float _worldSizeMultiplier = 1.0f;
         private GameObject _visualChild;
         private SpriteRenderer _renderer;
-        private Material _unlitMat;
         private Sprite _frame0;
         private Sprite _frame1;
 
@@ -48,8 +60,13 @@ namespace Glassfall.Presentation
             if (source == null || source.texture == null)
                 return null;
 
-            if (ChunkCache.TryGetValue(source, out Sprite[] cached) && cached != null && cached.Length == 4)
+            if (ChunkCache.TryGetValue(source, out Sprite[] cached) &&
+                cached != null &&
+                cached.Length == 4 &&
+                cached[0] != null)
+            {
                 return cached;
+            }
 
             Texture2D tex = source.texture;
             Rect r = source.rect;
@@ -111,10 +128,17 @@ namespace Glassfall.Presentation
             _renderer.color = c;
         }
 
-        private void OnDestroy()
+        private static Material GetSharedUnlitMaterial()
         {
-            if (_unlitMat != null)
-                Destroy(_unlitMat);
+            if (_sharedUnlitMat != null)
+                return _sharedUnlitMat;
+
+            Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+            if (shader == null)
+                shader = Shader.Find("Sprites/Default");
+            if (shader != null)
+                _sharedUnlitMat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            return _sharedUnlitMat;
         }
 
         private void LateUpdate()
@@ -186,17 +210,14 @@ namespace Glassfall.Presentation
             if (_visualChild != null)
                 return;
 
-            Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-            if (shader == null)
-                shader = Shader.Find("Sprites/Default");
-            _unlitMat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-
             _visualChild = new GameObject("PixelEnemySprite");
             _visualChild.transform.SetParent(transform, false);
             _visualChild.transform.localPosition = new Vector3(0f, 0f, -0.04f);
 
             _renderer = _visualChild.AddComponent<SpriteRenderer>();
-            _renderer.sharedMaterial = _unlitMat;
+            Material sharedMat = GetSharedUnlitMaterial();
+            if (sharedMat != null)
+                _renderer.sharedMaterial = sharedMat;
             if (SortingLayer.NameToID(DropletsSortingLayerName) != 0)
             {
                 _renderer.sortingLayerName = DropletsSortingLayerName;

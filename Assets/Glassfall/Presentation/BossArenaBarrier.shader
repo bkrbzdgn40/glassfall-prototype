@@ -144,17 +144,18 @@ Shader "Glassfall/BossArenaBarrier"
                 float angFromStart = AngularDist(angle, _SealStartAngle) / BARRIER_PI; // 0..1
                 float sweepHead = _SealProgress * 1.08;
                 float sealReveal = 1.0 - smoothstep(sweepHead - 0.08, sweepHead + 0.04, angFromStart);
-                float ignitionFront = exp(-pow((angFromStart - sweepHead) * 14.0, 2.0)) * step(_SealProgress, 0.995) * step(0.01, _SealProgress);
+                float dIgnition = (angFromStart - sweepHead) * 14.0;
+                float ignitionFront = exp(-(dIgnition * dIgnition)) * step(_SealProgress, 0.995) * step(0.01, _SealProgress);
 
                 if (sealReveal <= 0.001 && ignitionFront <= 0.001)
                     return half4(0, 0, 0, 0);
 
                 // Local player proximity & direct bounce hit response along the perimeter
-                float hitAngDist = AngularDist(angle, _HitAngle);
-                float hitLocal = exp(-pow(hitAngDist * 3.4, 2.0)) * _HitFlash;
+                float hitAngDist = AngularDist(angle, _HitAngle) * 3.4;
+                float hitLocal = exp(-(hitAngDist * hitAngDist)) * _HitFlash;
 
-                float playerAngDist = AngularDist(angle, _PlayerAngle);
-                float playerLocal = exp(-pow(playerAngDist * 2.8, 2.0)) * _PlayerProximity;
+                float playerAngDist = AngularDist(angle, _PlayerAngle) * 2.8;
+                float playerLocal = exp(-(playerAngDist * playerAngDist)) * _PlayerProximity;
 
                 float localExcite = saturate(hitLocal * 1.25 + playerLocal * 0.55 + ignitionFront * 1.15);
 
@@ -211,8 +212,10 @@ Shader "Glassfall/BossArenaBarrier"
                     float plasmaTongues = flameNoise * (0.095 + _Enrage01 * 0.05 + localExcite * 0.065);
 
                     // Twin laser rails + licking plasma flames between them
-                    float railInner = exp(-pow((dr + 0.004) / (0.012 + localExcite * 0.008), 2.0));
-                    float railOuter = exp(-pow((dr - 0.048) / 0.014, 2.0));
+                    float dRailInner = (dr + 0.004) / (0.012 + localExcite * 0.008);
+                    float dRailOuter = (dr - 0.048) / 0.014;
+                    float railInner = exp(-(dRailInner * dRailInner));
+                    float railOuter = exp(-(dRailOuter * dRailOuter));
                     float flameBody = smoothstep(-0.025 - plasmaTongues * 0.38, 0.010, dr) *
                                       (1.0 - smoothstep(0.02, 0.14 + plasmaTongues, dr));
 
@@ -248,7 +251,8 @@ Shader "Glassfall/BossArenaBarrier"
 
                     // Crackling storm-lightning arc racing along the fire perimeter!
                     float boltOffset = (PolarFbm(angle * 2.0 + t * 1.8, t * 2.2, 4.5, 2.0, 3.2) - 0.5) * 0.055;
-                    float bolt = exp(-pow((dr - 0.018 - boltOffset) / 0.0085, 2.0)) *
+                    float dBolt = (dr - 0.018 - boltOffset) / 0.0085;
+                    float bolt = exp(-(dBolt * dBolt)) *
                                  saturate(0.35 + 0.95 * sin(angle * 9.0 - t * 14.0));
 
                     // Dark smoky scorch veil outside the fire ring so the arena feels truly trapped in fire

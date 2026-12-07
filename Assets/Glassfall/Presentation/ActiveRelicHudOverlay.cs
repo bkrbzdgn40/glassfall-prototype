@@ -17,7 +17,15 @@ namespace Glassfall.Presentation
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
-            _relicIcons = null;
+            if (_relicIcons != null)
+            {
+                for (int i = 0; i < _relicIcons.Length; i++)
+                {
+                    if (_relicIcons[i] != null)
+                        Object.DestroyImmediate(_relicIcons[i]);
+                }
+                _relicIcons = null;
+            }
         }
 
         private ActiveRelicController _relicController;

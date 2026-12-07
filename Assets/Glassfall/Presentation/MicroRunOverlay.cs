@@ -196,16 +196,20 @@ namespace Glassfall.Presentation
             }
         }
 
+        private float _levelUpToastDuration = 2.4f;
+
         private void HandleMetaLevelUp(int newLevel, int levelsGained)
         {
-            _levelUpToastRemaining = 2.4f;
+            _levelUpToastDuration = 2.4f;
+            _levelUpToastRemaining = _levelUpToastDuration;
             int points = Mathf.Max(1, levelsGained);
             _cachedToastLabel = $"★ SEVİYE {newLevel}!   +{points} YETENEK PUANI";
         }
 
         private void HandleLiquidFormUnlocked(LiquidFormId unlockedForm)
         {
-            _levelUpToastRemaining = 3.0f;
+            _levelUpToastDuration = 3.0f;
+            _levelUpToastRemaining = _levelUpToastDuration;
             string formName = LiquidFormRules.GetSpec(unlockedForm).DisplayNameTr;
             _cachedToastLabel = $"★ YENİ SIVI FORMU AÇILDI: {formName}!";
         }
@@ -235,15 +239,16 @@ namespace Glassfall.Presentation
                 _toastStyle.normal.textColor = Color.white;
             }
 
+            float elapsedToast = Mathf.Max(0f, _levelUpToastDuration - _levelUpToastRemaining);
             float alpha = Mathf.Clamp01(Mathf.Min(
-                (2.4f - _levelUpToastRemaining) / 0.18f,
+                elapsedToast / 0.18f,
                 _levelUpToastRemaining / 0.45f));
             float slideY = (1f - alpha) * 10f;
             float toastW = Mathf.Min(356f, Screen.width - 40f);
             const float toastH = 34f;
             Rect rect = new Rect(
                 (Screen.width - toastW) * 0.5f,
-                Mathf.Max(80f, Screen.height - 96f + slideY),
+                Mathf.Max(80f, Screen.height - 144f + slideY),
                 toastW,
                 toastH);
 
@@ -359,7 +364,7 @@ namespace Glassfall.Presentation
                 Color hintCol = new Color(0.36f, 0.98f, 0.88f, 1f);
                 GlassUiTheme.DrawGlassPill(hintRect, hintCol, 0.95f, 0.16f);
                 GUI.color = new Color(0.92f, 1f, 0.98f, 0.96f);
-                GUI.Label(hintRect, "REZONANS NODU ÜSTÜNDE BÖLÜN  [SPACE / SOL TIK]", _microHudHintStyle);
+                GUI.Label(hintRect, "REZONANS NODUNDA BÖLÜN  [SPACE]", _microHudHintStyle);
             }
             else if (runController.IsWaveAssaultActive)
             {
@@ -404,17 +409,20 @@ namespace Glassfall.Presentation
                     waveAccent);
             }
 
-            if (runController.Phase == MicroRunPhase.Encounter &&
+            bool hasRoomBuffBadge = runController.Phase == MicroRunPhase.Encounter &&
                 (runController.ActiveEncounterRoomBuff == BranchRoomType.EliteStormWave ||
-                 runController.ActiveEncounterRoomBuff == BranchRoomType.PrismSurge))
+                 runController.ActiveEncounterRoomBuff == BranchRoomType.PrismSurge);
+            float roomBuffBottomY = runController.IsWaveAssaultActive ? 68f : 18f;
+            if (hasRoomBuffBadge)
             {
                 BranchRoomSpec roomSpec = BranchRoomRules.GetSpec(runController.ActiveEncounterRoomBuff);
-                float badgeW = 240f;
-                float badgeY = runController.IsWaveAssaultActive ? 68f : 18f;
+                float badgeW = 248f;
+                float badgeY = roomBuffBottomY;
                 Rect badgeRect = new Rect((Screen.width - badgeW) * 0.5f, badgeY, badgeW, 24f);
                 GlassUiTheme.DrawGlassPill(badgeRect, roomSpec.AccentColor, 0.92f, 0.24f);
                 GUI.color = new Color(0.98f, 0.99f, 1f, 0.96f);
                 GUI.Label(badgeRect, roomSpec.HudBadgeTr, _microHudHintStyle);
+                roomBuffBottomY = badgeRect.yMax + 8f;
             }
 
             if (runController.MiniBossAlertRemaining > 0.01f)
@@ -424,7 +432,8 @@ namespace Glassfall.Presentation
                 float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 14f);
                 float alertW = Mathf.Min(380f, Screen.width - 40f);
                 const float alertH = 30f;
-                Rect alertRect = new Rect((Screen.width - alertW) * 0.5f, 76f, alertW, alertH);
+                float alertY = Mathf.Max(76f, roomBuffBottomY);
+                Rect alertRect = new Rect((Screen.width - alertW) * 0.5f, alertY, alertW, alertH);
                 Color alertCol = Color.Lerp(
                     new Color(1f, 0.56f, 0.18f, alertAlpha),
                     new Color(1f, 0.88f, 0.32f, alertAlpha),

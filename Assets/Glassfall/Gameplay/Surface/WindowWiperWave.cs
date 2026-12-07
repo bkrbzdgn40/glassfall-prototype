@@ -123,6 +123,9 @@ namespace Glassfall.Gameplay.Surface
 
         private void Update()
         {
+            if (PauseMenuOverlay.IsPaused || Time.timeScale <= 0.001f)
+                return;
+
             if (!CanRunWiper())
             {
                 if (_state != WiperState.Idle)

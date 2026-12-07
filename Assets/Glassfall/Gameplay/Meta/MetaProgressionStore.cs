@@ -6,9 +6,13 @@ namespace Glassfall.Gameplay.Meta
     public static class MetaProgressionStore
     {
         public const string PlayerPrefsKey = "Glassfall_MetaProfile_V1";
+        public const string BackupPlayerPrefsKey = "Glassfall_MetaProfile_V1_Backup";
+        public const string CorruptRawPlayerPrefsKey = "Glassfall_MetaProfile_V1_CorruptRaw";
 
         private static MetaProgressionProfile _cachedProfile;
         private static bool _usingTestOverride;
+        private static bool _hasUnsavedChanges;
+        private static bool _quittingHookRegistered;
         private static int _runXpEarned;
         private static int _runLevelsGained;
         private static int _runNewlyUnlockedFormsMask;
@@ -35,13 +39,34 @@ namespace Glassfall.Gameplay.Meta
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
+            if (_quittingHookRegistered)
+            {
+                Application.quitting -= FlushUnsavedChangesOnQuit;
+                _quittingHookRegistered = false;
+            }
             _cachedProfile = null;
             _usingTestOverride = false;
+            _hasUnsavedChanges = false;
             _runXpEarned = 0;
             _runLevelsGained = 0;
             _runNewlyUnlockedFormsMask = 0;
             LevelUpOccurred = null;
             LiquidFormUnlocked = null;
+        }
+
+        private static void EnsureQuittingHook()
+        {
+            if (_quittingHookRegistered || _usingTestOverride)
+                return;
+
+            _quittingHookRegistered = true;
+            Application.quitting += FlushUnsavedChangesOnQuit;
+        }
+
+        private static void FlushUnsavedChangesOnQuit()
+        {
+            if (_hasUnsavedChanges && !_usingTestOverride && _cachedProfile != null)
+                Save();
         }
 
         public static void ResetRunTracking()
@@ -68,7 +93,12 @@ namespace Glassfall.Gameplay.Meta
             int actualAdded = Mathf.Max(0, profile.TotalXp - xpBefore);
             MetaSkillTreeRules.SyncLevelFromTotalXp(profile);
 
-            _runXpEarned += scaledXp;
+            if (actualAdded > 0)
+            {
+                _runXpEarned += actualAdded;
+                _hasUnsavedChanges = true;
+                EnsureQuittingHook();
+            }
 
             int levelsGained = Mathf.Max(0, profile.Level - levelBefore);
             if (levelsGained > 0)
@@ -79,10 +109,10 @@ namespace Glassfall.Gameplay.Meta
 
             NotifyNewlyUnlockedForms(profile, unlockedBefore);
 
-            if (flushToDisk)
+            if (flushToDisk && actualAdded > 0)
                 Save();
 
-            return actualAdded > 0 ? actualAdded : scaledXp;
+            return actualAdded;
         }
 
         public static void RecordWorldBossDefeated(int worldIndex)
@@ -139,13 +169,32 @@ namespace Glassfall.Gameplay.Meta
             if (_usingTestOverride || _cachedProfile == null)
                 return;
 
-            _cachedProfile.EnsureValid();
-            string json = JsonUtility.ToJson(_cachedProfile);
-            PlayerPrefs.SetString(PlayerPrefsKey, json);
-            PlayerPrefs.Save();
+            try
+            {
+                _cachedProfile.EnsureValid();
+                string json = JsonUtility.ToJson(_cachedProfile);
+                if (PlayerPrefs.HasKey(PlayerPrefsKey))
+                {
+                    string prev = PlayerPrefs.GetString(PlayerPrefsKey, string.Empty);
+                    if (!string.IsNullOrWhiteSpace(prev))
+                        PlayerPrefs.SetString(BackupPlayerPrefsKey, prev);
+                }
+                PlayerPrefs.SetString(PlayerPrefsKey, json);
+                PlayerPrefs.Save();
+                _hasUnsavedChanges = false;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[MetaProgressionStore] Failed to save profile: {ex.Message}");
+            }
         }
 
         public static MetaProgressionProfile DeserializeOrDefault(string json)
+        {
+            return DeserializeOrDefaultWithBackup(json, null);
+        }
+
+        public static MetaProgressionProfile DeserializeOrDefaultWithBackup(string json, string backupJson)
         {
             if (string.IsNullOrWhiteSpace(json))
             {
@@ -162,8 +211,26 @@ namespace Glassfall.Gameplay.Meta
                 parsed.EnsureValid();
                 return parsed;
             }
-            catch
+            catch (Exception ex)
             {
+                Debug.LogWarning($"[MetaProgressionStore] Corrupted profile JSON encountered ({ex.Message}); attempting backup recovery.");
+                if (!string.IsNullOrWhiteSpace(backupJson))
+                {
+                    try
+                    {
+                        MetaProgressionProfile recovered = JsonUtility.FromJson<MetaProgressionProfile>(backupJson);
+                        if (recovered != null)
+                        {
+                            recovered.EnsureValid();
+                            return recovered;
+                        }
+                    }
+                    catch
+                    {
+                        // Fall through to clean default below
+                    }
+                }
+
                 MetaProgressionProfile fallback = new MetaProgressionProfile();
                 fallback.EnsureValid();
                 return fallback;
@@ -192,7 +259,26 @@ namespace Glassfall.Gameplay.Meta
         private static MetaProgressionProfile LoadFromDisk()
         {
             string raw = PlayerPrefs.GetString(PlayerPrefsKey, string.Empty);
-            return DeserializeOrDefault(raw);
+            string backup = PlayerPrefs.GetString(BackupPlayerPrefsKey, string.Empty);
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                try
+                {
+                    MetaProgressionProfile parsed = JsonUtility.FromJson<MetaProgressionProfile>(raw);
+                    if (parsed != null)
+                    {
+                        parsed.EnsureValid();
+                        return parsed;
+                    }
+                }
+                catch
+                {
+                    // Preserve raw corrupted payload for diagnostics before attempting backup recovery.
+                    PlayerPrefs.SetString(CorruptRawPlayerPrefsKey, raw);
+                    PlayerPrefs.Save();
+                }
+            }
+            return DeserializeOrDefaultWithBackup(raw, backup);
         }
     }
 }

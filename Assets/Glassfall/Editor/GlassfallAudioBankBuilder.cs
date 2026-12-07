@@ -148,6 +148,11 @@ namespace Glassfall.Editor
 
             EnsureShaderAlwaysIncluded("Glassfall/BossArenaBarrier");
             EnsureShaderAlwaysIncluded("Glassfall/UiPrismBladeLiquid");
+            EnsureShaderAlwaysIncluded("Glassfall/BossRevealSprite");
+            EnsureShaderAlwaysIncluded("Glassfall/NeonVideoBackground");
+            EnsureShaderAlwaysIncluded("Glassfall/DirtyGlass");
+            EnsureShaderAlwaysIncluded("Glassfall/VideoBackgroundBlur");
+            EnsureShaderAlwaysIncluded("Glassfall/WetnessTrail");
 
             if (logSummary)
                 Debug.Log($"[Glassfall] Synced all audio clips (SFX + Skins + Enemies + Music + Boss) to {BankAssetPath}.");

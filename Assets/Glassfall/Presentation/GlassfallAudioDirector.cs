@@ -1,6 +1,7 @@
 using Glassfall.Gameplay.Meta;
 using Glassfall.Gameplay.Run;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Glassfall.Presentation
 {
@@ -34,7 +35,11 @@ namespace Glassfall.Presentation
 
         public static float MasterVolume
         {
-            get => GetOrCreate() != null ? GetOrCreate().masterVolume : 0.90f;
+            get
+            {
+                GlassfallAudioDirector dir = GetOrCreate();
+                return dir != null ? dir.masterVolume : 0.90f;
+            }
             set
             {
                 GlassfallAudioDirector dir = GetOrCreate();
@@ -47,7 +52,11 @@ namespace Glassfall.Presentation
 
         public static float MusicVolume
         {
-            get => GetOrCreate() != null ? GetOrCreate().musicVolume : 0.58f;
+            get
+            {
+                GlassfallAudioDirector dir = GetOrCreate();
+                return dir != null ? dir.musicVolume : 0.58f;
+            }
             set
             {
                 GlassfallAudioDirector dir = GetOrCreate();
@@ -59,7 +68,11 @@ namespace Glassfall.Presentation
 
         public static float RainVolume
         {
-            get => GetOrCreate() != null ? GetOrCreate().rainLoopVolume : 0.28f;
+            get
+            {
+                GlassfallAudioDirector dir = GetOrCreate();
+                return dir != null ? dir.rainLoopVolume : 0.28f;
+            }
             set
             {
                 GlassfallAudioDirector dir = GetOrCreate();
@@ -71,7 +84,11 @@ namespace Glassfall.Presentation
 
         public static float SfxVolume
         {
-            get => GetOrCreate() != null ? GetOrCreate().sfxVolume : 0.85f;
+            get
+            {
+                GlassfallAudioDirector dir = GetOrCreate();
+                return dir != null ? dir.sfxVolume : 0.85f;
+            }
             set
             {
                 GlassfallAudioDirector dir = GetOrCreate();
@@ -107,6 +124,7 @@ namespace Glassfall.Presentation
         private float _lastPopAt = -10f;
         private float _lastPlipAt = -10f;
         private float _lastHeatSizzleAt = -10f;
+        private float _lastEnemyShatterAt = -10f;
         private int _lastPlipIndex = -1;
         private int _lastBubblePopIndex = -1;
 
@@ -208,7 +226,7 @@ namespace Glassfall.Presentation
             _bgmSourceB.volume = 0f;
             _activeBgmSource = _bgmSourceA;
 
-            _sfxPool = new AudioSource[4];
+            _sfxPool = new AudioSource[12];
             for (int i = 0; i < _sfxPool.Length; i++)
             {
                 AudioSource src = gameObject.AddComponent<AudioSource>();
@@ -236,7 +254,7 @@ namespace Glassfall.Presentation
             _bossMusicSource.spatialBlend = 0f;
             _bossMusicSource.volume = 0f;
 
-            _bossSfxPool = new AudioSource[4];
+            _bossSfxPool = new AudioSource[10];
             for (int i = 0; i < _bossSfxPool.Length; i++)
             {
                 AudioSource src = gameObject.AddComponent<AudioSource>();
@@ -246,11 +264,27 @@ namespace Glassfall.Presentation
                 _bossSfxPool[i] = src;
             }
 
+            SceneManager.sceneLoaded += HandleSceneLoaded;
             StartRainLoopIfAvailable();
+        }
+
+        private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            _cachedRunController = null;
+            _nextRunLookupTime = 0f;
+            _bossMusicActive = false;
+            _bossMusicEnraged = false;
+            _bossRumbleTargetIntensity = 0f;
+            _bossBarrierTargetIntensity = 0f;
+            if (_bossRumbleSource != null && _bossRumbleSource.isPlaying)
+                _bossRumbleSource.Stop();
+            if (_bossBarrierSource != null && _bossBarrierSource.isPlaying)
+                _bossBarrierSource.Stop();
         }
 
         private void OnDestroy()
         {
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
             if (_instance == this)
                 _instance = null;
         }
@@ -272,7 +306,8 @@ namespace Glassfall.Presentation
 
             if (_rainSource != null && _rainSource.isPlaying)
             {
-                float targetVol = rainLoopVolume * masterVolume * _rainDuckMultiplier * (paused ? 0.45f : 1f);
+                // AudioListener.volume already applies masterVolume globally (avoid double masterVolume^2 attenuation).
+                float targetVol = rainLoopVolume * _rainDuckMultiplier * (paused ? 0.45f : 1f);
                 _rainSource.volume = Mathf.MoveTowards(_rainSource.volume, targetVol, dt * 2.5f);
             }
 
@@ -280,16 +315,16 @@ namespace Glassfall.Presentation
 
             if (_bossRumbleSource != null)
             {
-                float targetRumble = _bossRumbleTargetIntensity * 0.52f * sfxVolume * masterVolume * (paused ? 0.2f : 1f);
-                _bossRumbleSource.volume = Mathf.MoveTowards(_bossRumbleSource.volume, targetRumble, dt * 2.4f);
+                float targetRumble = paused ? 0f : _bossRumbleTargetIntensity * 0.52f * sfxVolume;
+                _bossRumbleSource.volume = Mathf.MoveTowards(_bossRumbleSource.volume, targetRumble, dt * (paused ? 8f : 2.4f));
                 if (_bossRumbleTargetIntensity <= 0.001f && _bossRumbleSource.volume <= 0.002f && _bossRumbleSource.isPlaying)
                     _bossRumbleSource.Stop();
             }
 
             if (_bossBarrierSource != null)
             {
-                float targetBarrier = _bossBarrierTargetIntensity * 0.26f * sfxVolume * masterVolume * (paused ? 0.15f : 1f);
-                _bossBarrierSource.volume = Mathf.MoveTowards(_bossBarrierSource.volume, targetBarrier, dt * 1.9f);
+                float targetBarrier = paused ? 0f : _bossBarrierTargetIntensity * 0.26f * sfxVolume;
+                _bossBarrierSource.volume = Mathf.MoveTowards(_bossBarrierSource.volume, targetBarrier, dt * (paused ? 8f : 1.9f));
                 float targetBarrierPitch = _bossMusicEnraged ? 1.12f : 1.0f;
                 _bossBarrierSource.pitch = Mathf.MoveTowards(_bossBarrierSource.pitch, targetBarrierPitch, dt * 0.45f);
                 if (_bossBarrierTargetIntensity <= 0.001f && _bossBarrierSource.volume <= 0.002f && _bossBarrierSource.isPlaying)
@@ -300,7 +335,7 @@ namespace Glassfall.Presentation
             {
                 float baseBossMusicVol = _bossMusicEnraged ? 0.68f : 0.58f;
                 float targetMusic = _bossMusicActive
-                    ? baseBossMusicVol * musicVolume * masterVolume * (paused ? 0.30f : 1f)
+                    ? baseBossMusicVol * musicVolume * (paused ? 0.30f : 1f)
                     : 0f;
                 _bossMusicSource.volume = Mathf.MoveTowards(_bossMusicSource.volume, targetMusic, dt * _bossMusicFadeRate);
                 float targetPitch = _bossMusicEnraged ? 1.05f : 1.0f;
@@ -340,7 +375,7 @@ namespace Glassfall.Presentation
             if (_activeBgmSource != null)
             {
                 float targetVol = _currentBgmClip != null
-                    ? trackGain * musicVolume * masterVolume * (paused ? 0.32f : 1f)
+                    ? trackGain * musicVolume * (paused ? 0.32f : 1f)
                     : 0f;
                 _activeBgmSource.volume = Mathf.MoveTowards(_activeBgmSource.volume, targetVol, dt * fadeSpeed);
                 if (_currentBgmClip == null && _activeBgmSource.volume <= 0.002f && _activeBgmSource.isPlaying)
@@ -403,8 +438,30 @@ namespace Glassfall.Presentation
                 return;
 
             _rainSource.clip = _bank.rainOnGlassLoop;
-            _rainSource.volume = rainLoopVolume * masterVolume;
+            _rainSource.volume = rainLoopVolume;
             _rainSource.Play();
+        }
+
+        private static AudioSource PickPoolSource(AudioSource[] pool, ref int cursor)
+        {
+            if (pool == null || pool.Length == 0)
+                return null;
+
+            // Prefer an idle AudioSource so changing src.pitch never bends an already-playing voice tail.
+            for (int i = 0; i < pool.Length; i++)
+            {
+                int idx = (cursor + i) % pool.Length;
+                AudioSource candidate = pool[idx];
+                if (candidate != null && !candidate.isPlaying)
+                {
+                    cursor = (idx + 1) % pool.Length;
+                    return candidate;
+                }
+            }
+
+            AudioSource fallback = pool[cursor % pool.Length];
+            cursor = (cursor + 1) % pool.Length;
+            return fallback;
         }
 
         private void PlayOneShotClip(AudioClip clip, float volumeScale, float pitchMin, float pitchMax)
@@ -412,13 +469,12 @@ namespace Glassfall.Presentation
             if (clip == null || _sfxPool == null || _sfxPool.Length == 0 || Application.isBatchMode)
                 return;
 
-            AudioSource src = _sfxPool[_sfxPoolCursor % _sfxPool.Length];
-            _sfxPoolCursor = (_sfxPoolCursor + 1) % _sfxPool.Length;
+            AudioSource src = PickPoolSource(_sfxPool, ref _sfxPoolCursor);
             if (src == null)
                 return;
 
             src.pitch = Random.Range(pitchMin, pitchMax);
-            src.PlayOneShot(clip, Mathf.Clamp01(volumeScale * sfxVolume * masterVolume));
+            src.PlayOneShot(clip, Mathf.Clamp01(volumeScale * sfxVolume));
         }
 
         public static bool PlayCollectPlip(float basePitch = 1f, float volumeScale = 0.62f)
@@ -729,6 +785,10 @@ namespace Glassfall.Presentation
                 return;
             }
 
+            if (Time.unscaledTime - dir._lastEnemyShatterAt < 0.055f)
+                return;
+            dir._lastEnemyShatterAt = Time.unscaledTime;
+
             AudioClip clip = dir._bank.enemyShatter;
             float vol = 0.74f;
             float pMin = 0.95f;
@@ -855,6 +915,13 @@ namespace Glassfall.Presentation
             if (dir == null || dir._bank == null)
                 return;
 
+            if (!isBoss)
+            {
+                if (Time.unscaledTime - dir._lastEnemyShatterAt < 0.055f)
+                    return;
+                dir._lastEnemyShatterAt = Time.unscaledTime;
+            }
+
             float vol = isBoss ? 1.0f : 0.72f;
             float pMin = isBoss ? 0.82f : 0.96f;
             float pMax = isBoss ? 0.92f : 1.12f;
@@ -979,7 +1046,7 @@ namespace Glassfall.Presentation
             if (clip == null)
                 return;
 
-            bool restart = dir._bossMusicWorldIndex != worldIndex || !dir._bossMusicSource.isPlaying;
+            bool restart = !dir._bossMusicActive || dir._bossMusicWorldIndex != worldIndex || !dir._bossMusicSource.isPlaying;
             dir._bossMusicWorldIndex = worldIndex;
             dir._bossMusicActive = true;
             dir._bossMusicEnraged = false;
@@ -990,7 +1057,7 @@ namespace Glassfall.Presentation
             {
                 dir._bossMusicSource.time = 0f;
                 dir._bossMusicSource.pitch = 1f;
-                dir._bossMusicSource.volume = Mathf.Clamp01(0.28f * dir.musicVolume * dir.masterVolume);
+                dir._bossMusicSource.volume = Mathf.Clamp01(0.28f * dir.musicVolume);
                 dir._bossMusicSource.Play();
             }
         }
@@ -1028,15 +1095,14 @@ namespace Glassfall.Presentation
             if (dir == null || dir._bossSfxPool == null || dir._bossSfxPool.Length == 0)
                 return;
 
-            AudioSource src = dir._bossSfxPool[dir._bossSfxPoolCursor % dir._bossSfxPool.Length];
-            dir._bossSfxPoolCursor = (dir._bossSfxPoolCursor + 1) % dir._bossSfxPool.Length;
+            AudioSource src = PickPoolSource(dir._bossSfxPool, ref dir._bossSfxPoolCursor);
             if (src == null)
                 return;
 
             src.pitch = Random.Range(pitchMin, pitchMax);
             src.PlayOneShot(
                 clip,
-                Mathf.Clamp01(volumeScale * dir.sfxVolume * dir.masterVolume));
+                Mathf.Clamp01(volumeScale * dir.sfxVolume));
         }
     }
 }

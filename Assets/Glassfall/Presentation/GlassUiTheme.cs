@@ -66,8 +66,14 @@ namespace Glassfall.Presentation
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetRuntimeShaderCache()
         {
-            _bladeLiquidMat = null;
+            if (_bladeLiquidMat != null)
+            {
+                Object.DestroyImmediate(_bladeLiquidMat);
+                _bladeLiquidMat = null;
+            }
             _bladeShaderChecked = false;
+            _panelStyle = null;
+            _cardButtonStyle = null;
             ButtonHoverCache.Clear();
             ActiveDrops.Clear();
             ActiveRipples.Clear();

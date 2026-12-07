@@ -45,15 +45,11 @@ namespace Glassfall.Presentation
 
         private bool _isPaused;
         private bool _showSettings;
-        private float _savedTimeScale = 1f;
         private bool _savedBuildInputBlocked;
         private float _fade;
         private Vector2 _upgradesScrollPos;
 
-        private static Texture2D _panelTex;
-        private static Texture2D _pillTex;
         private static Texture2D _softGlowTex;
-        private static Texture2D _dropDotTex;
 
         private GUIStyle _overlineStyle;
         private GUIStyle _titleStyle;
@@ -126,12 +122,15 @@ namespace Glassfall.Presentation
         {
             if (_isPaused)
                 SetPaused(false);
+            else
+                TimeScaleArbiter.ClearLayer(TimeScaleLayer.Pause);
         }
 
         private void OnDestroy()
         {
             if (_isPaused)
                 SetPaused(false);
+            TimeScaleArbiter.ClearLayer(TimeScaleLayer.Pause);
             IsPaused = false;
         }
 
@@ -154,7 +153,16 @@ namespace Glassfall.Presentation
 
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
-                SetPaused(!_isPaused);
+                if (_isPaused && _showSettings)
+                {
+                    GlassfallAudioDirector.PlayDropletPop(0.75f, 0.95f);
+                    PlayerPrefs.Save();
+                    _showSettings = false;
+                }
+                else
+                {
+                    SetPaused(!_isPaused);
+                }
             }
 
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
@@ -183,6 +191,11 @@ namespace Glassfall.Presentation
             }
             else
             {
+                if (_showSettings)
+                {
+                    PlayerPrefs.Save();
+                    _showSettings = false;
+                }
                 TimeScaleArbiter.ClearLayer(TimeScaleLayer.Pause);
                 if (buildController != null)
                     buildController.InputBlocked = _savedBuildInputBlocked;
@@ -215,9 +228,9 @@ namespace Glassfall.Presentation
             GUI.color = new Color(0.22f, 0.88f, 0.96f, 0.09f * ease);
             GUI.DrawTexture(new Rect(sw * 0.36f, sh * 0.04f, sw * 0.64f, sh * 0.92f), _softGlowTex);
 
-            float marginX = Mathf.Clamp(sw * 0.042f, 24f, 60f);
-            float marginY = Mathf.Clamp(sh * 0.055f, 22f, 56f);
-            float contentH = Mathf.Max(380f, sh - marginY * 2f);
+            float marginX = Mathf.Clamp(sw * 0.042f, 18f, 60f);
+            float marginY = Mathf.Clamp(sh * 0.048f, 16f, 52f);
+            float contentH = Mathf.Max(280f, sh - marginY * 2f);
             float gapX = Mathf.Clamp(sw * 0.026f, 18f, 38f);
 
             float leftW = Mathf.Clamp(sw * 0.28f, 290f, 360f);
@@ -410,7 +423,7 @@ namespace Glassfall.Presentation
             y += 12f;
 
             const float legendHeight = 68f;
-            float listHeight = Mathf.Max(84f, panel.yMax - pad - legendHeight - y - 10f);
+            float listHeight = Mathf.Max(48f, panel.yMax - pad - legendHeight - y - 10f);
             Rect listArea = new Rect(innerX, y, innerW, listHeight);
 
             if (upgrades.Length == 0)
@@ -650,13 +663,14 @@ namespace Glassfall.Presentation
             GUI.Label(new Rect(x, y, width, 18f), $"{label}  ·  {Mathf.RoundToInt(current * 100f)}%", _sliderLabelStyle);
             y += 20f;
 
-            // Live liquid vial visual track with transparent interactive slider overlay
+            // Live liquid vial visual track with invisible interactive slider + clean diamond thumb
             Rect barRect = new Rect(x, y + 3f, width, 12f);
             GUI.color = new Color(1f, 1f, 1f, alpha);
             GlassUiTheme.DrawGlassBar(barRect, current, GlassUiTheme.RefractiveAqua);
 
-            GUI.color = new Color(GlassUiTheme.ChampagneGold.r, GlassUiTheme.ChampagneGold.g, GlassUiTheme.ChampagneGold.b, 0.72f * alpha);
-            float next = GUI.HorizontalSlider(new Rect(x, y, width, 18f), current, 0f, 1f);
+            float next = GUI.HorizontalSlider(new Rect(x, y, width, 18f), current, 0f, 1f, GUIStyle.none, GUIStyle.none);
+            float thumbX = x + Mathf.Clamp01(next) * Mathf.Max(1f, width - 12f);
+            GlassUiTheme.DrawDiamondSocket(new Rect(thumbX - 2f, y + 1f, 16f, 16f), GlassUiTheme.ChampagneGold, alpha, 0.45f);
             if (!Mathf.Approximately(next, current))
                 onChanged?.Invoke(next);
             y += 24f;
@@ -686,7 +700,7 @@ namespace Glassfall.Presentation
         {
             _isPaused = false;
             IsPaused = false;
-            Time.timeScale = 1f;
+            TimeScaleArbiter.ResetAll();
             if (buildController != null)
                 buildController.InputBlocked = false;
 
@@ -696,7 +710,7 @@ namespace Glassfall.Presentation
 
         private static void QuitApplication()
         {
-            Time.timeScale = 1f;
+            TimeScaleArbiter.ResetAll();
             IsPaused = false;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -735,9 +749,9 @@ namespace Glassfall.Presentation
         {
             switch (choice)
             {
-                case MicroBuildChoice.ConductiveFocus: return "İLETKEN ODAK  (Conductive Focus)";
-                case MicroBuildChoice.BroadArc: return "GENİŞ ARK  (Broad Arc)";
-                case MicroBuildChoice.Capacitor: return "KAPASİTÖR  (Capacitor)";
+                case MicroBuildChoice.ConductiveFocus: return "İLETKEN ODAK";
+                case MicroBuildChoice.BroadArc: return "GENİŞ ARK";
+                case MicroBuildChoice.Capacitor: return "KAPASİTÖR";
                 default: return "HENÜZ SEÇİLMEDİ";
             }
         }
@@ -830,9 +844,9 @@ namespace Glassfall.Presentation
                 case MidRunReward.ElasticMembrane: return "ELASTİK ZAR";
                 case MidRunReward.SlowEvaporation: return "YAVAŞ BUHARLAŞMA";
                 case MidRunReward.PurifyingResonance: return "ARINDIRICI REZONANS";
-                case MidRunReward.HydroSnap: return "HİDRO-PATLAMA";
+                case MidRunReward.HydroSnap: return "HİDRO-ÇARPIŞMA";
                 case MidRunReward.ArcSpill: return "ARK SIÇRAMASI";
-                case MidRunReward.TidalRecoil: return "GELGİT TEPKİSİ";
+                case MidRunReward.TidalRecoil: return "GELGİT TEPKİMESİ";
                 default: return "YÜKSELTME";
             }
         }
@@ -986,13 +1000,10 @@ namespace Glassfall.Presentation
 
         private static void EnsureTextures()
         {
-            if (_panelTex != null)
+            if (_softGlowTex != null)
                 return;
 
-            _panelTex = CreateRoundedShell(256, 256, 20f);
-            _pillTex = CreateRoundedShell(200, 46, 14f);
             _softGlowTex = CreateSoftGlow(128);
-            _dropDotTex = CreateCircleDot(32);
         }
 
         private static Texture2D CreateRoundedShell(int w, int h, float radius)

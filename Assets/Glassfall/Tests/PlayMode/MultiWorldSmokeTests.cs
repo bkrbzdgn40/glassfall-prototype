@@ -11,6 +11,12 @@ namespace Glassfall.Tests.PlayMode
 {
     public sealed class MultiWorldSmokeTests
     {
+        [SetUp]
+        public void SetUp() => PlayModeTestIsolation.BeginIsolatedRun();
+
+        [TearDown]
+        public void TearDown() => PlayModeTestIsolation.EndIsolatedRun();
+
         private const string ControllerTypeName =
             "Glassfall.Gameplay.Run.MicroRunController, Assembly-CSharp";
         private const string ProgressTypeName =

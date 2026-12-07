@@ -136,6 +136,7 @@ namespace Glassfall.Presentation
         private float _nextHitSparkTime;
         private float _nextAfterimageTime;
         private Vector3 _spriteBaseLocalPos;
+        private Glassfall.Gameplay.Droplet.DropletSplitSystem _cachedPlayerSplit;
 
         private const float EntranceDuration = 0.55f;
 
@@ -187,7 +188,7 @@ namespace Glassfall.Presentation
         private void Awake()
         {
             _hunter = GetComponent<ArcHunter>();
-            if (GetComponent<WorldBossCrownVisual>() == null)
+            if (_hunter != null && _hunter.IsWorldBoss && GetComponent<WorldBossCrownVisual>() == null)
                 gameObject.AddComponent<WorldBossCrownVisual>();
             _stalkerSpriteVisual = GetComponent<PixelEnemySpriteVisual>();
             if (_stalkerSpriteVisual == null)
@@ -199,10 +200,10 @@ namespace Glassfall.Presentation
                 buildController = FindAnyObjectByType<MicroBuildChoiceController>();
             if (combat == null)
                 combat = FindAnyObjectByType<SplitLinkCombat>();
+            _cachedPlayerSplit = FindAnyObjectByType<Glassfall.Gameplay.Droplet.DropletSplitSystem>();
 
             CacheAuthoredSprite();
             ConfigureRenderer();
-            EnsureGlassCoreVisual();
             EnsureTelegraphBeam();
             RebuildCircle();
         }
@@ -300,13 +301,13 @@ namespace Glassfall.Presentation
                             isBoss: triggerExtraHitstop);
                     }
 
-                    Glassfall.Gameplay.Droplet.DropletSplitSystem playerSplit =
-                        FindAnyObjectByType<Glassfall.Gameplay.Droplet.DropletSplitSystem>();
-                    if (playerSplit != null && playerSplit.PrimaryTransform != null)
+                    if (_cachedPlayerSplit == null)
+                        _cachedPlayerSplit = FindAnyObjectByType<Glassfall.Gameplay.Droplet.DropletSplitSystem>();
+                    if (_cachedPlayerSplit != null && _cachedPlayerSplit.PrimaryTransform != null)
                     {
                         vfx?.PlayMassOrbsToTarget(
                             transform.position,
-                            playerSplit.PrimaryTransform,
+                            _cachedPlayerSplit.PrimaryTransform,
                             6);
                     }
                 }
@@ -332,6 +333,8 @@ namespace Glassfall.Presentation
 
             _wasDefeated = false;
             bool isWorldBoss = _hunter.IsWorldBoss;
+            if (isWorldBoss && GetComponent<WorldBossCrownVisual>() == null)
+                gameObject.AddComponent<WorldBossCrownVisual>();
             if (authoredSprite != null)
                 authoredSprite.enabled = false;
             if (_line != null)
@@ -607,7 +610,7 @@ namespace Glassfall.Presentation
             float telegraph01,
             float conductivity)
         {
-            if (_coreMaterial == null || _hunter == null)
+            if (_coreMaterial == null || _hunter == null || authoredSprite == null || !authoredSprite.enabled)
                 return;
 
             float visualTelegraph = combatState == ArcHunterCombatState.CommitAttack

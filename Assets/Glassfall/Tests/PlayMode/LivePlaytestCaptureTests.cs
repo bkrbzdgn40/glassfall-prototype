@@ -12,6 +12,12 @@ namespace Glassfall.Tests.PlayMode
 {
     public sealed class LivePlaytestCaptureTests
     {
+        [SetUp]
+        public void SetUp() => PlayModeTestIsolation.BeginIsolatedRun();
+
+        [TearDown]
+        public void TearDown() => PlayModeTestIsolation.EndIsolatedRun();
+
         private static string CaptureDir =>
             Path.Combine(Application.temporaryCachePath, "Glassfall_PlaytestShots");
 

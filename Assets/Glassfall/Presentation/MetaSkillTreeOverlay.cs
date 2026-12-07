@@ -238,7 +238,7 @@ namespace Glassfall.Presentation
 
         private void OnGUI()
         {
-            if (!_isOpen && _fade <= 0.01f)
+            if ((!_isOpen && _fade <= 0.01f) || (!_isOpen && LiquidFormOverlay.IsOpen))
                 return;
 
             EnsureStyles();
@@ -385,7 +385,7 @@ namespace Glassfall.Presentation
         {
             DrawBranchLabel(center + new Vector2(-330f, -218f) * scale, "AKIŞ & KÜTLE", GetBranchColor(MetaSkillBranch.FlowAndMass), alpha);
             DrawBranchLabel(center + new Vector2(330f, -218f) * scale, "ARK & REZONANS", GetBranchColor(MetaSkillBranch.ArcAndResonance), alpha);
-            DrawBranchLabel(center + new Vector2(0f, 304f) * scale, "CAM HAKİMİYETİ", GetBranchColor(MetaSkillBranch.GlassMastery), alpha);
+            DrawBranchLabel(center + new Vector2(0f, 272f) * scale, "CAM HAKİMİYETİ", GetBranchColor(MetaSkillBranch.GlassMastery), alpha);
         }
 
         private void DrawBranchLabel(Vector2 screenPos, string title, Color col, float alpha)
@@ -730,7 +730,7 @@ namespace Glassfall.Presentation
             }
             else
             {
-                actionLine = "Yeterli yetenek puanı yok (XP kazanarak seviye atla)";
+                actionLine = "Yeterli yetenek puanı yok";
                 actionCol = new Color(0.70f, 0.80f, 0.90f, 0.82f * alpha);
             }
 
@@ -743,35 +743,41 @@ namespace Glassfall.Presentation
             const float top = 16f;
             const float pad = 22f;
 
-            // Top-left title + XP bar panel
-            Rect leftHud = new Rect(pad, top, Mathf.Min(350f, sw * 0.32f), 58f);
+            // Top-left title + XP bar panel (compact on narrower viewports so right strip never collides)
+            bool narrow = sw < 1080f;
+            float leftW = narrow ? Mathf.Clamp(sw * 0.34f, 295f, 325f) : Mathf.Clamp(sw * 0.32f, 340f, 380f);
+            Rect leftHud = new Rect(pad, top, leftW, 64f);
             GlassUiTheme.DrawGlassPanel(leftHud, new Color(0.28f, 0.90f, 1f, 0.80f), topAccent: true);
 
+            _titleStyle.fontSize = narrow ? 15 : 17;
+
             GUI.color = new Color(0.36f, 0.92f, 1f, 0.90f * alpha);
-            GUI.Label(new Rect(leftHud.x + 14f, leftHud.y + 6f, leftHud.width - 28f, 14f), "KALICI SU TAKIMYILDIZI", _overlineStyle);
+            GUI.Label(new Rect(leftHud.x + 16f, leftHud.y + 7f, leftHud.width - 32f, 14f), "KALICI SU TAKIMYILDIZI", _overlineStyle);
 
+            float xpW = 104f;
+            float titleW = Mathf.Max(160f, leftHud.width - 32f - xpW - 6f);
             GUI.color = new Color(0.96f, 0.99f, 1f, alpha);
-            GUI.Label(new Rect(leftHud.x + 14f, leftHud.y + 18f, 165f, 22f), "YETENEK AĞACI", _titleStyle);
+            GUI.Label(new Rect(leftHud.x + 16f, leftHud.y + 21f, titleW, 24f), "YETENEK AĞACI", _titleStyle);
 
-            Rect xpBarRect = new Rect(leftHud.x + 14f, leftHud.y + 44f, leftHud.width - 28f, 7f);
+            GUI.color = new Color(0.76f, 0.90f, 0.98f, 0.90f * alpha);
+            GUI.Label(new Rect(leftHud.xMax - 16f - xpW, leftHud.y + 23f, xpW, 20f), _cachedXpLabel, _xpLabelStyle);
+
+            Rect xpBarRect = new Rect(leftHud.x + 16f, leftHud.y + 49f, leftHud.width - 32f, 7f);
             Color xpCol = profile.Level >= MetaSkillTreeRules.MaxLevel
                 ? new Color(1f, 0.86f, 0.30f, alpha)
                 : new Color(0.28f, 0.94f, 0.88f, alpha);
             GlassUiTheme.DrawGlassBar(xpBarRect, _cachedXpProgress01, xpCol);
 
-            GUI.color = new Color(0.76f, 0.90f, 0.98f, 0.90f * alpha);
-            GUI.Label(new Rect(leftHud.x + 168f, leftHud.y + 21f, leftHud.width - 182f, 18f), _cachedXpLabel, _xpLabelStyle);
-
             // Top-right action strip: Available Points + Recenter (when panned/zoomed) + Respec + Close
-            Vector2 mousePos = Event.current != null ? Event.current.mousePosition : Vector2.negativeInfinity;
             float cursorX = sw - pad;
             const float btnH = 38f;
-            float btnY = top + 10f;
+            float btnY = top + 13f;
+            float gap = narrow ? 6f : 10f;
 
-            const float closeW = 148f;
+            float closeW = narrow ? 124f : 148f;
             cursorX -= closeW;
             Rect closeRect = new Rect(cursorX, btnY, closeW, btnH);
-            if (_isOpen && GlassUiTheme.DrawPrismButton(closeRect, "KAPAT  [ESC]", GlassUiTheme.RefractiveAqua, _buttonStyle, alpha, controlKey: "SkillTree_Close"))
+            if (_isOpen && GlassUiTheme.DrawPrismButton(closeRect, narrow ? "KAPAT" : "KAPAT  [ESC]", GlassUiTheme.RefractiveAqua, _buttonStyle, alpha, controlKey: "SkillTree_Close"))
             {
                 GlassfallAudioDirector.PlayDropletPop(0.75f, 1.0f);
                 Close();
@@ -779,8 +785,8 @@ namespace Glassfall.Presentation
 
             if (!_readOnly && profile.SpentSkillPoints > 0)
             {
-                const float respecW = 166f;
-                cursorX -= (respecW + 10f);
+                float respecW = narrow ? 120f : 166f;
+                cursorX -= (respecW + gap);
                 Rect respecRect = new Rect(cursorX, btnY, respecW, btnH);
                 if (_isOpen && GlassUiTheme.DrawPrismButton(respecRect, "↺ SIFIRLA", new Color(1f, 0.56f, 0.36f, 1f), _buttonStyle, alpha, controlKey: "SkillTree_Respec"))
                 {
@@ -792,8 +798,8 @@ namespace Glassfall.Presentation
 
             if (_panOffset.sqrMagnitude > 4f || Mathf.Abs(_zoom - 1f) > 0.02f)
             {
-                const float resetW = 128f;
-                cursorX -= (resetW + 10f);
+                float resetW = narrow ? 108f : 128f;
+                cursorX -= (resetW + gap);
                 Rect resetRect = new Rect(cursorX, btnY, resetW, btnH);
                 if (_isOpen && GlassUiTheme.DrawPrismButton(resetRect, "⌖ MERKEZLE", new Color(0.42f, 0.82f, 1f, 1f), _buttonStyle, alpha, controlKey: "SkillTree_Center"))
                 {
@@ -802,8 +808,8 @@ namespace Glassfall.Presentation
                 }
             }
 
-            const float ptsW = 204f;
-            cursorX -= (ptsW + 10f);
+            float ptsW = Mathf.Min(narrow ? 148f : 204f, Mathf.Max(110f, cursorX - gap - (leftHud.xMax + 10f)));
+            cursorX -= (ptsW + gap);
             Rect ptsRect = new Rect(cursorX, btnY, ptsW, btnH);
             bool hasPoints = profile.AvailableSkillPoints > 0;
             Color ptsAccent = hasPoints ? GlassUiTheme.ChampagneGold : new Color(0.45f, 0.62f, 0.76f, 0.85f);
@@ -930,16 +936,16 @@ namespace Glassfall.Presentation
             if (_titleStyle != null)
                 return;
 
-            _overlineStyle = new GUIStyle(GUI.skin.label) { fontSize = 10, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            _overlineStyle = new GUIStyle(GUI.skin.label) { fontSize = 10, fontStyle = FontStyle.Bold, wordWrap = false, alignment = TextAnchor.MiddleLeft };
             _overlineStyle.normal.textColor = Color.white;
 
-            _titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            _titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 17, fontStyle = FontStyle.Bold, wordWrap = false, alignment = TextAnchor.MiddleLeft };
             _titleStyle.normal.textColor = Color.white;
 
-            _pillLabelStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            _pillLabelStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, wordWrap = false, alignment = TextAnchor.MiddleCenter };
             _pillLabelStyle.normal.textColor = Color.white;
 
-            _xpLabelStyle = new GUIStyle(GUI.skin.label) { fontSize = 11, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+            _xpLabelStyle = new GUIStyle(GUI.skin.label) { fontSize = 11, fontStyle = FontStyle.Bold, wordWrap = false, alignment = TextAnchor.MiddleRight };
             _xpLabelStyle.normal.textColor = Color.white;
 
             _branchWatermarkStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };

@@ -149,6 +149,7 @@ namespace Glassfall.Gameplay.Run
         private BranchRoomType _activeEncounterRoomBuff = BranchRoomType.None;
         private float _activeEncounterXpMultiplier = 1f;
         private bool _activeEncounterGuaranteesRelic;
+        private bool _pendingBonusSpeedLaneAfterHandoff;
 
         public MicroRunPhase Phase =>
             _progress != null ? _progress.Phase : MicroRunPhase.ChooseBuild;
@@ -1185,6 +1186,7 @@ namespace Glassfall.Gameplay.Run
                 case BranchRoomType.PrismSurge:
                     _environmentDirector?.AvalancheRush?.AddCharge(0.55f);
                     combat?.SetEncounterTemporaryDamageMultiplier(1.15f);
+                    _pendingBonusSpeedLaneAfterHandoff = true;
                     _environmentDirector?.SpawnBonusSpeedLane(
                         arcHunter != null ? arcHunter.PlayableBounds : null,
                         wetnessField,
@@ -1198,6 +1200,7 @@ namespace Glassfall.Gameplay.Run
             _activeEncounterRoomBuff = BranchRoomType.None;
             _activeEncounterXpMultiplier = 1f;
             _activeEncounterGuaranteesRelic = false;
+            _pendingBonusSpeedLaneAfterHandoff = false;
             combat?.SetEncounterTemporaryDamageMultiplier(1f);
         }
 
@@ -1338,6 +1341,14 @@ namespace Glassfall.Gameplay.Run
                 arcHunter != null ? arcHunter.PlayableBounds : null,
                 wetnessField,
                 playHandoffPulse: true);
+            if (_pendingBonusSpeedLaneAfterHandoff)
+            {
+                _pendingBonusSpeedLaneAfterHandoff = false;
+                _environmentDirector?.SpawnBonusSpeedLane(
+                    arcHunter != null ? arcHunter.PlayableBounds : null,
+                    wetnessField,
+                    _runSeed + CurrentEncounter * 73);
+            }
             _environmentDirector?.AvalancheRush?.ApplyWorldStartBonus();
         }
 
@@ -1350,6 +1361,14 @@ namespace Glassfall.Gameplay.Run
 
             if (arcHunter.IsWorldBoss)
             {
+                // Ensure the sealed boss arena always has neutral droplet refill budget and splittable starting mass.
+                neutralSpawner?.AddWorldSpawnBudget(16);
+                if (splitSystem != null && !splitSystem.IsSplit && splitSystem.PrimaryController != null &&
+                    splitSystem.PrimaryController.CurrentMass < 14f)
+                {
+                    splitSystem.PrimaryController.SetMass(14f);
+                }
+
                 arcHunter.gameObject.SetActive(true);
                 if (_bossDirector == null)
                     _bossDirector = BossEncounterDirector.EnsureInstalled(this);
@@ -1518,8 +1537,23 @@ namespace Glassfall.Gameplay.Run
             }
         }
 
+        private void OnDisable()
+        {
+            if (_isChoosingNextRoom)
+            {
+                _isChoosingNextRoom = false;
+                TimeScaleArbiter.ClearLayer(TimeScaleLayer.ModalReward);
+            }
+        }
+
         private void OnDestroy()
         {
+            if (_isChoosingNextRoom || (_progress != null && _progress.Phase == MicroRunPhase.RewardChoice))
+            {
+                _isChoosingNextRoom = false;
+                TimeScaleArbiter.ClearLayer(TimeScaleLayer.ModalReward);
+            }
+
             if (_supportDirector != null)
                 _supportDirector.SupportEnemyDefeated -= HandleSupportEnemyDefeated;
         }
@@ -1904,10 +1938,14 @@ namespace Glassfall.Gameplay.Run
                     splitSystem.TryForceMerge();
                 if (splitSystem.PrimaryController != null)
                 {
-                    if (splitSystem.PrimaryController.CurrentMass < 12f)
-                        splitSystem.PrimaryController.SetMass(12f);
+                    if (splitSystem.PrimaryController.CurrentMass < 15f)
+                        splitSystem.PrimaryController.SetMass(15f);
                 }
             }
+
+            // Replenish neutral droplets inside the sealed boss arena on checkpoint retry so splitting never starves.
+            neutralSpawner?.AddWorldSpawnBudget(16);
+            neutralSpawner?.ReplenishForIntermission();
 
             int worldIdx = _lastBossFailureSnapshot.WorldIndex;
             Vector2 bossPos = arcHunter.transform.position;

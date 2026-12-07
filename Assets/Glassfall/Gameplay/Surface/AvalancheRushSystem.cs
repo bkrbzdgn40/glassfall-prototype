@@ -15,8 +15,20 @@ namespace Glassfall.Gameplay.Surface
     /// a screaming hydrodynamic slide that plows through enemies with combo bursts.
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(115)]
     public sealed class AvalancheRushSystem : MonoBehaviour
     {
+        private static AvalancheRushSystem _activeInstance;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _activeInstance = null;
+        }
+
+        public static bool IsAnyRushActive =>
+            _activeInstance != null && _activeInstance.isActiveAndEnabled && _activeInstance._isRushing;
+
         [Header("Charge & Duration")]
         [Min(1f)] [SerializeField] private float rushDurationSeconds = 4.0f;
         [Min(0.5f)] [SerializeField] private float passiveSpeedChargeRate = 0.028f;
@@ -101,14 +113,28 @@ namespace Glassfall.Gameplay.Surface
                 _charge01 = _metaWorldStartCharge01;
         }
 
+        private void Awake()
+        {
+            _activeInstance = this;
+        }
+
+        private void OnEnable()
+        {
+            _activeInstance = this;
+        }
+
         private void OnDisable()
         {
+            if (_activeInstance == this)
+                _activeInstance = null;
             if (_contamination != null)
                 _contamination.IsShielded = false;
         }
 
         private void OnDestroy()
         {
+            if (_activeInstance == this)
+                _activeInstance = null;
             if (_contamination != null)
                 _contamination.IsShielded = false;
         }
@@ -123,6 +149,10 @@ namespace Glassfall.Gameplay.Surface
 
         private void Update()
         {
+            // Freeze in place while paused or time-stopped — NEVER cancel an active Avalanche Rush on pause!
+            if (PauseMenuOverlay.IsPaused || Time.timeScale <= 0.001f)
+                return;
+
             if (!CanOperate())
             {
                 if (_isRushing)
@@ -198,7 +228,7 @@ namespace Glassfall.Gameplay.Surface
             float speedRatio = Mathf.Clamp01(primary.CurrentSpeed / Mathf.Max(1f, primary.MaxSpeed));
             if (speedRatio > 0.35f)
             {
-                _charge01 = Mathf.Clamp01(_charge01 + passiveSpeedChargeRate * speedRatio * dt);
+                _charge01 = Mathf.Clamp01(_charge01 + passiveSpeedChargeRate * speedRatio * _liquidChargeGainMultiplier * dt);
             }
 
             if (_charge01 >= 0.999f && WasTriggerPressed())
