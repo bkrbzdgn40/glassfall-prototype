@@ -182,7 +182,8 @@ namespace Glassfall.Gameplay.Droplet
             if (!EnsureRuntimeDependencies())
                 return;
 
-            if (Glassfall.Presentation.BossEncounterDirector.IsPlayerInputLocked)
+            if (Glassfall.Presentation.BossEncounterDirector.IsPlayerInputLocked ||
+                Glassfall.Presentation.WorldIntroCinematicDirector.IsIntroActive)
             {
                 _input.ConsumeCommand();
                 _body.linearVelocity *= Mathf.Exp(-9f * Time.fixedDeltaTime);

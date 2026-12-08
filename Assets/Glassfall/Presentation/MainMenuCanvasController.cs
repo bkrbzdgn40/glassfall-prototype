@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Glassfall.Gameplay.Builds;
 using Glassfall.Gameplay.Meta;
+using Glassfall.Gameplay.Run;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -214,6 +215,13 @@ namespace Glassfall.Presentation
                 return;
 
             SeedInitialAmbientDroplets();
+
+            // "DÜNYA SEÇİMİ" from the run summary reloads straight into the world picker.
+            if (WorldCampaignSession.OpenWorldSelectOnNextMenu)
+            {
+                WorldCampaignSession.OpenWorldSelectOnNextMenu = false;
+                WorldSelectOverlay.Open(HandleWorldChosen);
+            }
         }
 
         private void OnDisable()
@@ -274,7 +282,7 @@ namespace Glassfall.Presentation
 
             if (rootCanvasGroup != null && !_isStartingTransition)
             {
-                bool blockForModal = MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen;
+                bool blockForModal = MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen || WorldSelectOverlay.IsOpen || WorldSelectOverlay.WasClosedThisFrame;
                 rootCanvasGroup.interactable = !blockForModal;
                 rootCanvasGroup.blocksRaycasts = !blockForModal;
             }
@@ -377,12 +385,30 @@ namespace Glassfall.Presentation
 
         private void HandlePlayClicked()
         {
-            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen)
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen || WorldSelectOverlay.IsOpen || WorldSelectOverlay.WasClosedThisFrame)
                 return;
 
             GlassfallAudioDirector.PlayCardSelect();
             Vector2 center = GetLocalCenterInEffects(_playRect);
             SpawnBurst(center, 110f, new Color(0.22f, 0.98f, 0.88f, 1f), 16);
+            WorldSelectOverlay.Open(HandleWorldChosen);
+        }
+
+        /// <summary>
+        /// World picked in <see cref="WorldSelectOverlay"/>: configure the standalone 6-stage
+        /// campaign, arm the droplet-birth intro (it waits for the menu fade) and start the fade.
+        /// </summary>
+        private void HandleWorldChosen(WorldCampaignId world)
+        {
+            if (_isStartingTransition || !_isOpen)
+                return;
+
+            MicroRunController run = FindAnyObjectByType<MicroRunController>();
+            if (run != null && run.ConfigureStandaloneWorldCampaign(world))
+                WorldIntroCinematicDirector.RequestIntro(run, world);
+
+            Vector2 center = GetLocalCenterInEffects(_playRect);
+            SpawnBurst(center, 140f, WorldCampaignRules.GetSpec(world).AccentColor, 20);
             _isStartingTransition = true;
             _startTransitionElapsed = 0f;
             if (rootCanvasGroup != null)
@@ -391,7 +417,7 @@ namespace Glassfall.Presentation
 
         private void HandleHowToPlayClicked()
         {
-            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen)
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen || WorldSelectOverlay.IsOpen || WorldSelectOverlay.WasClosedThisFrame)
                 return;
 
             GlassfallAudioDirector.PlayMenuUiClick(0.82f);
@@ -409,7 +435,7 @@ namespace Glassfall.Presentation
 
         private void HandleQuitClicked()
         {
-            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen)
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen || WorldSelectOverlay.IsOpen || WorldSelectOverlay.WasClosedThisFrame)
                 return;
 
             GlassfallAudioDirector.PlayMenuUiClick(0.78f);
@@ -449,7 +475,7 @@ namespace Glassfall.Presentation
             if (_isStartingTransition ||
                 MetaSkillTreeOverlay.IsOpen ||
                 LiquidFormOverlay.IsOpen ||
-                StormPactOverlay.IsOpen ||
+                StormPactOverlay.IsOpen || WorldSelectOverlay.IsOpen || WorldSelectOverlay.WasClosedThisFrame ||
                 (howToPlayModal != null && howToPlayModal.activeSelf) ||
                 IsPointerOverOverlayButtons())
             {
@@ -470,6 +496,8 @@ namespace Glassfall.Presentation
         private void CloseMenuImmediately()
         {
             _isOpen = false;
+            if (WorldSelectOverlay.IsOpen)
+                WorldSelectOverlay.Close();
             IsMenuOpen = false;
             if (buildController != null)
                 buildController.InputBlocked = false;
@@ -669,7 +697,7 @@ namespace Glassfall.Presentation
                 _isStartingTransition ||
                 MetaSkillTreeOverlay.IsOpen ||
                 LiquidFormOverlay.IsOpen ||
-                StormPactOverlay.IsOpen ||
+                StormPactOverlay.IsOpen || WorldSelectOverlay.IsOpen || WorldSelectOverlay.WasClosedThisFrame ||
                 (howToPlayModal != null && howToPlayModal.activeSelf) ||
                 IsPointerOverOverlayButtons())
             {
@@ -853,7 +881,7 @@ namespace Glassfall.Presentation
                 _isStartingTransition ||
                 MetaSkillTreeOverlay.IsOpen ||
                 LiquidFormOverlay.IsOpen ||
-                StormPactOverlay.IsOpen ||
+                StormPactOverlay.IsOpen || WorldSelectOverlay.IsOpen || WorldSelectOverlay.WasClosedThisFrame ||
                 (howToPlayModal != null && howToPlayModal.activeSelf))
             {
                 return;

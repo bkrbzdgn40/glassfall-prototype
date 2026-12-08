@@ -85,6 +85,8 @@ namespace Glassfall.Presentation
             return !PauseMenuOverlay.IsPaused &&
                    !MetaSkillTreeOverlay.IsOpen &&
                    !LiquidFormOverlay.IsOpen &&
+                   !WorldSelectOverlay.IsOpen &&
+                   !WorldIntroCinematicDirector.IsIntroActive &&
                    !MainMenuCanvasController.IsMenuOpen &&
                    !MainMenuOverlay.IsMenuOpen &&
                    !RunSummaryOverlay.IsSummaryOpen &&
@@ -99,6 +101,8 @@ namespace Glassfall.Presentation
             if (PauseMenuOverlay.IsPaused ||
                 MetaSkillTreeOverlay.IsOpen ||
                 LiquidFormOverlay.IsOpen ||
+                WorldSelectOverlay.IsOpen ||
+                WorldIntroCinematicDirector.IsIntroActive ||
                 MainMenuCanvasController.IsMenuOpen ||
                 MainMenuOverlay.IsMenuOpen ||
                 RunSummaryOverlay.IsSummaryOpen)

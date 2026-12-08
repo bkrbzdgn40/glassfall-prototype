@@ -14,11 +14,14 @@ namespace Glassfall.Presentation
         private static StormPactOverlay _instance;
 
         public static bool IsOpen => _instance != null && _instance._isOpen;
+        public static bool WasClosedThisFrame => _lastClosedFrame == Time.frameCount;
+        private static int _lastClosedFrame = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
             _instance = null;
+            _lastClosedFrame = -1;
         }
 
         private bool _isOpen;
@@ -50,8 +53,11 @@ namespace Glassfall.Presentation
 
         public static void Close()
         {
-            if (_instance != null)
+            if (_instance != null && _instance._isOpen)
+            {
                 _instance._isOpen = false;
+                _lastClosedFrame = Time.frameCount;
+            }
         }
 
         private void Awake()

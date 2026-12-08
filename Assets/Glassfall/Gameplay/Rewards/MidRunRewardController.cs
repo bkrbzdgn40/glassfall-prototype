@@ -217,6 +217,8 @@ namespace Glassfall.Gameplay.Rewards
                 Glassfall.Presentation.LiquidFormOverlay.IsOpen ||
                 Glassfall.Presentation.LinkMorphChoiceOverlay.IsOpen ||
                 Glassfall.Presentation.StormPactOverlay.IsOpen ||
+                Glassfall.Presentation.WorldSelectOverlay.IsOpen ||
+                Glassfall.Presentation.WorldIntroCinematicDirector.IsIntroActive ||
                 Glassfall.Presentation.MainMenuCanvasController.IsMenuOpen ||
                 Glassfall.Presentation.RunSummaryOverlay.IsSummaryOpen)
             {
@@ -328,6 +330,35 @@ namespace Glassfall.Gameplay.Rewards
             return MidRunReward.None;
         }
 
+        private MidRunReward _guaranteedNextChoice = MidRunReward.None;
+
+        public MidRunReward GuaranteedNextChoice => _guaranteedNextChoice;
+
+        /// <summary>
+        /// Phase 1 world stage 4: the next offered card set is guaranteed to contain this reward
+        /// (when it is still eligible). Consumed by the next BeginRewardChoice.
+        /// </summary>
+        public void SetGuaranteedChoiceForNextOffer(MidRunReward reward)
+        {
+            _guaranteedNextChoice = reward;
+        }
+
+        public static MidRunReward[] InjectGuaranteedChoice(MidRunReward[] choices, MidRunReward guaranteed)
+        {
+            if (choices == null || choices.Length == 0 || guaranteed == MidRunReward.None)
+                return choices;
+
+            for (int i = 0; i < choices.Length; i++)
+            {
+                if (choices[i] == guaranteed)
+                    return choices;
+            }
+
+            MidRunReward[] copy = (MidRunReward[])choices.Clone();
+            copy[copy.Length - 1] = guaranteed;
+            return copy;
+        }
+
         public bool BeginRewardChoice(int rewardStep)
         {
             if (IsChoosing ||
@@ -375,6 +406,17 @@ namespace Glassfall.Gameplay.Rewards
 
             if (choices.Length == 0)
                 return false;
+
+            if (_guaranteedNextChoice != MidRunReward.None)
+            {
+                if (_supportedRewards.Contains(_guaranteedNextChoice) &&
+                    !_selectedOneTimeRewards.Contains(_guaranteedNextChoice))
+                {
+                    choices = InjectGuaranteedChoice(choices, _guaranteedNextChoice);
+                }
+
+                _guaranteedNextChoice = MidRunReward.None;
+            }
 
             _activeRewardStep = rewardStep;
             _activeChoices.Clear();
@@ -439,6 +481,7 @@ namespace Glassfall.Gameplay.Rewards
             ReleaseGameplayFreeze();
 
             _activeRewardStep = 0;
+            _guaranteedNextChoice = MidRunReward.None;
             _firstReward = MidRunReward.None;
             _secondReward = MidRunReward.None;
             _starterAlchemyReward = MidRunReward.None;

@@ -146,7 +146,9 @@ namespace Glassfall.Presentation
             if (MetaSkillTreeOverlay.IsOpen || MetaSkillTreeOverlay.WasClosedThisFrame ||
                 LiquidFormOverlay.IsOpen || LiquidFormOverlay.WasClosedThisFrame ||
                 LinkMorphChoiceOverlay.IsOpen || LinkMorphChoiceOverlay.WasClosedThisFrame ||
-                StormPactOverlay.IsOpen)
+                StormPactOverlay.IsOpen || StormPactOverlay.WasClosedThisFrame ||
+                WorldSelectOverlay.IsOpen || WorldSelectOverlay.WasClosedThisFrame ||
+                WorldIntroCinematicDirector.IsIntroActive || WorldIntroCinematicDirector.WasFinishedThisFrame)
             {
                 float dtModal = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
                 _fade = Mathf.MoveTowards(_fade, _isPaused ? 1f : 0f, dtModal * 8.5f);
@@ -207,7 +209,8 @@ namespace Glassfall.Presentation
         private void OnGUI()
         {
             if (_fade <= 0.01f || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen ||
-                LinkMorphChoiceOverlay.IsOpen || StormPactOverlay.IsOpen)
+                LinkMorphChoiceOverlay.IsOpen || StormPactOverlay.IsOpen ||
+                WorldSelectOverlay.IsOpen || WorldIntroCinematicDirector.IsIntroActive)
                 return;
 
             CacheReferences();

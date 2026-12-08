@@ -131,8 +131,7 @@ namespace Glassfall.Editor
 
             SurfaceZoneVisual[] surfaceVisuals =
                 UnityEngine.Object.FindObjectsByType<SurfaceZoneVisual>(
-                    FindObjectsInactive.Include,
-                    FindObjectsSortMode.None);
+                    FindObjectsInactive.Include);
             for (int i = 0; i < surfaceVisuals.Length; i++)
             {
                 AssignObjectReferenceIfNeeded(
@@ -143,8 +142,7 @@ namespace Glassfall.Editor
 
             WetnessVisualRenderer[] wetnessVisuals =
                 UnityEngine.Object.FindObjectsByType<WetnessVisualRenderer>(
-                    FindObjectsInactive.Include,
-                    FindObjectsSortMode.None);
+                    FindObjectsInactive.Include);
             for (int i = 0; i < wetnessVisuals.Length; i++)
             {
                 AssignObjectReferenceIfNeeded(

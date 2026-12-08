@@ -155,6 +155,103 @@ namespace Glassfall.Gameplay.Combat
             }
         }
 
+        /// <summary>
+        /// Phase 1 standalone world rhythm (6 stages, 45–70s each). World index scales density
+        /// from the low end (World 1) to the high end (World 3) of each stage's spec range, and
+        /// opens each world's archetype mix.
+        /// </summary>
+        public static WaveEncounterProfile GetProfileForWorldStage(int worldIndex, int stageIndex)
+        {
+            int w = Mathf.Clamp(worldIndex, 0, 2);
+            int stage = Mathf.Clamp(stageIndex, 1, 6);
+            float wT = w * 0.5f;
+
+            // World archetype palettes
+            float frost;
+            float sniper;
+            float leech;
+            float dryer;
+            switch (w)
+            {
+                case 0:
+                    frost = 0.18f; sniper = 0.00f; leech = 0.08f; dryer = 0.16f;
+                    break;
+                case 1:
+                    frost = 0.06f; sniper = 0.22f; leech = 0.20f; dryer = 0.12f;
+                    break;
+                default:
+                    frost = 0.18f; sniper = 0.20f; leech = 0.18f; dryer = 0.18f;
+                    break;
+            }
+
+            switch (stage)
+            {
+                case 1:
+                    // Opening wave: SparkMite (W1) / +SplitLeech (W2) / +FrostShell+SplitLeech (W3)
+                    return new WaveEncounterProfile(
+                        killTarget: Mathf.RoundToInt(Mathf.Lerp(12f, 16f, wT)),
+                        maxDurationSeconds: Mathf.Lerp(45f, 50f, wT),
+                        maxConcurrentAlive: 5 + w,
+                        spawnIntervalSeconds: Mathf.Lerp(2.3f, 1.95f, wT),
+                        initialBurstCount: 3 + (w > 0 ? 1 : 0),
+                        dryerChance01: 0f,
+                        dryerUnlockKillCount: 0,
+                        frostShellChance01: w >= 2 ? 0.14f : 0f,
+                        prismSniperChance01: 0f,
+                        splitLeechChance01: w >= 1 ? 0.16f : 0f);
+                case 2:
+                    return new WaveEncounterProfile(
+                        killTarget: Mathf.RoundToInt(Mathf.Lerp(16f, 22f, wT)),
+                        maxDurationSeconds: Mathf.Lerp(55f, 60f, wT),
+                        maxConcurrentAlive: 6 + w,
+                        spawnIntervalSeconds: Mathf.Lerp(2.05f, 1.7f, wT),
+                        initialBurstCount: 4,
+                        dryerChance01: dryer * 0.8f,
+                        dryerUnlockKillCount: w == 0 ? 4 : 0,
+                        frostShellChance01: frost,
+                        prismSniperChance01: sniper * 0.8f,
+                        splitLeechChance01: leech);
+                case 3:
+                    // Vanguard pre-wave (Mini-Boss follows)
+                    return new WaveEncounterProfile(
+                        killTarget: Mathf.RoundToInt(Mathf.Lerp(14f, 20f, wT)),
+                        maxDurationSeconds: Mathf.Lerp(48f, 55f, wT),
+                        maxConcurrentAlive: 6 + w,
+                        spawnIntervalSeconds: Mathf.Lerp(1.95f, 1.65f, wT),
+                        initialBurstCount: 4,
+                        dryerChance01: dryer,
+                        dryerUnlockKillCount: 0,
+                        frostShellChance01: frost,
+                        prismSniperChance01: sniper,
+                        splitLeechChance01: leech);
+                case 4:
+                    return new WaveEncounterProfile(
+                        killTarget: Mathf.RoundToInt(Mathf.Lerp(20f, 28f, wT)),
+                        maxDurationSeconds: Mathf.Lerp(65f, 70f, wT),
+                        maxConcurrentAlive: Mathf.Min(10, 7 + w),
+                        spawnIntervalSeconds: Mathf.Lerp(1.75f, 1.45f, wT),
+                        initialBurstCount: 5,
+                        dryerChance01: dryer,
+                        dryerUnlockKillCount: 0,
+                        frostShellChance01: frost + 0.02f,
+                        prismSniperChance01: sniper + (w >= 1 ? 0.02f : 0f),
+                        splitLeechChance01: leech + 0.02f);
+                default:
+                    // Stage 5 elite pre-wave (and a safe fallback for the boss stage)
+                    return new WaveEncounterProfile(
+                        killTarget: Mathf.RoundToInt(Mathf.Lerp(18f, 26f, wT)),
+                        maxDurationSeconds: Mathf.Lerp(55f, 62f, wT),
+                        maxConcurrentAlive: Mathf.Min(10, 8 + w),
+                        spawnIntervalSeconds: Mathf.Lerp(1.6f, 1.35f, wT),
+                        initialBurstCount: 5,
+                        dryerChance01: dryer,
+                        dryerUnlockKillCount: 0,
+                        frostShellChance01: frost + 0.02f,
+                        prismSniperChance01: sniper + (w >= 1 ? 0.03f : 0f),
+                        splitLeechChance01: leech + 0.02f);
+            }
+        }
+
         public static PixelEnemyArchetype PickWaveEnemyArchetype(
             WaveEncounterProfile profile,
             int killsSoFar,

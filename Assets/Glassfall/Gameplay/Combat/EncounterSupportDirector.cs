@@ -24,6 +24,8 @@ namespace Glassfall.Gameplay.Combat
         private float _spawnCooldown;
         private int _spawnSerial;
         private float _nextWaveIntensityMultiplier = 1f;
+        private bool _hasNextWaveProfileOverride;
+        private WaveEncounterProfile _nextWaveProfileOverride;
         private float _eventSpeedMultiplier = 1f;
         private Vector2 _eventWindVelocity;
         private float _loopHpMultiplier = 1f;
@@ -161,6 +163,18 @@ namespace Glassfall.Gameplay.Combat
             ClearSupport(_combat);
         }
 
+        /// <summary>
+        /// Phase 1 standalone worlds: the next BeginWaveAssault uses this world/stage profile
+        /// instead of the legacy per-encounter table (consumed once).
+        /// </summary>
+        public void SetNextWaveProfileOverride(WaveEncounterProfile profile)
+        {
+            _nextWaveProfileOverride = profile;
+            _hasNextWaveProfileOverride = true;
+        }
+
+        public bool HasNextWaveProfileOverride => _hasNextWaveProfileOverride;
+
         public void BeginWaveAssault(
             int encounterIndex,
             Vector2 encounterCenter,
@@ -174,7 +188,10 @@ namespace Glassfall.Gameplay.Combat
             ClearSupport(combat);
 
             _encounterIndex = Mathf.Max(1, encounterIndex);
-            WaveEncounterProfile baseProfile = WaveEncounterRules.GetProfileForEncounter(_encounterIndex);
+            WaveEncounterProfile baseProfile = _hasNextWaveProfileOverride
+                ? _nextWaveProfileOverride
+                : WaveEncounterRules.GetProfileForEncounter(_encounterIndex);
+            _hasNextWaveProfileOverride = false;
             float intensity = Mathf.Clamp(_nextWaveIntensityMultiplier, 1f, 1.6f);
             _nextWaveIntensityMultiplier = 1f;
             if (intensity > 1.01f || _loopExtraKills > 0 || _pactSpawnIntervalMultiplier < 0.99f)
