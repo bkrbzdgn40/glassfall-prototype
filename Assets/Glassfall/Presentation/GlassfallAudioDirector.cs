@@ -977,6 +977,42 @@ namespace Glassfall.Presentation
             dir.PlayOneShotClip(clip, 0.98f, 0.97f, 1.03f);
         }
 
+        public static void PlayWorldIntroSlide()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.worldIntroSlide != null
+                ? dir._bank.worldIntroSlide
+                : dir._bank.cardHover;
+            dir.PlayOneShotClip(clip, 0.82f, 0.98f, 1.02f);
+        }
+
+        public static void PlayWorldIntroAwaken()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.worldIntroAwaken != null
+                ? dir._bank.worldIntroAwaken
+                : dir._bank.windowStabilized;
+            dir.PlayOneShotClip(clip, 0.92f, 0.99f, 1.01f);
+        }
+
+        public static void PlaySymbolicKeyUnlock()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.symbolicKeyUnlock != null
+                ? dir._bank.symbolicKeyUnlock
+                : dir._bank.synergyEvolutionUnlock;
+            dir.PlayOneShotClip(clip, 1.0f, 0.99f, 1.01f);
+        }
+
         public static void PlayEnemyShatterByArchetype(PixelEnemyArchetype archetype, bool isBoss = false)
         {
             GlassfallAudioDirector dir = GetOrCreate();

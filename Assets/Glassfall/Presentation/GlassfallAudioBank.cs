@@ -61,6 +61,9 @@ namespace Glassfall.Presentation
         public AudioClip morphOrbitSpin;
         public AudioClip synergyEvolutionUnlock;
         public AudioClip endlessLoopShatter;
+        public AudioClip worldIntroSlide;
+        public AudioClip worldIntroAwaken;
+        public AudioClip symbolicKeyUnlock;
         public AudioClip lightningTelegraph;
         public AudioClip lightningStrike;
 

@@ -478,8 +478,7 @@ namespace Glassfall.Tests.PlayMode
             Type type = Type.GetType(typeName, true);
             UnityEngine.Object[] all = UnityEngine.Object.FindObjectsByType(
                 type,
-                includeInactive ? FindObjectsInactive.Include : FindObjectsInactive.Exclude,
-                FindObjectsSortMode.None);
+                includeInactive ? FindObjectsInactive.Include : FindObjectsInactive.Exclude);
             return all != null && all.Length > 0 ? all[0] as Component : null;
         }
 

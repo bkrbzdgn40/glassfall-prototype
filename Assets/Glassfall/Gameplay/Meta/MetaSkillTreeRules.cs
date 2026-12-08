@@ -72,6 +72,9 @@ namespace Glassfall.Gameplay.Meta
         public int SelectedStormPactsMask;
         public int HighestLoopReached;
         public int HighestPressureCleared;
+        // Phase 1 Worlds: bit 0 = FirstRainCore, bit 1 = ShatteredNeonPrism, bit 2 = SpireLightningSeal
+        public int SymbolicKeysMask;
+        public int SelectedWorldIndex;
 
         public int TotalSkillPoints => Mathf.Clamp(Level - 1, 0, MetaSkillTreeRules.MaxSkillPoints);
 
@@ -106,6 +109,13 @@ namespace Glassfall.Gameplay.Meta
                 TotalXp = 0;
             // Only bits 0..2 correspond to World 1..3 bosses
             BossesDefeatedMask &= 0b111;
+            // Backwards-compatible migration: any boss already defeated in an older save
+            // automatically owns the matching Symbolic Key (and therefore the next world's unlock).
+            SymbolicKeysMask &= WorldCampaignRules.ValidKeysMask;
+            SymbolicKeysMask |= BossesDefeatedMask;
+            SelectedWorldIndex = WorldCampaignRules.ClampWorldIndex(SelectedWorldIndex);
+            if (!WorldCampaignRules.IsWorldUnlocked(SymbolicKeysMask, (WorldCampaignId)SelectedWorldIndex))
+                SelectedWorldIndex = 0;
             SelectedStormPactsMask = StormPactRules.SanitizeMask(SelectedStormPactsMask);
             if (HighestLoopReached < 0)
                 HighestLoopReached = 0;
