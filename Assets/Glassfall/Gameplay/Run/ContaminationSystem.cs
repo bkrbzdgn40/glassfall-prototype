@@ -66,10 +66,18 @@ namespace Glassfall.Gameplay.Run
         private float _dodgeSafeFramesTotal;
         private bool _bossMercyActive;
         private float _metaDamageMultiplier = 1f;
+        private float _pactIncomingMultiplier = 1f;
+        private float _pactCleanseMultiplier = 1f;
 
         public void SetMetaDamageMultiplier(float multiplier)
         {
             _metaDamageMultiplier = Mathf.Clamp(multiplier, 0.4f, 2f);
+        }
+
+        public void SetPactContaminationModifiers(float incomingMultiplier, float cleanseMultiplier)
+        {
+            _pactIncomingMultiplier = Mathf.Clamp(incomingMultiplier, 0.5f, 2.5f);
+            _pactCleanseMultiplier = Mathf.Clamp(cleanseMultiplier, 0.5f, 2.5f);
         }
 
         public float Value01 => Mathf.Clamp01(_contamination01);
@@ -150,7 +158,7 @@ namespace Glassfall.Gameplay.Run
             if (IsShielded || IsInDodgeSafeFrames)
                 return Value01;
 
-            float safeGain = Mathf.Clamp01(gain * _metaDamageMultiplier);
+            float safeGain = Mathf.Clamp01(gain * _metaDamageMultiplier * _pactIncomingMultiplier);
             if (safeGain <= 0f)
                 return Value01;
 
@@ -166,13 +174,13 @@ namespace Glassfall.Gameplay.Run
 
         public float ApplyNeutralCleanse()
         {
-            return ApplyCleanse(neutralCleanseAmount);
+            return ApplyCleanse(neutralCleanseAmount * _pactCleanseMultiplier);
         }
 
         public float ApplyRecoveryCleanse()
         {
             return ApplyCleanse(
-                RecoveryCleanseAmount,
+                RecoveryCleanseAmount * _pactCleanseMultiplier,
                 guaranteeTierDrop: true);
         }
 
@@ -227,6 +235,8 @@ namespace Glassfall.Gameplay.Run
         public void ResetForNewRun()
         {
             ResetRuntimeRewardTuning();
+            _pactIncomingMultiplier = 1f;
+            _pactCleanseMultiplier = 1f;
             _contamination01 = 0f;
             _hitFlashRemaining = 0f;
             _cleansePulseRemaining = 0f;

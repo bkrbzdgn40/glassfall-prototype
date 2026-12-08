@@ -68,6 +68,8 @@ namespace Glassfall.Gameplay.Surface
         private float _remainingSeconds;
         private float _elapsedSeconds;
         private int _triggeredForEncounter = -1;
+        private int _triggersThisEncounter;
+        private bool _relentlessEventsEnabled;
         private float _windSign = 1f;
         private int _collectedGoldenCount;
         private int _detonatedFaultCount;
@@ -133,17 +135,27 @@ namespace Glassfall.Gameplay.Surface
             _playableBounds = playableBounds;
         }
 
+        public void SetRelentlessEventsEnabled(bool enabled)
+        {
+            _relentlessEventsEnabled = enabled;
+        }
+
+        public bool RelentlessEventsEnabled => _relentlessEventsEnabled;
+        public int TriggersThisEncounter => _triggersThisEncounter;
+
         public void ResetForNewRun()
         {
             ClearActiveEvent();
             _previousEvent = DynamicGlassEventType.None;
             _triggeredForEncounter = -1;
+            _triggersThisEncounter = 0;
         }
 
         public void ResetForNewEncounter()
         {
             ClearActiveEvent();
             _triggeredForEncounter = -1;
+            _triggersThisEncounter = 0;
         }
 
         public void TriggerEventForTest(DynamicGlassEventType type)
@@ -195,18 +207,32 @@ namespace Glassfall.Gameplay.Surface
                     return;
                 }
 
+                bool encounterEligible = _relentlessEventsEnabled
+                    ? !isWorldBoss
+                    : DynamicGlassEventRules.IsEncounterEligible(_run.CurrentEncounter, isWorldBoss);
+                int maxTriggers = _relentlessEventsEnabled ? 2 : 1;
+                if (_triggeredForEncounter != _run.CurrentEncounter)
+                {
+                    _triggeredForEncounter = _run.CurrentEncounter;
+                    _triggersThisEncounter = 0;
+                }
+
                 if (_activeEvent == DynamicGlassEventType.None &&
                     _run.IsWaveAssaultActive &&
-                    DynamicGlassEventRules.IsEncounterEligible(_run.CurrentEncounter, isWorldBoss) &&
-                    _triggeredForEncounter != _run.CurrentEncounter)
+                    encounterEligible &&
+                    _triggersThisEncounter < maxTriggers)
                 {
-                    bool reachedProgressTrigger = _run.WaveProgress01 >= 0.35f;
-                    bool reachedTimeTrigger = _support != null && _support.WaveElapsedSeconds >= 10.0f;
-                    if (reachedProgressTrigger || reachedTimeTrigger)
+                    bool firstTrigger = _triggersThisEncounter == 0 &&
+                        (_run.WaveProgress01 >= (_relentlessEventsEnabled ? 0.30f : 0.35f) ||
+                         (_support != null && _support.WaveElapsedSeconds >= 10.0f));
+                    bool secondTrigger = _triggersThisEncounter == 1 &&
+                        _relentlessEventsEnabled &&
+                        _run.WaveProgress01 >= 0.72f;
+                    if (firstTrigger || secondTrigger)
                     {
-                        _triggeredForEncounter = _run.CurrentEncounter;
+                        _triggersThisEncounter++;
                         DynamicGlassEventType picked = DynamicGlassEventRules.PickEventForEncounter(
-                            _run.RunSeed,
+                            _run.RunSeed + _triggersThisEncounter * 97,
                             _run.CurrentEncounter,
                             _previousEvent);
                         _previousEvent = picked;

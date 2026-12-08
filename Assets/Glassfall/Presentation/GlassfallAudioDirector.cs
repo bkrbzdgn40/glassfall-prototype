@@ -125,6 +125,8 @@ namespace Glassfall.Presentation
         private float _lastPlipAt = -10f;
         private float _lastHeatSizzleAt = -10f;
         private float _lastFrostDeflectAt = -10f;
+        private float _lastTriCageAt = -10f;
+        private float _lastOrbitSpinAt = -10f;
         private float _lastEnemyShatterAt = -10f;
         private int _lastPlipIndex = -1;
         private int _lastBubblePopIndex = -1;
@@ -895,6 +897,84 @@ namespace Glassfall.Presentation
                 ? dir._bank.eventCryoGale
                 : dir._bank.wiperThunkSweep;
             dir.PlayOneShotClip(clip, 0.88f, 0.96f, 1.04f);
+        }
+
+        public static void PlayMorphTriCageHum()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+            if (Time.unscaledTime - dir._lastTriCageAt < 0.25f)
+                return;
+
+            dir._lastTriCageAt = Time.unscaledTime;
+            AudioClip clip = dir._bank.morphTriCageHum != null
+                ? dir._bank.morphTriCageHum
+                : dir._bank.prismBeamRefract;
+            dir.PlayOneShotClip(clip, 0.78f, 0.96f, 1.06f);
+        }
+
+        public static void PlayMorphVolatileIgnite()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.morphVolatileIgnite != null
+                ? dir._bank.morphVolatileIgnite
+                : dir._bank.lightningStrike;
+            dir.PlayOneShotClip(clip, 0.88f, 0.94f, 1.08f);
+        }
+
+        public static void PlayMorphSlingshotLaunch()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.morphSlingshotLaunch != null
+                ? dir._bank.morphSlingshotLaunch
+                : dir._bank.avalancheRush;
+            dir.PlayOneShotClip(clip, 0.92f, 0.96f, 1.06f);
+        }
+
+        public static void PlayMorphOrbitSpin()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+            if (Time.unscaledTime - dir._lastOrbitSpinAt < 0.45f)
+                return;
+
+            dir._lastOrbitSpinAt = Time.unscaledTime;
+            AudioClip clip = dir._bank.morphOrbitSpin != null
+                ? dir._bank.morphOrbitSpin
+                : dir._bank.wiperThunkSweep;
+            dir.PlayOneShotClip(clip, 0.65f, 0.96f, 1.08f);
+        }
+
+        public static void PlaySynergyEvolutionUnlock()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.synergyEvolutionUnlock != null
+                ? dir._bank.synergyEvolutionUnlock
+                : dir._bank.windowStabilized;
+            dir.PlayOneShotClip(clip, 0.96f, 0.99f, 1.02f);
+        }
+
+        public static void PlayEndlessLoopShatter()
+        {
+            GlassfallAudioDirector dir = GetOrCreate();
+            if (dir == null || dir._bank == null)
+                return;
+
+            AudioClip clip = dir._bank.endlessLoopShatter != null
+                ? dir._bank.endlessLoopShatter
+                : dir._bank.bossBarrierShatter;
+            dir.PlayOneShotClip(clip, 0.98f, 0.97f, 1.03f);
         }
 
         public static void PlayEnemyShatterByArchetype(PixelEnemyArchetype archetype, bool isBoss = false)

@@ -85,7 +85,9 @@ namespace Glassfall.Presentation
                 MainMenuOverlay.IsMenuOpen ||
                 PauseMenuOverlay.IsPaused ||
                 LiquidFormOverlay.IsOpen ||
-                MetaSkillTreeOverlay.IsOpen)
+                MetaSkillTreeOverlay.IsOpen ||
+                StormPactOverlay.IsOpen ||
+                LinkMorphChoiceOverlay.IsOpen)
             {
                 _choiceElapsed = 0f;
                 _lastGuiTime = -1f;
@@ -120,7 +122,7 @@ namespace Glassfall.Presentation
 
             const float sideMargin = 36f;
             const float cardGap = 20f;
-            const float headerHeight = 82f;
+            const float headerHeight = 148f;
             const float footerHeight = 44f;
 
             float availableWidth = Mathf.Max(
@@ -131,9 +133,9 @@ namespace Glassfall.Presentation
             float cardWidth = (totalWidth - cardGap * 2f) / 3f;
 
             float desiredCardHeight = Mathf.Clamp(
-                Screen.height * 0.52f,
-                356f,
-                404f);
+                Screen.height * 0.46f,
+                320f,
+                384f);
 
             float totalHeight =
                 headerHeight + desiredCardHeight + footerHeight;
@@ -142,11 +144,16 @@ namespace Glassfall.Presentation
             float top = (Screen.height - totalHeight) * 0.5f;
 
             GUI.Label(
-                new Rect(left, top + 14f, totalWidth, 44f),
-                "REZONANSINI SEÇ",
+                new Rect(left, top + 6f, totalWidth, 38f),
+                "BAĞ FORMU & REZONANSINI SEÇ",
                 _headerStyle);
 
-            // Top-right quick Liquid Form badge & switcher before locking in Build
+            // Row 1: 4 unusual Link Morphs (click to pick before locking Resonance!)
+            LinkMorphController morphCtrl = _runController != null ? _runController.LinkMorphController : null;
+            if (morphCtrl == null)
+                morphCtrl = FindAnyObjectByType<LinkMorphController>();
+            LinkMorphId activeMorph = morphCtrl != null ? morphCtrl.PrimaryMorph : LinkMorphId.TriPrismAnchor;
+
             if (_liquidPillStyle == null)
             {
                 _liquidPillStyle = new GUIStyle(GUI.skin.label)
@@ -157,6 +164,44 @@ namespace Glassfall.Presentation
                 };
                 _liquidPillStyle.normal.textColor = Color.white;
             }
+
+            LinkMorphSpec[] morphSpecs = LinkMorphRules.GetAllSpecs();
+            float morphGap = 12f;
+            float morphBtnW = (totalWidth - morphGap * (morphSpecs.Length - 1)) / morphSpecs.Length;
+            float morphRowY = top + 52f;
+            for (int m = 0; m < morphSpecs.Length; m++)
+            {
+                LinkMorphSpec ms = morphSpecs[m];
+                bool selected = ms.Id == activeMorph;
+                Rect mRect = new Rect(left + m * (morphBtnW + morphGap), morphRowY, morphBtnW, 42f);
+                string mLabel = $"{ms.BadgeSymbol} {ms.DisplayNameTr}";
+                if (GlassUiTheme.DrawPrismButton(
+                    mRect,
+                    mLabel,
+                    selected ? ms.AccentColor : new Color(0.45f, 0.65f, 0.80f, 0.85f),
+                    _liquidPillStyle,
+                    0.98f,
+                    highlighted: selected,
+                    controlKey: $"BuildChoice_Morph_{ms.Id}"))
+                {
+                    GlassfallAudioDirector.PlayCardSelect();
+                    morphCtrl?.SelectPrimaryMorph(ms.Id);
+                    activeMorph = ms.Id;
+                }
+            }
+
+            LinkMorphSpec activeMorphSpec = LinkMorphRules.GetSpec(activeMorph);
+            bool prevWrap = _hintStyle.wordWrap;
+            _hintStyle.wordWrap = true;
+            GUI.color = new Color(activeMorphSpec.AccentColor.r, activeMorphSpec.AccentColor.g, activeMorphSpec.AccentColor.b, 0.95f);
+            GUI.Label(
+                new Rect(left, morphRowY + 44f, totalWidth, 34f),
+                $"{activeMorphSpec.BadgeSymbol} {activeMorphSpec.DisplayNameTr}: {activeMorphSpec.DetailTr}",
+                _hintStyle);
+            _hintStyle.wordWrap = prevWrap;
+            GUI.color = Color.white;
+
+            // Top-right quick Liquid Form badge & switcher before locking in Build
 
             LiquidFormId activeForm = MetaProgressionStore.SelectedLiquidForm;
             if (activeForm != _cachedLiquidForm)

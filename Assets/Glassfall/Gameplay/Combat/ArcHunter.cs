@@ -288,11 +288,15 @@ namespace Glassfall.Gameplay.Combat
         private float _metaCritAndStaggerMultiplier = 1f;
         private bool _allowOffScreenEntry;
         private MiniBossMutation _activeMiniBossMutation = MiniBossMutation.None;
+        private MiniBossMutation _secondaryMiniBossMutation = MiniBossMutation.None;
         private bool _miniBossArmorIntact;
         private bool _twinDashSecondPending;
         private bool _isSecondTwinDash;
         private float _thermalWakeTickCooldown;
         private float _eventSpeedMultiplier = 1f;
+        private float _loopPactSpeedMultiplier = 1f;
+        private float _morphSlowMultiplier = 1f;
+        private float _morphSlowRemaining;
         private Vector2 _eventWindVelocity;
 
         public event Action<BossCombatPopupEvent> BossCombatPopup;
@@ -311,8 +315,26 @@ namespace Glassfall.Gameplay.Combat
         public bool IsMiniBoss => _isMiniBoss;
         public float MiniBossScaleMultiplier => _isMiniBoss ? _miniBossScaleMultiplier : 1f;
         public MiniBossMutation ActiveMiniBossMutation => _isMiniBoss ? _activeMiniBossMutation : MiniBossMutation.None;
-        public bool IsMiniBossArmorIntact => _isMiniBoss && _activeMiniBossMutation == MiniBossMutation.Armored && _miniBossArmorIntact;
+        public MiniBossMutation SecondaryMiniBossMutation => _isMiniBoss ? _secondaryMiniBossMutation : MiniBossMutation.None;
+        public bool HasMiniBossMutation(MiniBossMutation mutation) =>
+            _isMiniBoss && mutation != MiniBossMutation.None &&
+            (_activeMiniBossMutation == mutation || _secondaryMiniBossMutation == mutation);
+        public bool IsMiniBossArmorIntact => HasMiniBossMutation(MiniBossMutation.Armored) && _miniBossArmorIntact;
+        public bool TryGetActiveBossArenaSeal(out Vector2 center, out float radius)
+        {
+            if (_bossArenaSealActive && _bossArenaSealRadius > 0.5f)
+            {
+                center = _bossArenaSealCenter;
+                radius = _bossArenaSealRadius;
+                return true;
+            }
+            center = Vector2.zero;
+            radius = 0f;
+            return false;
+        }
         public float EventSpeedMultiplier => _eventSpeedMultiplier;
+        public float LoopPactSpeedMultiplier => _loopPactSpeedMultiplier;
+        public float MorphSlowMultiplier => _morphSlowRemaining > 0.001f ? _morphSlowMultiplier : 1f;
         public Vector2 EventWindVelocity => _eventWindVelocity;
         public bool IsPhase2Enraged => _isPhase2Enraged;
         public int BossWorldIndex => _bossWorldIndex;
@@ -593,7 +615,14 @@ namespace Glassfall.Gameplay.Combat
 
         private void StepNonBossCombat(Vector2 currentPosition, float deltaTime)
         {
-            if (_isMiniBoss && _activeMiniBossMutation == MiniBossMutation.ThermalWake)
+            if (_morphSlowRemaining > 0f)
+            {
+                _morphSlowRemaining = Mathf.Max(0f, _morphSlowRemaining - deltaTime);
+                if (_morphSlowRemaining <= 0f)
+                    _morphSlowMultiplier = 1f;
+            }
+
+            if (HasMiniBossMutation(MiniBossMutation.ThermalWake))
                 StepMiniBossThermalWake(currentPosition, deltaTime);
 
             switch (_combatState)
@@ -712,10 +741,14 @@ namespace Glassfall.Gameplay.Combat
             _isWorldBoss = isWorldBoss;
             _isMiniBoss = false;
             _activeMiniBossMutation = MiniBossMutation.None;
+            _secondaryMiniBossMutation = MiniBossMutation.None;
             _miniBossArmorIntact = false;
             _twinDashSecondPending = false;
             _isSecondTwinDash = false;
             _eventSpeedMultiplier = 1f;
+            _loopPactSpeedMultiplier = 1f;
+            _morphSlowMultiplier = 1f;
+            _morphSlowRemaining = 0f;
             _eventWindVelocity = Vector2.zero;
             _allowOffScreenEntry = false;
             _miniBossScaleMultiplier = 1f;
@@ -739,6 +772,7 @@ namespace Glassfall.Gameplay.Combat
             _isWorldBoss = false;
             _isMiniBoss = enabled;
             _activeMiniBossMutation = MiniBossMutation.None;
+            _secondaryMiniBossMutation = MiniBossMutation.None;
             _miniBossArmorIntact = false;
             _twinDashSecondPending = false;
             _isSecondTwinDash = false;
@@ -757,10 +791,38 @@ namespace Glassfall.Gameplay.Combat
         public void ConfigureMiniBossMutation(MiniBossMutation mutation)
         {
             _activeMiniBossMutation = _isMiniBoss ? mutation : MiniBossMutation.None;
-            _miniBossArmorIntact = _isMiniBoss && _activeMiniBossMutation == MiniBossMutation.Armored;
+            if (_secondaryMiniBossMutation == _activeMiniBossMutation)
+                _secondaryMiniBossMutation = MiniBossMutation.None;
+            _miniBossArmorIntact = HasMiniBossMutation(MiniBossMutation.Armored);
             _twinDashSecondPending = false;
             _isSecondTwinDash = false;
             _thermalWakeTickCooldown = 0.55f;
+            UpdateDiagnostics();
+        }
+
+        public void ConfigureMiniBossSecondaryMutation(MiniBossMutation mutation)
+        {
+            if (!_isMiniBoss || mutation == MiniBossMutation.None || mutation == _activeMiniBossMutation)
+            {
+                _secondaryMiniBossMutation = MiniBossMutation.None;
+            }
+            else
+            {
+                _secondaryMiniBossMutation = mutation;
+            }
+            _miniBossArmorIntact = HasMiniBossMutation(MiniBossMutation.Armored);
+            UpdateDiagnostics();
+        }
+
+        public void ApplyLoopHealthMultiplier(float multiplier)
+        {
+            float safe = Mathf.Clamp(multiplier, 1f, 8f);
+            if (safe <= 1.001f)
+                return;
+
+            float baseMax = _effectiveMaxHealth > 0f ? _effectiveMaxHealth : maxHealth;
+            _effectiveMaxHealth = baseMax * safe;
+            _health = _effectiveMaxHealth;
             UpdateDiagnostics();
         }
 
@@ -768,6 +830,19 @@ namespace Glassfall.Gameplay.Combat
         {
             _eventSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.5f, 2.0f);
             _eventWindVelocity = windVelocity;
+        }
+
+        public void SetLoopAndPactSpeedMultiplier(float multiplier)
+        {
+            _loopPactSpeedMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
+        }
+
+        public void ApplyMorphSlow(float multiplier, float durationSeconds)
+        {
+            if (_isWorldBoss || durationSeconds <= 0f)
+                return;
+            _morphSlowMultiplier = Mathf.Clamp(multiplier, 0.3f, 1f);
+            _morphSlowRemaining = Mathf.Max(_morphSlowRemaining, durationSeconds);
         }
 
         public void AllowOffScreenEntry()
@@ -2417,10 +2492,14 @@ namespace Glassfall.Gameplay.Combat
             _isWorldBoss = false;
             _isMiniBoss = false;
             _activeMiniBossMutation = MiniBossMutation.None;
+            _secondaryMiniBossMutation = MiniBossMutation.None;
             _miniBossArmorIntact = false;
             _twinDashSecondPending = false;
             _isSecondTwinDash = false;
             _eventSpeedMultiplier = 1f;
+            _loopPactSpeedMultiplier = 1f;
+            _morphSlowMultiplier = 1f;
+            _morphSlowRemaining = 0f;
             _eventWindVelocity = Vector2.zero;
             _isPhase2Enraged = false;
             _bossIntroLocked = false;
@@ -2470,7 +2549,9 @@ namespace Glassfall.Gameplay.Combat
                 currentPosition,
                 direction,
                 targetPosition);
-            float huntSpeed = ((_isMiniBoss && distance > 7.0f) ? moveSpeed * 1.65f : moveSpeed) * _eventSpeedMultiplier;
+            float miniBossMult = _isMiniBoss ? _loopPactSpeedMultiplier : 1f;
+            float huntSpeed = ((_isMiniBoss && distance > 7.0f) ? moveSpeed * 1.65f : moveSpeed) *
+                              _eventSpeedMultiplier * miniBossMult * MorphSlowMultiplier;
             MoveByDirection(direction, huntSpeed, deltaTime);
         }
 
@@ -2488,7 +2569,7 @@ namespace Glassfall.Gameplay.Combat
 
             _stateRemaining = telegraphDurationSeconds;
             _attackImpactApplied = false;
-            _twinDashSecondPending = _isMiniBoss && _activeMiniBossMutation == MiniBossMutation.TwinDash;
+            _twinDashSecondPending = HasMiniBossMutation(MiniBossMutation.TwinDash);
             _isSecondTwinDash = false;
             _combatState = ArcHunterCombatState.Telegraph;
         }
@@ -2580,8 +2661,7 @@ namespace Glassfall.Gameplay.Combat
 
         private void FinishCommittedAttack()
         {
-            if (_isMiniBoss &&
-                _activeMiniBossMutation == MiniBossMutation.TwinDash &&
+            if (HasMiniBossMutation(MiniBossMutation.TwinDash) &&
                 _twinDashSecondPending &&
                 IsLockedTargetValid())
             {
@@ -2640,9 +2720,10 @@ namespace Glassfall.Gameplay.Combat
                     currentPosition,
                     repositionDirection,
                     targetPosition);
+                float miniBossRepMult = _isMiniBoss ? _loopPactSpeedMultiplier : 1f;
                 MoveByDirection(
                     repositionDirection,
-                    moveSpeed * _eventSpeedMultiplier,
+                    moveSpeed * _eventSpeedMultiplier * miniBossRepMult * MorphSlowMultiplier,
                     deltaTime);
             }
 

@@ -474,10 +474,11 @@ namespace Glassfall.Presentation
             if (_hunter.IsMiniBoss && _hunter.ActiveMiniBossMutation != MiniBossMutation.None)
             {
                 Color mutAccent = WaveEncounterRules.GetMiniBossMutationAccent(_hunter.ActiveMiniBossMutation);
-                if (_hunter.ActiveMiniBossMutation == MiniBossMutation.Armored && _hunter.IsMiniBossArmorIntact)
+                if (_hunter.IsMiniBossArmorIntact)
                 {
                     float armorPulse = 0.72f + 0.25f * Mathf.Sin(Time.time * 7f);
-                    color = new Color(mutAccent.r * 1.1f, mutAccent.g * 1.15f, mutAccent.b * 1.2f, armorPulse);
+                    Color armorCol = WaveEncounterRules.GetMiniBossMutationAccent(MiniBossMutation.Armored);
+                    color = new Color(armorCol.r * 1.1f, armorCol.g * 1.15f, armorCol.b * 1.2f, armorPulse);
                     readabilityWidthMultiplier *= 1.45f;
                 }
                 else
@@ -1037,12 +1038,16 @@ namespace Glassfall.Presentation
             if (isMiniBoss)
             {
                 string mutLabel = WaveEncounterRules.GetMiniBossMutationLabelTr(mutation);
+                string secLabel = WaveEncounterRules.GetMiniBossMutationLabelTr(_hunter.SecondaryMiniBossMutation);
                 if (!string.IsNullOrEmpty(mutLabel))
                 {
-                    string armorSuffix = mutation == MiniBossMutation.Armored && !_hunter.IsMiniBossArmorIntact
+                    string combinedMut = !string.IsNullOrEmpty(secLabel)
+                        ? $"{mutLabel} + {secLabel}"
+                        : mutLabel;
+                    string armorSuffix = _hunter.HasMiniBossMutation(MiniBossMutation.Armored) && !_hunter.IsMiniBossArmorIntact
                         ? " (KIRIK)"
                         : string.Empty;
-                    titleLabel = $"★ MİNİ-BOSS  ·  ARK AVCISI  ·  {mutLabel}{armorSuffix}";
+                    titleLabel = $"★ MİNİ-BOSS  ·  {combinedMut}{armorSuffix}";
                 }
                 else
                 {

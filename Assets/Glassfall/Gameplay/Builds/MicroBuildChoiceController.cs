@@ -36,7 +36,9 @@ namespace Glassfall.Gameplay.Builds
             if (HasChoice || InputBlocked || Keyboard.current == null ||
                 Glassfall.Presentation.PauseMenuOverlay.IsPaused ||
                 Glassfall.Presentation.LiquidFormOverlay.IsOpen ||
-                Glassfall.Presentation.MetaSkillTreeOverlay.IsOpen)
+                Glassfall.Presentation.MetaSkillTreeOverlay.IsOpen ||
+                Glassfall.Presentation.StormPactOverlay.IsOpen ||
+                Glassfall.Presentation.LinkMorphChoiceOverlay.IsOpen)
             {
                 return;
             }

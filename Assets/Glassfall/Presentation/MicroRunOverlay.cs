@@ -159,6 +159,8 @@ namespace Glassfall.Presentation
             // Diegetic visual feedback + ultra-compact Player Micro-HUD during active gameplay:
             DrawCriticalEdgePulse();
             DrawCompactPlayerMicroHud();
+            if (Event.current != null && Event.current.type == EventType.Repaint)
+                DrawCompactRunPill();
             DrawLevelUpToast();
         }
 
@@ -439,7 +441,13 @@ namespace Glassfall.Presentation
                     new Color(1f, 0.88f, 0.32f, alertAlpha),
                     pulse);
                 string mutLabel = WaveEncounterRules.GetMiniBossMutationLabelTr(runController.ActiveMiniBossMutation);
-                if (!string.IsNullOrEmpty(mutLabel))
+                string secLabel = runController.ActiveArcHunter != null
+                    ? WaveEncounterRules.GetMiniBossMutationLabelTr(runController.ActiveArcHunter.SecondaryMiniBossMutation)
+                    : string.Empty;
+                string combinedMut = !string.IsNullOrEmpty(mutLabel) && !string.IsNullOrEmpty(secLabel)
+                    ? $"{mutLabel} + {secLabel}"
+                    : mutLabel;
+                if (!string.IsNullOrEmpty(combinedMut))
                 {
                     Color mutAccent = WaveEncounterRules.GetMiniBossMutationAccent(runController.ActiveMiniBossMutation);
                     alertCol = Color.Lerp(
@@ -449,8 +457,8 @@ namespace Glassfall.Presentation
                 }
                 GlassUiTheme.DrawGlassPill(alertRect, alertCol, alertAlpha, 0.34f);
                 GUI.color = new Color(1f, 0.97f, 0.88f, alertAlpha);
-                string alertText = !string.IsNullOrEmpty(mutLabel)
-                    ? $"⚠ MİNİ-BOSS BELİRDİ!  ·  {mutLabel}"
+                string alertText = !string.IsNullOrEmpty(combinedMut)
+                    ? $"⚠ MİNİ-BOSS BELİRDİ!  ·  {combinedMut}"
                     : "⚠ MİNİ-BOSS BELİRDİ!  ·  ARK AVCISI";
                 GUI.Label(alertRect, alertText, _microHudHintStyle);
             }
@@ -485,8 +493,12 @@ namespace Glassfall.Presentation
             int totalSeconds = Mathf.Max(0, Mathf.FloorToInt(runController.ElapsedSeconds));
             string clock = $"{totalSeconds / 60:00}:{totalSeconds % 60:00}";
             string label = $"{worldShort}  ·  {enc}/{runController.EncounterCount}  ·  {clock}";
+            if (runController.CurrentLoopIndex > 1)
+                label = $"D{runController.CurrentLoopIndex} · {label}";
+            if (runController.ActiveStormPressure > 0)
+                label = $"{label} · B{runController.ActiveStormPressure}";
 
-            const float w = 220f;
+            float w = (runController.CurrentLoopIndex > 1 || runController.ActiveStormPressure > 0) ? 286f : 220f;
             const float h = 32f;
             Rect pill = new Rect(Screen.width - w - 16f, 16f, w, h);
 
