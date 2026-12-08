@@ -24,7 +24,9 @@ namespace Glassfall.Presentation
             _instance.controller != null &&
             !_instance.controller.HasChoice &&
             !MainMenuCanvasController.IsMenuOpen &&
-            !MainMenuOverlay.IsMenuOpen;
+            !MainMenuOverlay.IsMenuOpen &&
+            !WorldSelectOverlay.IsOpen &&
+            !WorldIntroCinematicDirector.IsIntroActive;
 
         [SerializeField] private MicroBuildChoiceController controller;
 
@@ -87,6 +89,8 @@ namespace Glassfall.Presentation
                 LiquidFormOverlay.IsOpen ||
                 MetaSkillTreeOverlay.IsOpen ||
                 StormPactOverlay.IsOpen ||
+                WorldSelectOverlay.IsOpen ||
+                WorldIntroCinematicDirector.IsIntroActive ||
                 LinkMorphChoiceOverlay.IsOpen)
             {
                 _choiceElapsed = 0f;

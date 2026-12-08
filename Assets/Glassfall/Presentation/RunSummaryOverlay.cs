@@ -182,7 +182,8 @@ namespace Glassfall.Presentation
         {
             if (_fade <= 0.01f || runController == null || PauseMenuOverlay.IsPaused ||
                 MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen ||
-                StormPactOverlay.IsOpen || LinkMorphChoiceOverlay.IsOpen)
+                StormPactOverlay.IsOpen || LinkMorphChoiceOverlay.IsOpen ||
+                WorldSelectOverlay.IsOpen || SymbolicKeyDropDirector.IsCeremonyActive)
                 return;
 
             EnsureStyles();
@@ -207,7 +208,13 @@ namespace Glassfall.Presentation
             GUI.color = prev;
 
             float w = Mathf.Min(540f, sw - 28f);
+            bool standaloneWorld = runController.IsStandaloneWorldCampaign;
+            bool showNewWorldBtn = victory && standaloneWorld &&
+                                   runController.LastWorldVictoryUnlockedNewWorld &&
+                                   WorldCampaignRules.IsValidWorldIndex(runController.LastWorldVictoryUnlockedWorldIndex);
             float desiredH = (showBossRetry || victory || showBossFailBar) ? 616f : 548f;
+            if (showNewWorldBtn)
+                desiredH += 48f;
             float h = Mathf.Min(desiredH, sh - 24f);
             bool compact = h < 530f;
             float slide = (1f - _fade) * 24f;
@@ -303,6 +310,8 @@ namespace Glassfall.Presentation
             float btnH = compact ? 34f : 38f;
             float btnGapY = compact ? 7f : 9f;
             int btnRows = (showBossRetry || showEndlessLoopBtn) ? 3 : 2;
+            if (showNewWorldBtn)
+                btnRows++;
             float buttonsBlockH = btnRows * btnH + (btnRows - 1) * btnGapY + 14f;
             float xpBlockH = compact ? 32f : 38f;
             float statsAvailH = Mathf.Max(90f, (box.yMax - buttonsBlockH - xpBlockH - 8f) - cursorY);
@@ -365,7 +374,9 @@ namespace Glassfall.Presentation
                 float loopBtnY = skillBtnY - btnH - btnGapY;
                 Rect loopBtn = new Rect(rowX, loopBtnY, innerW, btnH);
                 int nextLoop = runController.CurrentLoopIndex + 1;
-                string loopLabel = $"⚡ CAMI PARÇALA  ·  DÖNGÜ {nextLoop}";
+                string loopLabel = standaloneWorld
+                    ? $"⚡ BU DÜNYADA DÖNGÜ {nextLoop}"
+                    : $"⚡ CAMI PARÇALA  ·  DÖNGÜ {nextLoop}";
                 if (DrawActionPill(loopBtn, loopLabel, GlassUiTheme.ChampagneGold, _fade))
                 {
                     GlassfallAudioDirector.PlayCardSelect();
@@ -374,6 +385,19 @@ namespace Glassfall.Presentation
                     _fade = 0f;
                     TimeScaleArbiter.ClearLayer(TimeScaleLayer.RunSummary);
                     runController.TryEnterNextEndlessLoop();
+                }
+
+                if (showNewWorldBtn)
+                {
+                    Rect newWorldBtn = new Rect(rowX, loopBtnY - btnH - btnGapY, innerW, btnH);
+                    WorldCampaignId nextWorld = (WorldCampaignId)runController.LastWorldVictoryUnlockedWorldIndex;
+                    WorldCampaignSpec nextSpec = WorldCampaignRules.GetSpec(nextWorld);
+                    if (DrawActionPill(newWorldBtn, $"✦ YENİ DÜNYA AÇILDI: {nextSpec.DisplayNameTr} → HEMEN GİR", GlassUiTheme.ChampagneGold, _fade))
+                    {
+                        GlassfallAudioDirector.PlayCardSelect();
+                        MetaProgressionStore.TrySelectWorld(nextWorld);
+                        ReloadIntoWorld(nextWorld);
+                    }
                 }
             }
             else if (showBossRetry)
@@ -427,20 +451,43 @@ namespace Glassfall.Presentation
             Rect retryRect = new Rect(rowX, btnY, btnW, btnH);
             Rect menuRect = new Rect(box.xMax - padX - btnW, btnY, btnW, btnH);
 
-            if (DrawActionPill(retryRect, showBossRetry ? "BAŞTAN BAŞLA" : "TEKRAR DENE", new Color(0.18f, 0.96f, 0.86f, 1f), _fade))
+            if (standaloneWorld && victory)
+            {
+                if (DrawActionPill(retryRect, "DÜNYA SEÇİMİ", GlassUiTheme.RefractiveAqua, _fade))
+                {
+                    GlassfallAudioDirector.PlayCardSelect();
+                    IsSummaryOpen = false;
+                    WorldCampaignSession.ClearPendingLaunch();
+                    WorldCampaignSession.OpenWorldSelectOnNextMenu = true;
+                    MainMenuCanvasController.SkipMenuOnNextLoad = false;
+                    TimeScaleArbiter.ResetAll();
+                    Scene active = SceneManager.GetActiveScene();
+                    SceneManager.LoadScene(active.buildIndex >= 0 ? active.buildIndex : 0);
+                }
+            }
+            else if (DrawActionPill(retryRect, showBossRetry ? "BAŞTAN BAŞLA" : "TEKRAR DENE", new Color(0.18f, 0.96f, 0.86f, 1f), _fade))
             {
                 GlassfallAudioDirector.PlayCardSelect();
-                IsSummaryOpen = false;
-                MainMenuCanvasController.SkipMenuOnNextLoad = true;
-                TimeScaleArbiter.ResetAll();
-                Scene active = SceneManager.GetActiveScene();
-                SceneManager.LoadScene(active.buildIndex >= 0 ? active.buildIndex : 0);
+                if (standaloneWorld)
+                {
+                    ReloadIntoWorld(runController.StandaloneWorld);
+                }
+                else
+                {
+                    IsSummaryOpen = false;
+                    MainMenuCanvasController.SkipMenuOnNextLoad = true;
+                    TimeScaleArbiter.ResetAll();
+                    Scene active = SceneManager.GetActiveScene();
+                    SceneManager.LoadScene(active.buildIndex >= 0 ? active.buildIndex : 0);
+                }
             }
 
             if (DrawActionPill(menuRect, "ANA MENÜ", new Color(0.42f, 0.82f, 1f, 1f), _fade))
             {
                 GlassfallAudioDirector.PlayDropletPop(0.8f, 0.95f);
                 IsSummaryOpen = false;
+                WorldCampaignSession.ClearPendingLaunch();
+                WorldCampaignSession.OpenWorldSelectOnNextMenu = false;
                 MainMenuCanvasController.SkipMenuOnNextLoad = false;
                 TimeScaleArbiter.ResetAll();
                 Scene active = SceneManager.GetActiveScene();
@@ -449,6 +496,18 @@ namespace Glassfall.Presentation
 
             GlassUiTheme.DrawActiveWaterSplashes();
             GUI.color = prev;
+        }
+
+        /// <summary>Reloads the scene and launches a standalone world directly (menu skipped, intro plays).</summary>
+        private void ReloadIntoWorld(WorldCampaignId world)
+        {
+            IsSummaryOpen = false;
+            WorldCampaignSession.OpenWorldSelectOnNextMenu = false;
+            WorldCampaignSession.RequestLaunch(world);
+            MainMenuCanvasController.SkipMenuOnNextLoad = true;
+            TimeScaleArbiter.ResetAll();
+            Scene active = SceneManager.GetActiveScene();
+            SceneManager.LoadScene(active.buildIndex >= 0 ? active.buildIndex : 0);
         }
 
         private static string GetLocalizedBuildName(MicroBuildChoice choice)

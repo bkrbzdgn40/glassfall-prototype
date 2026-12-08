@@ -156,6 +156,33 @@ namespace Glassfall.Gameplay.Run
         private bool _activeEncounterGuaranteesRelic;
         private bool _pendingBonusSpeedLaneAfterHandoff;
 
+        // Phase 1: standalone 6-stage world campaign
+        private bool _isStandaloneWorldCampaign;
+        private int _standaloneWorldIndex;
+        private MicroRunWorldSegment[] _legacySegmentsSnapshot;
+        private bool _waveOnlyEncounterCleared;
+        private bool _holdingWorldCompletion;
+        private bool _worldVictoryHadKeyBefore;
+        private bool _lastWorldVictoryUnlockedNewWorld;
+        private int _lastWorldVictoryUnlockedWorldIndex = -1;
+
+        public bool IsStandaloneWorldCampaign => _isStandaloneWorldCampaign;
+        public WorldCampaignId StandaloneWorld => (WorldCampaignId)_standaloneWorldIndex;
+        /// <summary>World index (0..2) used for theme/boss/difficulty: the standalone world or the legacy segment.</summary>
+        public int CurrentWorldIndex => _isStandaloneWorldCampaign
+            ? _standaloneWorldIndex
+            : Mathf.Clamp(CurrentWorldSegmentIndex, 0, WorldCampaignRules.WorldCount - 1);
+        /// <summary>1-based stage inside the current world (1..6 in a standalone campaign).</summary>
+        public int CurrentStageIndex => Mathf.Max(1, CurrentWorldEncounter);
+        public WorldStageKind CurrentStageKind => _isStandaloneWorldCampaign
+            ? WorldCampaignRules.GetStageKind(CurrentStageIndex)
+            : (IsCurrentWorldFinalEncounter ? WorldStageKind.WorldBoss : WorldStageKind.VanguardMiniBoss);
+        public bool IsHoldingWorldCompletion => _holdingWorldCompletion;
+        public bool WorldVictoryHadKeyBefore => _worldVictoryHadKeyBefore;
+        public bool LastWorldVictoryUnlockedNewWorld => _lastWorldVictoryUnlockedNewWorld;
+        public int LastWorldVictoryUnlockedWorldIndex => _lastWorldVictoryUnlockedWorldIndex;
+        public bool IsWaveOnlyEncounterCleared => _waveOnlyEncounterCleared;
+
         public MicroRunPhase Phase =>
             _progress != null ? _progress.Phase : MicroRunPhase.ChooseBuild;
         public MetaSkillModifiers ActiveRunMetaModifiers => _activeRunMetaModifiers;
@@ -555,6 +582,145 @@ namespace Glassfall.Gameplay.Run
             });
         }
 
+        /// <summary>
+        /// Phase 1: configures this controller as a single standalone world campaign with
+        /// 6 stages (1/2/4 wave-only, 3 vanguard Mini-Boss, 5 elite Mini-Boss, 6 World Boss).
+        /// The legacy multi-segment route is untouched unless this is called.
+        /// The world's segment is stored at array slot == world index (earlier slots empty)
+        /// so every presentation router keyed on CurrentWorldSegmentIndex/CurrentWorldId
+        /// resolves the chosen world's theme, music and background automatically.
+        /// Only valid before the run starts (ChooseBuild).
+        /// </summary>
+        public bool ConfigureStandaloneWorldCampaign(WorldCampaignId worldId)
+        {
+            if (_progress != null && _progress.Phase != MicroRunPhase.ChooseBuild)
+                return false;
+
+            int w = WorldCampaignRules.ClampWorldIndex((int)worldId);
+            WorldCampaignSpec spec = WorldCampaignRules.GetSpecByIndex(w);
+
+            if (_legacySegmentsSnapshot == null)
+                _legacySegmentsSnapshot = CloneWorldSegments(worldSegments);
+
+            BuildStandaloneStageLayout(
+                w,
+                out Vector2[] positions,
+                out ArcHunterMovementMode[] modes,
+                out SeededEncounterCandidatePool[] pools);
+
+            MicroRunWorldSegment[] padded = new MicroRunWorldSegment[w + 1];
+            for (int i = 0; i < w; i++)
+                padded[i] = new MicroRunWorldSegment(string.Empty, Array.Empty<Vector2>(), Array.Empty<ArcHunterMovementMode>());
+            padded[w] = new MicroRunWorldSegment(spec.LegacyWorldId, positions, modes);
+
+            worldSegments = padded;
+            encounterSpawnPositions = (Vector2[])positions.Clone();
+            encounterMovementModes = (ArcHunterMovementMode[])modes.Clone();
+            encounterCandidatePools = pools;
+            currentWorldStartEncounter = 1;
+            currentWorldEncounterCount = WorldCampaignRules.StageCount;
+
+            _isStandaloneWorldCampaign = true;
+            _standaloneWorldIndex = w;
+            ResetStandaloneVictoryState();
+            _encounterPlanGenerated = false;
+            CaptureAuthoredEncounterConfiguration();
+            _progress = new MicroRunProgress(WorldCampaignRules.StageCount);
+            _activeWorldSegmentIndex = w;
+            _worldHandoffCount = 0;
+
+            if (Application.isPlaying && _supportDirector != null)
+                PrepareChooseBuildState();
+            else
+                GenerateEncounterPlanForNewRun();
+
+            UpdateDiagnostics();
+            return true;
+        }
+
+        private void ResetStandaloneVictoryState()
+        {
+            _waveOnlyEncounterCleared = false;
+            _holdingWorldCompletion = false;
+            _worldVictoryHadKeyBefore = false;
+            _lastWorldVictoryUnlockedNewWorld = false;
+            _lastWorldVictoryUnlockedWorldIndex = -1;
+        }
+
+        private void BuildStandaloneStageLayout(
+            int worldIndex,
+            out Vector2[] positions,
+            out ArcHunterMovementMode[] modes,
+            out SeededEncounterCandidatePool[] pools)
+        {
+            Vector2[] basePositions = null;
+            ArcHunterMovementMode[] baseModes = null;
+
+            // Use the world's authored legacy segment (n-th valid segment) when available.
+            if (_legacySegmentsSnapshot != null)
+            {
+                int ordinal = 0;
+                for (int i = 0; i < _legacySegmentsSnapshot.Length; i++)
+                {
+                    MicroRunWorldSegment seg = _legacySegmentsSnapshot[i];
+                    if (seg == null || seg.EncounterCount <= 0)
+                        continue;
+                    if (ordinal == worldIndex)
+                    {
+                        basePositions = seg.CopyEncounterPositions();
+                        baseModes = seg.CopyMovementModes();
+                        break;
+                    }
+
+                    ordinal++;
+                }
+            }
+
+            if (basePositions == null || basePositions.Length == 0)
+            {
+                basePositions = worldIndex == 0
+                    ? new[] { new Vector2(-4.0f, 2.5f), new Vector2(4.0f, 2.5f), new Vector2(0.0f, -3.0f) }
+                    : worldIndex == 1
+                        ? new[] { new Vector2(-4.4f, -2.0f), new Vector2(4.4f, 2.2f), new Vector2(0.0f, 3.0f) }
+                        : new[] { new Vector2(-4.2f, 2.4f), new Vector2(4.2f, -2.2f), new Vector2(0.0f, 2.8f) };
+            }
+
+            int count = WorldCampaignRules.StageCount;
+            positions = new Vector2[count];
+            modes = new ArcHunterMovementMode[count];
+            pools = new SeededEncounterCandidatePool[count];
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 b = basePositions[i % basePositions.Length];
+                // Second half of the campaign mirrors the route so stages 4–6 travel new ground.
+                Vector2 p = i < basePositions.Length ? b : new Vector2(-b.x, b.y);
+                positions[i] = p;
+                modes[i] = baseModes != null && baseModes.Length > 0
+                    ? baseModes[i % baseModes.Length]
+                    : GetMovementModeForEncounter(i + 1);
+                pools[i] = SeededEncounterPlanBuilder.CreateDefaultCandidatePool(i, p);
+            }
+        }
+
+        private int ResolveFirstWorldSegmentIndex()
+        {
+            return _isStandaloneWorldCampaign ? _standaloneWorldIndex : 0;
+        }
+
+        private int CountEquippedRelics()
+        {
+            if (_relicController == null)
+                return 0;
+            int count = 0;
+            for (int i = 0; i < 2; i++)
+            {
+                if (_relicController.GetSlotRelic(i) != RelicId.None)
+                    count++;
+            }
+
+            return count;
+        }
+
         public void ConfigureWorldSegments(MicroRunWorldSegment[] segments)
         {
             if (segments == null || segments.Length == 0)
@@ -570,6 +736,9 @@ namespace Glassfall.Gameplay.Run
             if (validCount == 0)
                 return;
 
+            _isStandaloneWorldCampaign = false;
+            _standaloneWorldIndex = 0;
+            ResetStandaloneVictoryState();
             worldSegments = new MicroRunWorldSegment[validCount];
             int writeIndex = 0;
             for (int i = 0; i < segments.Length; i++)
@@ -805,6 +974,15 @@ namespace Glassfall.Gameplay.Run
             _useWavePreludeForNonBossEncounters = Application.isPlaying;
             _useBranchingRoomChoices = Application.isPlaying;
             PrepareChooseBuildState();
+
+            // Phase 1: Retry / Next World / World Select reloads launch the requested world directly.
+            if (Application.isPlaying &&
+                WorldCampaignSession.TryConsumePendingLaunch(out WorldCampaignId pendingWorld) &&
+                ConfigureStandaloneWorldCampaign(pendingWorld))
+            {
+                WorldIntroCinematicDirector.RequestIntro(this, pendingWorld);
+            }
+
             UpdateDiagnostics();
         }
 
@@ -888,6 +1066,12 @@ namespace Glassfall.Gameplay.Run
                     break;
 
                 case MicroRunPhase.Encounter:
+                    if (_holdingWorldCompletion)
+                    {
+                        UpdateWorldCompletionHold();
+                        break;
+                    }
+
                     if (_awaitingEncounterArrival)
                     {
                         _awaitingArrivalElapsed += Time.deltaTime;
@@ -902,65 +1086,21 @@ namespace Glassfall.Gameplay.Run
                         break;
                     }
 
-                    if (arcHunter != null &&
-                        arcHunter.IsDefeated &&
-                        _progress.DefeatEncounter())
+                    bool encounterCleared = arcHunter != null &&
+                        (arcHunter.IsDefeated || _waveOnlyEncounterCleared);
+                    if (!encounterCleared)
+                        break;
+
+                    if (ShouldHoldForSymbolicKeyCeremony())
                     {
-                        _totalClearedEncountersAcrossLoops++;
-                        float runXpMult = GetRunXpScaleMultiplier();
-                        int encounterXp = Mathf.RoundToInt(
-                            MetaSkillTreeRules.GetXpRewardForEnemy(
-                                isHeatDryer: false,
-                                isMiniBoss: arcHunter.IsMiniBoss,
-                                isWorldBoss: arcHunter.IsWorldBoss,
-                                worldIndex: arcHunter.IsWorldBoss
-                                    ? arcHunter.BossWorldIndex
-                                    : CurrentWorldSegmentIndex) *
-                            Mathf.Max(1f, _activeEncounterXpMultiplier) *
-                            runXpMult);
-                        MetaProgressionStore.AwardXp(encounterXp, flushToDisk: true);
-                        if (arcHunter.IsWorldBoss)
-                        {
-                            MetaProgressionStore.RecordWorldBossDefeated(arcHunter.BossWorldIndex);
-                            RelicId bossCore = RelicRules.GetBossCoreForWorld(arcHunter.BossWorldIndex);
-                            _relicController?.TryEquipRelic(bossCore);
-                        }
-                        else if (_relicController != null &&
-                                 (_activeEncounterGuaranteesRelic ||
-                                  (CurrentEncounter == 1 && !_relicController.HasAnyRelic)))
-                        {
-                            RelicId standardRelic = RelicRules.PickStandardRelic(
-                                _runSeed + CurrentEncounter * 31,
-                                _relicController.GetSlotRelic(0),
-                                _relicController.GetSlotRelic(1));
-                            _relicController.TryEquipRelic(standardRelic);
-                        }
+                        BeginWorldCompletionHold();
+                        break;
+                    }
 
-                        ClearEncounterRoomModifiers();
-
-                        _bossDirector?.EndBossEncounter(bossDefeated: true);
-                        _supportDirector?.ClearSupport(combat);
-                        _environmentDirector?.DynamicGlassEvents?.ClearActiveEvent();
-                        _linkMorphController?.ClearTransientEffects();
-                        combat?.SetEncounterActive(false);
-                        _encounterCompletionBeatRemaining =
-                            Mathf.Max(0f, encounterCompletionBeatSeconds);
-
-                        if (_progress.Phase == MicroRunPhase.Complete)
-                        {
-                            int victoryBonus = Mathf.RoundToInt(MetaSkillTreeRules.RunVictoryBonusXp * runXpMult);
-                            MetaProgressionStore.AwardXp(victoryBonus, flushToDisk: true);
-                            MetaProgressionStore.RecordLoopCompleted(CurrentLoopIndex, ActiveStormPressure);
-                            ApplyNeutralPopulationPolicy();
-                            _completedElapsedSeconds =
-                                Mathf.Max(0f, Time.time - _runStartedAt);
-                        }
-                        else if (_progress.Phase ==
-                                 MicroRunPhase.RewardChoice)
-                        {
-                            ApplyNeutralPopulationPolicy(true);
-                            _pendingRewardEncounter = CurrentEncounter;
-                        }
+                    if (_progress.DefeatEncounter())
+                    {
+                        ApplyEncounterDefeatEffects();
+                        FinalizePhaseAfterEncounterDefeat();
                     }
                     break;
 
@@ -978,6 +1118,19 @@ namespace Glassfall.Gameplay.Run
                             GrantExhaustedRewardOverdriveBonus();
                             BeginRecoveryAfterReward();
                             break;
+                        }
+
+                        if (rewardController != null &&
+                            _isStandaloneWorldCampaign &&
+                            _linkMorphController != null &&
+                            WorldCampaignRules.ShouldGuaranteeSynergyCard(CurrentWorldEncounter) &&
+                            WorldCampaignRules.TryPickGuaranteedSynergyReward(
+                                _linkMorphController.PrimaryMorph,
+                                _linkMorphController.UnlockedEvolutionsMask,
+                                rewardController.SelectedOneTimeRewards,
+                                out MidRunReward synergyCard))
+                        {
+                            rewardController.SetGuaranteedChoiceForNextOffer(synergyCard);
                         }
 
                         if (rewardController == null ||
@@ -1037,6 +1190,166 @@ namespace Glassfall.Gameplay.Run
             UpdateDiagnostics();
         }
 
+        private void ApplyEncounterDefeatEffects()
+        {
+            _totalClearedEncountersAcrossLoops++;
+            bool wasWaveOnly = _waveOnlyEncounterCleared && !arcHunter.IsDefeated;
+            _waveOnlyEncounterCleared = false;
+            float runXpMult = GetRunXpScaleMultiplier();
+            int encounterXp = Mathf.RoundToInt(
+                MetaSkillTreeRules.GetXpRewardForEnemy(
+                    isHeatDryer: false,
+                    isMiniBoss: !wasWaveOnly && arcHunter.IsMiniBoss,
+                    isWorldBoss: !wasWaveOnly && arcHunter.IsWorldBoss,
+                    worldIndex: arcHunter.IsWorldBoss
+                        ? arcHunter.BossWorldIndex
+                        : CurrentWorldSegmentIndex) *
+                Mathf.Max(1f, _activeEncounterXpMultiplier) *
+                runXpMult);
+            MetaProgressionStore.AwardXp(encounterXp, flushToDisk: true);
+            if (!wasWaveOnly && arcHunter.IsWorldBoss)
+            {
+                MetaProgressionStore.RecordWorldBossDefeated(arcHunter.BossWorldIndex);
+                RelicId bossCore = RelicRules.GetBossCoreForWorld(arcHunter.BossWorldIndex);
+                _relicController?.TryEquipRelic(bossCore);
+            }
+            else if (_relicController != null)
+            {
+                int equipped = CountEquippedRelics();
+                if (_isStandaloneWorldCampaign &&
+                    !wasWaveOnly &&
+                    WorldCampaignRules.ShouldGuaranteeSecondRelic(CurrentWorldEncounter, equipped))
+                {
+                    // Stage 3 Vanguard: guarantee the 2nd Active Relic.
+                    for (int attempt = 0; attempt < 4 && CountEquippedRelics() < 2; attempt++)
+                    {
+                        RelicId relic = RelicRules.PickStandardRelic(
+                            _runSeed + CurrentEncounter * 31 + attempt * 7919,
+                            _relicController.GetSlotRelic(0),
+                            _relicController.GetSlotRelic(1));
+                        int freeSlot = _relicController.GetSlotRelic(0) == RelicId.None ? 0 : 1;
+                        _relicController.TryEquipRelic(relic, freeSlot);
+                    }
+                }
+                else if (_activeEncounterGuaranteesRelic ||
+                         (CurrentEncounter == 1 && !_relicController.HasAnyRelic))
+                {
+                    RelicId standardRelic = RelicRules.PickStandardRelic(
+                        _runSeed + CurrentEncounter * 31,
+                        _relicController.GetSlotRelic(0),
+                        _relicController.GetSlotRelic(1));
+                    _relicController.TryEquipRelic(standardRelic);
+                }
+            }
+
+            ClearEncounterRoomModifiers();
+
+            _bossDirector?.EndBossEncounter(bossDefeated: !wasWaveOnly);
+            _supportDirector?.ClearSupport(combat);
+            _environmentDirector?.DynamicGlassEvents?.ClearActiveEvent();
+            _linkMorphController?.ClearTransientEffects();
+            combat?.SetEncounterActive(false);
+            if (wasWaveOnly && arcHunter != null)
+                arcHunter.gameObject.SetActive(false);
+            _encounterCompletionBeatRemaining =
+                Mathf.Max(0f, encounterCompletionBeatSeconds);
+        }
+
+        private void FinalizePhaseAfterEncounterDefeat()
+        {
+            if (_progress.Phase == MicroRunPhase.Complete)
+            {
+                float runXpMult = GetRunXpScaleMultiplier();
+                int victoryBonus = Mathf.RoundToInt(MetaSkillTreeRules.RunVictoryBonusXp * runXpMult);
+                MetaProgressionStore.AwardXp(victoryBonus, flushToDisk: true);
+                MetaProgressionStore.RecordLoopCompleted(CurrentLoopIndex, ActiveStormPressure);
+                ApplyNeutralPopulationPolicy();
+                _completedElapsedSeconds =
+                    Mathf.Max(0f, Time.time - _runStartedAt);
+            }
+            else if (_progress.Phase ==
+                     MicroRunPhase.RewardChoice)
+            {
+                ApplyNeutralPopulationPolicy(true);
+                _pendingRewardEncounter = CurrentEncounter;
+            }
+        }
+
+        /// <summary>
+        /// Loop 1 standalone World Boss defeat: the Symbolic Key ceremony plays before
+        /// MicroRunPhase.Complete so RunSummaryOverlay does not freeze time early.
+        /// </summary>
+        private bool ShouldHoldForSymbolicKeyCeremony()
+        {
+            return _isStandaloneWorldCampaign &&
+                   !_holdingWorldCompletion &&
+                   CurrentLoopIndex <= 1 &&
+                   arcHunter != null &&
+                   arcHunter.IsDefeated &&
+                   arcHunter.IsWorldBoss &&
+                   IsCurrentWorldFinalEncounter;
+        }
+
+        private void BeginWorldCompletionHold()
+        {
+            WorldCampaignSpec spec = WorldCampaignRules.GetSpecByIndex(_standaloneWorldIndex);
+            // MUST be captured before RecordWorldBossDefeated: the profile's
+            // BossesDefeatedMask→SymbolicKeysMask migration would otherwise swallow the first unlock.
+            _worldVictoryHadKeyBefore = MetaProgressionStore.HasSymbolicKey(spec.DroppedSymbolicKey);
+            Vector2 bossPos = arcHunter != null ? (Vector2)arcHunter.transform.position : GetPlayerFocusPosition();
+
+            ApplyEncounterDefeatEffects();
+            _holdingWorldCompletion = true;
+
+            SymbolicKeyCeremonyOutcome outcome = SymbolicKeyDropDirector.BeginCeremony(
+                this,
+                spec,
+                bossPos,
+                _worldVictoryHadKeyBefore,
+                splitSystem);
+            _lastWorldVictoryUnlockedNewWorld = outcome.UnlockedNewWorld;
+            _lastWorldVictoryUnlockedWorldIndex = outcome.UnlockedNewWorld ? (int)outcome.UnlockedWorld : -1;
+            UpdateWorldCompletionHold();
+        }
+
+        private void UpdateWorldCompletionHold()
+        {
+            if (!_holdingWorldCompletion || SymbolicKeyDropDirector.IsCeremonyActive)
+                return;
+
+            _holdingWorldCompletion = false;
+            if (_progress.DefeatEncounter())
+                FinalizePhaseAfterEncounterDefeat();
+        }
+
+        /// <summary>
+        /// Test/automation hook: resolves the current encounter as if cleared
+        /// (World Boss, Mini-Boss or wave) through the same pipeline Update uses.
+        /// </summary>
+        public bool ResolveCurrentEncounterForTest(bool waveOnlyCleared)
+        {
+            if (_progress == null || _progress.Phase != MicroRunPhase.Encounter || arcHunter == null)
+                return false;
+
+            _awaitingEncounterArrival = false;
+            _isWaveAssaultActive = false;
+            if (waveOnlyCleared)
+                _waveOnlyEncounterCleared = true;
+
+            if (ShouldHoldForSymbolicKeyCeremony())
+            {
+                BeginWorldCompletionHold();
+                return true;
+            }
+
+            if (!_progress.DefeatEncounter())
+                return false;
+
+            ApplyEncounterDefeatEffects();
+            FinalizePhaseAfterEncounterDefeat();
+            return true;
+        }
+
         private void PrepareChooseBuildState()
         {
             _bossDirector?.EndBossEncounter(bossDefeated: false);
@@ -1088,8 +1401,9 @@ namespace Glassfall.Gameplay.Run
             _activeRunLiquidForm = LiquidFormId.PureWater;
             _activeRunLiquidModifiers = LiquidFormModifiers.Default;
             MetaProgressionStore.ResetRunTracking();
-            _activeWorldSegmentIndex = 0;
+            _activeWorldSegmentIndex = ResolveFirstWorldSegmentIndex();
             _worldHandoffCount = 0;
+            ResetStandaloneVictoryState();
             contaminationSystem?.ResetForNewRun();
             GenerateEncounterPlanForNewRun();
             _environmentDirector?.InitializeForRun(
@@ -1101,6 +1415,16 @@ namespace Glassfall.Gameplay.Run
                 wetnessField,
                 contaminationSystem,
                 arcHunter != null ? arcHunter.PlayableBounds : null);
+            if (_isStandaloneWorldCampaign && _standaloneWorldIndex > 0)
+            {
+                // Standalone World 2/3 start directly on their own glass theme (no handoff pulse).
+                _environmentDirector?.ApplyWorldTheme(
+                    _standaloneWorldIndex,
+                    _runSeed + _standaloneWorldIndex * 997,
+                    arcHunter != null ? arcHunter.PlayableBounds : null,
+                    wetnessField,
+                    playHandoffPulse: false);
+            }
             _relicController?.Configure(
                 this,
                 splitSystem,
@@ -1286,6 +1610,7 @@ namespace Glassfall.Gameplay.Run
         {
             _awaitingEncounterArrival = false;
             _isWaveAssaultActive = false;
+            _waveOnlyEncounterCleared = false;
             _miniBossAlertRemaining = 0f;
             ApplyWorldHandoffIfNeeded();
             ClearMassPhaseTarget();
@@ -1332,14 +1657,20 @@ namespace Glassfall.Gameplay.Run
                     attackCooldown: 0.82f,
                     avoidanceRadius: 0.55f);
             }
+            else if (_useWavePreludeForNonBossEncounters &&
+                     _isStandaloneWorldCampaign &&
+                     WorldCampaignRules.IsWaveOnlyStage(CurrentWorldEncounter))
+            {
+                // Stages 1/2/4: wave-only — no Mini-Boss is configured or spawned.
+                arcHunter.ConfigureBossTier(false);
+                arcHunter.ConfigureMiniBossTier(false, 1f, 1f);
+                arcHunter.ConfigureCombatCycle();
+            }
             else if (_useWavePreludeForNonBossEncounters)
             {
-                float miniBossHpMult = WaveEncounterRules.GetMiniBossHpMultiplier(CurrentWorldSegmentIndex) *
-                                       EndlessLoopRules.GetEnemyHealthMultiplier(CurrentLoopIndex) *
-                                       (_activeStormPactModifiers.TwinWardens ? 1.25f : 1f);
                 arcHunter.ConfigureMiniBossTier(
                     true,
-                    miniBossHpMult,
+                    ComputeMiniBossHpMultiplier(),
                     WaveEncounterRules.GetMiniBossScaleMultiplier());
                 ConfigureMiniBossMutationsForCurrentEncounter();
                 arcHunter.ConfigureCombatCycle();
@@ -1456,6 +1787,11 @@ namespace Glassfall.Gameplay.Run
                     EnsurePhase2CombatSystems();
 
                 _isWaveAssaultActive = true;
+                if (_isStandaloneWorldCampaign)
+                {
+                    _supportDirector?.SetNextWaveProfileOverride(
+                        WaveEncounterRules.GetProfileForWorldStage(_standaloneWorldIndex, CurrentWorldEncounter));
+                }
                 _environmentDirector?.DynamicGlassEvents?.ResetForNewEncounter();
                 arcHunter.gameObject.SetActive(false);
                 combat?.SetEncounterActive(true);
@@ -1654,10 +1990,49 @@ namespace Glassfall.Gameplay.Run
             _environmentDirector?.AvalancheRush?.AddCharge(0.20f);
         }
 
+        private float ComputeMiniBossHpMultiplier()
+        {
+            float mult = WaveEncounterRules.GetMiniBossHpMultiplier(CurrentWorldSegmentIndex) *
+                         EndlessLoopRules.GetEnemyHealthMultiplier(CurrentLoopIndex) *
+                         (_activeStormPactModifiers.TwinWardens ? 1.25f : 1f);
+            if (_isStandaloneWorldCampaign &&
+                WorldCampaignRules.GetStageKind(CurrentWorldEncounter) == WorldStageKind.EliteMiniBoss)
+            {
+                mult *= WorldCampaignRules.GetEliteMiniBossHpBonus(_standaloneWorldIndex);
+            }
+
+            return mult;
+        }
+
         private void ConfigureMiniBossMutationsForCurrentEncounter()
         {
             if (arcHunter == null)
                 return;
+
+            if (_isStandaloneWorldCampaign)
+            {
+                int stage = CurrentWorldEncounter;
+                // encounterIndex >= 2 so the mutation pool never returns None for a world vanguard.
+                MiniBossMutation vanguard = WaveEncounterRules.PickMiniBossMutation(
+                    _runSeed + CurrentLoopIndex * 101 + _standaloneWorldIndex * 7,
+                    stage + 1,
+                    _lastMiniBossMutation);
+                _lastMiniBossMutation = vanguard;
+                arcHunter.ConfigureMiniBossMutation(vanguard);
+
+                bool dualElite = WorldCampaignRules.GetStageKind(stage) == WorldStageKind.EliteMiniBoss &&
+                                 WorldCampaignRules.UseDualMutationsForElite(
+                                     _standaloneWorldIndex,
+                                     CurrentLoopIndex,
+                                     _activeStormPactModifiers.TwinWardens);
+                arcHunter.ConfigureMiniBossSecondaryMutation(dualElite
+                    ? WaveEncounterRules.PickMiniBossMutation(
+                        _runSeed + CurrentLoopIndex * 733 + 17,
+                        stage + 2,
+                        vanguard)
+                    : MiniBossMutation.None);
+                return;
+            }
 
             MiniBossMutation primary = WaveEncounterRules.PickMiniBossMutation(
                 _runSeed + CurrentLoopIndex * 101,
@@ -1718,13 +2093,14 @@ namespace Glassfall.Gameplay.Run
             contaminationSystem?.ApplyThermalCleanse(0.35f);
 
             _lastMiniBossMutation = MiniBossMutation.None;
-            _activeWorldSegmentIndex = 0;
+            _activeWorldSegmentIndex = ResolveFirstWorldSegmentIndex();
+            ResetStandaloneVictoryState();
             int nextLoopSeed = unchecked(_runSeed ^ (CurrentLoopIndex * 0x45D9F3B));
             _encounterPlanGenerated = false;
             GenerateEncounterPlanForSeed(nextLoopSeed);
 
             _environmentDirector?.ApplyWorldTheme(
-                0,
+                ResolveFirstWorldSegmentIndex(),
                 _runSeed,
                 arcHunter != null ? arcHunter.PlayableBounds : null,
                 wetnessField,
@@ -1876,6 +2252,14 @@ namespace Glassfall.Gameplay.Run
                 return;
 
             _isWaveAssaultActive = false;
+            if (_isStandaloneWorldCampaign && WorldCampaignRules.IsWaveOnlyStage(CurrentWorldEncounter))
+            {
+                // Wave cleared → stage ends directly (no ArcHunter Mini-Boss).
+                _supportDirector?.ClearSupport(combat);
+                _waveOnlyEncounterCleared = true;
+                return;
+            }
+
             _supportDirector?.SwitchToMiniBossTrickle();
 
             // Spawn Mini-Boss cleanly outside the visible camera viewport so it swoops in from off-screen
@@ -1904,12 +2288,9 @@ namespace Glassfall.Gameplay.Run
 
             if (!arcHunter.IsMiniBoss)
             {
-                float miniBossHpMult = WaveEncounterRules.GetMiniBossHpMultiplier(CurrentWorldSegmentIndex) *
-                                       EndlessLoopRules.GetEnemyHealthMultiplier(CurrentLoopIndex) *
-                                       (_activeStormPactModifiers.TwinWardens ? 1.25f : 1f);
                 arcHunter.ConfigureMiniBossTier(
                     true,
-                    miniBossHpMult,
+                    ComputeMiniBossHpMultiplier(),
                     WaveEncounterRules.GetMiniBossScaleMultiplier());
                 ConfigureMiniBossMutationsForCurrentEncounter();
             }
@@ -2029,6 +2410,9 @@ namespace Glassfall.Gameplay.Run
 
         private bool CanEvaluateContamination()
         {
+            if (_holdingWorldCompletion)
+                return false;
+
             switch (Phase)
             {
                 case MicroRunPhase.Preparation:
@@ -2080,6 +2464,7 @@ namespace Glassfall.Gameplay.Run
             }
 
             _isWaveAssaultActive = false;
+            _waveOnlyEncounterCleared = false;
             _miniBossAlertRemaining = 0f;
             _isChoosingNextRoom = false;
             _roomOptionA = BranchRoomType.None;

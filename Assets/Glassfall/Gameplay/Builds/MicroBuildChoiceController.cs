@@ -38,6 +38,10 @@ namespace Glassfall.Gameplay.Builds
                 Glassfall.Presentation.LiquidFormOverlay.IsOpen ||
                 Glassfall.Presentation.MetaSkillTreeOverlay.IsOpen ||
                 Glassfall.Presentation.StormPactOverlay.IsOpen ||
+                Glassfall.Presentation.WorldSelectOverlay.IsOpen ||
+                Glassfall.Presentation.WorldSelectOverlay.WasClosedThisFrame ||
+                Glassfall.Presentation.WorldIntroCinematicDirector.IsIntroActive ||
+                Glassfall.Presentation.WorldIntroCinematicDirector.WasFinishedThisFrame ||
                 Glassfall.Presentation.LinkMorphChoiceOverlay.IsOpen)
             {
                 return;

@@ -19,6 +19,7 @@ namespace Glassfall.Gameplay.Meta
 
         public static event Action<int, int> LevelUpOccurred;
         public static event Action<LiquidFormId> LiquidFormUnlocked;
+        public static event Action<SymbolicKeyId> SymbolicKeyGranted;
 
         public static int RunXpEarned => _runXpEarned;
         public static int RunLevelsGained => _runLevelsGained;
@@ -52,6 +53,7 @@ namespace Glassfall.Gameplay.Meta
             _runNewlyUnlockedFormsMask = 0;
             LevelUpOccurred = null;
             LiquidFormUnlocked = null;
+            SymbolicKeyGranted = null;
         }
 
         private static void EnsureQuittingHook()
@@ -123,6 +125,54 @@ namespace Glassfall.Gameplay.Meta
             profile.BossesDefeatedMask |= bit;
             NotifyNewlyUnlockedForms(profile, unlockedBefore);
             Save();
+        }
+
+        public static int SymbolicKeysMask => Current.SymbolicKeysMask & WorldCampaignRules.ValidKeysMask;
+        public static WorldCampaignId SelectedWorld => (WorldCampaignId)WorldCampaignRules.ClampWorldIndex(Current.SelectedWorldIndex);
+
+        public static bool HasSymbolicKey(SymbolicKeyId key)
+        {
+            return WorldCampaignRules.HasKey(SymbolicKeysMask, key);
+        }
+
+        public static bool IsWorldUnlocked(WorldCampaignId world)
+        {
+            return WorldCampaignRules.IsWorldUnlocked(SymbolicKeysMask, world);
+        }
+
+        /// <summary>
+        /// Permanently grants a Symbolic Key. Returns true only when the key was newly granted
+        /// (then raises <see cref="SymbolicKeyGranted"/> and saves).
+        /// </summary>
+        public static bool GrantSymbolicKey(SymbolicKeyId key)
+        {
+            int bit = WorldCampaignRules.GetKeyMaskBit(key);
+            if (bit == 0)
+                return false;
+
+            MetaProgressionProfile profile = Current;
+            if ((profile.SymbolicKeysMask & bit) != 0)
+                return false;
+
+            profile.SymbolicKeysMask |= bit;
+            Save();
+            SymbolicKeyGranted?.Invoke(key);
+            return true;
+        }
+
+        public static bool TrySelectWorld(WorldCampaignId world)
+        {
+            if (!WorldCampaignRules.IsValidWorldIndex((int)world) || !IsWorldUnlocked(world))
+                return false;
+
+            MetaProgressionProfile profile = Current;
+            if (profile.SelectedWorldIndex != (int)world)
+            {
+                profile.SelectedWorldIndex = (int)world;
+                Save();
+            }
+
+            return true;
         }
 
         public static bool TrySelectLiquidForm(LiquidFormId id)

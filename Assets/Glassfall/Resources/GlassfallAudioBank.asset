@@ -81,6 +81,9 @@ MonoBehaviour:
   morphOrbitSpin: {fileID: 8300000, guid: f697f9f5ecd3e6d419e53432dc14bd90, type: 3}
   synergyEvolutionUnlock: {fileID: 8300000, guid: baf1f9ff9361f214bb27120a8b2e8251, type: 3}
   endlessLoopShatter: {fileID: 8300000, guid: 8ab395f0a44ff7242b583a7d82ef61e9, type: 3}
+  worldIntroSlide: {fileID: 8300000, guid: 0a4a59033b58e7043b0f1384c3643dd6, type: 3}
+  worldIntroAwaken: {fileID: 8300000, guid: d803ad05c28536749b50b918fb95abda, type: 3}
+  symbolicKeyUnlock: {fileID: 8300000, guid: 4ffe92e5af0f7d346934a54cd2576824, type: 3}
   lightningTelegraph: {fileID: 8300000, guid: 503132f2979ec694da7bf75f2127ab2e, type: 3}
   lightningStrike: {fileID: 8300000, guid: 27fe261721cdb6844aaac1048239b68e, type: 3}
   linkConductionLoop: {fileID: 8300000, guid: 1bb813e9c08a8ab4e83ef95275aa10a1, type: 3}

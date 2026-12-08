@@ -17,6 +17,7 @@ namespace Glassfall.Editor
         private const string EventsFolder = "Assets/Glassfall/Audio/Events";
         private const string MorphsFolder = "Assets/Glassfall/Audio/Morphs";
         private const string MenuFolder = "Assets/Glassfall/Audio/Menu";
+        private const string WorldsFolder = "Assets/Glassfall/Audio/Worlds";
         private const string ResourcesFolder = "Assets/Glassfall/Resources";
         private const string BankAssetPath = ResourcesFolder + "/GlassfallAudioBank.asset";
 
@@ -114,6 +115,9 @@ namespace Glassfall.Editor
             dirty |= AssignClip(ref bank.morphOrbitSpin, MorphsFolder, "morph_orbit_spin");
             dirty |= AssignClip(ref bank.synergyEvolutionUnlock, MorphsFolder, "synergy_evolution_unlock");
             dirty |= AssignClip(ref bank.endlessLoopShatter, MorphsFolder, "endless_loop_shatter");
+            dirty |= AssignClip(ref bank.worldIntroSlide, WorldsFolder, "world_intro_slide");
+            dirty |= AssignClip(ref bank.worldIntroAwaken, WorldsFolder, "world_intro_awaken");
+            dirty |= AssignClip(ref bank.symbolicKeyUnlock, WorldsFolder, "symbolic_key_unlock");
             dirty |= AssignClip(ref bank.lightningTelegraph, AudioFolder, "lightning_telegraph");
             dirty |= AssignClip(ref bank.lightningStrike, AudioFolder, "lightning_strike");
             dirty |= AssignClip(ref bank.linkConductionLoop, AudioFolder, "link_conduction_loop", isMediumLoop: true);
