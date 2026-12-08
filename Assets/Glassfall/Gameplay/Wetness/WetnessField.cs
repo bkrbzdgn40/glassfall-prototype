@@ -15,6 +15,7 @@ namespace Glassfall.Gameplay.Wetness
 
         private WetnessGrid _grid;
         private float _runtimeDecayMultiplier = 1f;
+        private float _pactEvaporationMultiplier = 1f;
 
         public WetnessGrid Grid => _grid;
         public int GridWidth => _grid != null ? _grid.Width : gridWidth;
@@ -23,7 +24,12 @@ namespace Glassfall.Gameplay.Wetness
         public Vector2 WorldSize => _grid != null ? _grid.WorldSize : worldSize;
         public Vector2 WorldCenter => _grid != null ? _grid.WorldCenter : worldCenter;
         public float BaseDecayRate => decayRate;
-        public float DecayRate => decayRate * _runtimeDecayMultiplier;
+        public float DecayRate => decayRate * _runtimeDecayMultiplier * _pactEvaporationMultiplier;
+
+        public void SetPactEvaporationMultiplier(float multiplier)
+        {
+            _pactEvaporationMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
+        }
 
         private void Awake()
         {

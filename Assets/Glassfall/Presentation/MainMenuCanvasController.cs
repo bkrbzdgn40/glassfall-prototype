@@ -140,6 +140,8 @@ namespace Glassfall.Presentation
         private string _cachedSkillTreeBtnLabel = string.Empty;
         private LiquidFormId _cachedLiquidForm = (LiquidFormId)(-1);
         private string _cachedLiquidBtnLabel = string.Empty;
+        private int _cachedPactPressure = -1;
+        private string _cachedPactBtnLabel = string.Empty;
 
         public void ConfigureReferences(
             MicroBuildChoiceController build,
@@ -272,7 +274,7 @@ namespace Glassfall.Presentation
 
             if (rootCanvasGroup != null && !_isStartingTransition)
             {
-                bool blockForModal = MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen;
+                bool blockForModal = MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen;
                 rootCanvasGroup.interactable = !blockForModal;
                 rootCanvasGroup.blocksRaycasts = !blockForModal;
             }
@@ -375,7 +377,7 @@ namespace Glassfall.Presentation
 
         private void HandlePlayClicked()
         {
-            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen)
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen)
                 return;
 
             GlassfallAudioDirector.PlayCardSelect();
@@ -389,7 +391,7 @@ namespace Glassfall.Presentation
 
         private void HandleHowToPlayClicked()
         {
-            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen)
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen)
                 return;
 
             GlassfallAudioDirector.PlayMenuUiClick(0.82f);
@@ -407,6 +409,9 @@ namespace Glassfall.Presentation
 
         private void HandleQuitClicked()
         {
+            if (_isStartingTransition || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen || StormPactOverlay.IsOpen)
+                return;
+
             GlassfallAudioDirector.PlayMenuUiClick(0.78f);
             Vector2 center = GetLocalCenterInEffects(_quitRect);
             SpawnBurst(center, 80f, new Color(1f, 0.60f, 0.46f, 1f), 12);
@@ -419,6 +424,7 @@ namespace Glassfall.Presentation
 
         private static Rect GetSkillTreeButtonRect() => new Rect(24f, 22f, 272f, 40f);
         private static Rect GetLiquidFormButtonRect() => new Rect(24f, 70f, 272f, 38f);
+        private static Rect GetStormPactButtonRect() => new Rect(24f, 116f, 272f, 38f);
 
         private bool IsPointerOverOverlayButtons()
         {
@@ -429,7 +435,8 @@ namespace Glassfall.Presentation
             Vector2 guiPos = new Vector2(screenPos.x, Screen.height - screenPos.y);
             Rect skillPad = ExpandRect(GetSkillTreeButtonRect(), 6f);
             Rect liquidPad = ExpandRect(GetLiquidFormButtonRect(), 6f);
-            return skillPad.Contains(guiPos) || liquidPad.Contains(guiPos);
+            Rect pactPad = ExpandRect(GetStormPactButtonRect(), 6f);
+            return skillPad.Contains(guiPos) || liquidPad.Contains(guiPos) || pactPad.Contains(guiPos);
         }
 
         private static Rect ExpandRect(Rect r, float pad)
@@ -442,6 +449,7 @@ namespace Glassfall.Presentation
             if (_isStartingTransition ||
                 MetaSkillTreeOverlay.IsOpen ||
                 LiquidFormOverlay.IsOpen ||
+                StormPactOverlay.IsOpen ||
                 (howToPlayModal != null && howToPlayModal.activeSelf) ||
                 IsPointerOverOverlayButtons())
             {
@@ -661,6 +669,7 @@ namespace Glassfall.Presentation
                 _isStartingTransition ||
                 MetaSkillTreeOverlay.IsOpen ||
                 LiquidFormOverlay.IsOpen ||
+                StormPactOverlay.IsOpen ||
                 (howToPlayModal != null && howToPlayModal.activeSelf) ||
                 IsPointerOverOverlayButtons())
             {
@@ -844,6 +853,7 @@ namespace Glassfall.Presentation
                 _isStartingTransition ||
                 MetaSkillTreeOverlay.IsOpen ||
                 LiquidFormOverlay.IsOpen ||
+                StormPactOverlay.IsOpen ||
                 (howToPlayModal != null && howToPlayModal.activeSelf))
             {
                 return;
@@ -900,6 +910,23 @@ namespace Glassfall.Presentation
             {
                 GlassfallAudioDirector.PlayCardSelect();
                 LiquidFormOverlay.Open(showNextRunNotice: false);
+            }
+
+            int pressure = MetaProgressionStore.SelectedStormPressure;
+            if (pressure != _cachedPactPressure)
+            {
+                _cachedPactPressure = pressure;
+                _cachedPactBtnLabel = pressure > 0
+                    ? $"⚡ SÖZLEŞME  ·  BASINÇ {pressure}"
+                    : "⚡ FIRTINA SÖZLEŞMELERİ";
+            }
+
+            Rect pactRect = GetStormPactButtonRect();
+            Color pactAccent = pressure > 0 ? GlassUiTheme.ChampagneGold : new Color(0.76f, 0.56f, 1.0f, 1f);
+            if (GlassUiTheme.DrawPrismButton(pactRect, _cachedPactBtnLabel, pactAccent, _skillTreeBtnStyle, 0.98f, highlighted: pressure > 0, controlKey: "MainMenu_StormPacts"))
+            {
+                GlassfallAudioDirector.PlayCardSelect();
+                StormPactOverlay.Open();
             }
 
             GlassUiTheme.DrawActiveWaterSplashes();

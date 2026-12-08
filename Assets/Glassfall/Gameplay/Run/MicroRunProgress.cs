@@ -25,6 +25,7 @@ namespace Glassfall.Gameplay.Run
         public MicroRunPhase Phase { get; private set; }
         public int CurrentEncounter { get; private set; }
         public int EncounterCount { get; }
+        public int LoopIndex { get; private set; } = 1;
 
         public bool SelectBuild()
         {
@@ -120,6 +121,17 @@ namespace Glassfall.Gameplay.Run
             if (Phase != MicroRunPhase.Failed || CurrentEncounter < 1)
                 return false;
 
+            Phase = MicroRunPhase.Encounter;
+            return true;
+        }
+
+        public bool BeginNextEndlessLoop()
+        {
+            if (Phase != MicroRunPhase.Complete)
+                return false;
+
+            LoopIndex++;
+            CurrentEncounter = 1;
             Phase = MicroRunPhase.Encounter;
             return true;
         }

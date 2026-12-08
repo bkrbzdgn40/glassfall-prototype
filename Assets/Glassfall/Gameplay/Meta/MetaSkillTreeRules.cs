@@ -69,6 +69,9 @@ namespace Glassfall.Gameplay.Meta
         public int[] NodeRanks = new int[MetaSkillTreeRules.NodeCount];
         public int BossesDefeatedMask;
         public string SelectedLiquidFormId = "pure_water";
+        public int SelectedStormPactsMask;
+        public int HighestLoopReached;
+        public int HighestPressureCleared;
 
         public int TotalSkillPoints => Mathf.Clamp(Level - 1, 0, MetaSkillTreeRules.MaxSkillPoints);
 
@@ -103,6 +106,10 @@ namespace Glassfall.Gameplay.Meta
                 TotalXp = 0;
             // Only bits 0..2 correspond to World 1..3 bosses
             BossesDefeatedMask &= 0b111;
+            SelectedStormPactsMask = StormPactRules.SanitizeMask(SelectedStormPactsMask);
+            if (HighestLoopReached < 0)
+                HighestLoopReached = 0;
+            HighestPressureCleared = Mathf.Clamp(HighestPressureCleared, 0, StormPactRules.MaxPressure);
             if (string.IsNullOrEmpty(SelectedLiquidFormId))
                 SelectedLiquidFormId = "pure_water";
 

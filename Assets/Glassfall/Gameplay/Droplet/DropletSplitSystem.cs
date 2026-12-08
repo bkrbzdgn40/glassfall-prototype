@@ -69,6 +69,37 @@ namespace Glassfall.Gameplay.Droplet
         private Glassfall.Gameplay.Run.ContaminationSystem _cachedContamination;
         private Glassfall.Gameplay.Combat.ArcHunter _cachedHunter;
         private float _snapRecallRemaining;
+        private float _currentPeakSplitSeparation;
+        private float _lastPeakSplitSeparation;
+        private Vector2 _lastReMergeTensionDirection = Vector2.right;
+        private float _pactSeparationMultiplier = 1f;
+        private bool _orbitMirrorModeEnabled;
+
+        public float LastPeakSplitSeparation => _lastPeakSplitSeparation;
+        public float CurrentPeakSplitSeparation => _currentPeakSplitSeparation;
+        public Vector2 LastReMergeTensionDirection => _lastReMergeTensionDirection;
+        public bool IsSnapRecallActive => _snapRecallRemaining > 0.001f;
+        public bool OrbitMirrorModeEnabled
+        {
+            get => _orbitMirrorModeEnabled;
+            set
+            {
+                _orbitMirrorModeEnabled = value;
+                if (_mirrorController != null)
+                    _mirrorController.ExternalVelocityOverride = value && !IsSnapRecallActive;
+            }
+        }
+
+        public void SetPactSeparationMultiplier(float multiplier)
+        {
+            _pactSeparationMultiplier = Mathf.Clamp(multiplier, 0.5f, 1.5f);
+        }
+
+        public void SetLastPeakSplitSeparationForTest(float separation)
+        {
+            _lastPeakSplitSeparation = Mathf.Max(0f, separation);
+            _currentPeakSplitSeparation = _lastPeakSplitSeparation;
+        }
 
         public event Action<SplitResult> SplitPerformed;
         public event Action<ReMergeResult> ReMergePerformed;
@@ -277,6 +308,8 @@ namespace Glassfall.Gameplay.Droplet
             if (_snapRecallRemaining > 0f && _primaryBody != null && _mirrorBody != null)
             {
                 _snapRecallRemaining = Mathf.Max(0f, _snapRecallRemaining - Time.fixedDeltaTime);
+                if (_mirrorController != null)
+                    _mirrorController.ExternalVelocityOverride = true;
                 Vector2 toMirror = _mirrorBody.position - _primaryBody.position;
                 if (toMirror.sqrMagnitude > 0.0001f)
                 {
@@ -286,20 +319,26 @@ namespace Glassfall.Gameplay.Droplet
                     _mirrorBody.linearVelocity = Vector2.Lerp(_mirrorBody.linearVelocity, -dir * recallSpeed, Time.fixedDeltaTime * 18f);
                 }
             }
+            else if (_mirrorController != null)
+            {
+                _mirrorController.ExternalVelocityOverride = _orbitMirrorModeEnabled;
+            }
 
-            ConstrainSeparation(Time.fixedDeltaTime);
+            if (!_orbitMirrorModeEnabled || _snapRecallRemaining > 0f)
+                ConstrainSeparation(Time.fixedDeltaTime);
+
+            float currentSep = Vector2.Distance(_primaryBody.position, _mirrorBody.position);
+            if (currentSep > _currentPeakSplitSeparation)
+                _currentPeakSplitSeparation = currentSep;
 
             if (Time.fixedTime < _remergeUnlockTime)
                 return;
 
-            float separation = Vector2.Distance(
-                _primaryBody.position,
-                _mirrorBody.position);
             float threshold = _primaryController.CurrentRadius +
                 _mirrorController.CurrentRadius +
                 remergePadding;
 
-            if (separation <= threshold)
+            if (currentSep <= threshold)
                 ReMergeInternal();
         }
 
@@ -345,6 +384,8 @@ namespace Glassfall.Gameplay.Droplet
                 return false;
 
             _snapRecallRemaining = 0.42f;
+            if (_mirrorController != null)
+                _mirrorController.ExternalVelocityOverride = true;
             Vector2 toMirror = _mirrorBody.position - _primaryBody.position;
             Vector2 dir = toMirror.sqrMagnitude > 0.0001f ? toMirror.normalized : Vector2.right;
             _primaryBody.linearVelocity = dir * 7.6f;
@@ -516,7 +557,9 @@ namespace Glassfall.Gameplay.Droplet
             _mirrorController = mirrorController;
             _mirrorBody = mirrorBody;
             _mirrorCollider = mirrorCollider;
+            _mirrorController.ExternalVelocityOverride = _orbitMirrorModeEnabled;
             _remergeUnlockTime = Time.fixedTime + remergeLockSeconds;
+            _currentPeakSplitSeparation = Vector2.Distance(primaryPosition, mirrorPosition);
             _splitActive = true;
             debugLastSplitCost = splitCost;
 
@@ -735,6 +778,7 @@ namespace Glassfall.Gameplay.Droplet
             Vector2 closingAxis = deltaPos.sqrMagnitude > 0.0001f
                 ? deltaPos.normalized
                 : Vector2.right;
+            _lastReMergeTensionDirection = -closingAxis;
             float closingSpeed = Mathf.Max(
                 0f,
                 Vector2.Dot(
@@ -763,6 +807,8 @@ namespace Glassfall.Gameplay.Droplet
             _primaryDepositor?.ResetDepositAnchor(combinedPosition);
 
             _snapRecallRemaining = 0f;
+            _lastPeakSplitSeparation = _currentPeakSplitSeparation;
+            _currentPeakSplitSeparation = 0f;
             if (closingSpeed >= 1.25f)
             {
                 GetContaminationSystem()?.GrantDodgeSafeFrames(
@@ -827,16 +873,16 @@ namespace Glassfall.Gameplay.Droplet
         {
             return Mathf.Max(
                 0.01f,
-                separationResistanceStartDistance +
-                _runtimeSeparationDistanceBonus);
+                (separationResistanceStartDistance +
+                _runtimeSeparationDistanceBonus) * _pactSeparationMultiplier);
         }
 
         private float GetRuntimeMaximumSeparationDistance()
         {
             return Mathf.Max(
                 GetRuntimeSeparationResistanceStartDistance() + 0.01f,
-                maximumSeparationDistance +
-                _runtimeSeparationDistanceBonus);
+                (maximumSeparationDistance +
+                _runtimeSeparationDistanceBonus) * _pactSeparationMultiplier);
         }
 
         private void ConstrainSeparation(float deltaTime)

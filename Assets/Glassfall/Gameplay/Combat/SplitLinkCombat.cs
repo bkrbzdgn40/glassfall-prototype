@@ -934,6 +934,8 @@ namespace Glassfall.Gameplay.Combat
         private float _metaDamageMultiplier = 1f;
         private float _encounterTempDamageMultiplier = 1f;
         private float _eventDamageMultiplier = 1f;
+        private float _pactDamageMultiplier = 1f;
+        private float _morphTickRateMultiplier = 1f;
 
         public void SetMetaDamageMultiplier(float multiplier)
         {
@@ -950,8 +952,31 @@ namespace Glassfall.Gameplay.Combat
             _eventDamageMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
         }
 
+        public void SetPactDamageMultiplier(float multiplier)
+        {
+            _pactDamageMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
+        }
+
+        public void SetMorphTickRateMultiplier(float multiplier)
+        {
+            _morphTickRateMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.0f);
+        }
+
         public float EventDamageMultiplier => _eventDamageMultiplier;
+        public float PactDamageMultiplier => _pactDamageMultiplier;
+        public float MorphTickRateMultiplier => _morphTickRateMultiplier;
         public float EffectiveBaseDamagePerSecond => GetRuntimeDamagePerSecond();
+
+        public void CopyActiveTargets(List<ISplitLinkTarget> destination)
+        {
+            if (destination == null)
+                return;
+
+            destination.Clear();
+            CollectActiveTargets();
+            for (int i = 0; i < _activeTargetsBuffer.Count; i++)
+                destination.Add(_activeTargetsBuffer[i]);
+        }
 
         private float GetRuntimeDamagePerSecond()
         {
@@ -959,7 +984,9 @@ namespace Glassfall.Gameplay.Combat
             return _runtimeDamagePerSecond *
                    _metaDamageMultiplier *
                    _encounterTempDamageMultiplier *
-                   _eventDamageMultiplier;
+                   _eventDamageMultiplier *
+                   _pactDamageMultiplier *
+                   _morphTickRateMultiplier;
         }
 
         private float GetRuntimeConductivityActivationThreshold()

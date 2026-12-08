@@ -144,6 +144,9 @@ namespace Glassfall.Presentation
             if (runController == null)
                 return 0;
 
+            if (runController.TotalClearedEncountersAcrossLoops > 0)
+                return runController.TotalClearedEncountersAcrossLoops;
+
             return victory
                 ? Mathf.Max(0, runController.EncounterCount)
                 : Mathf.Max(0, runController.CurrentEncounter - 1);
@@ -152,12 +155,17 @@ namespace Glassfall.Presentation
         private void FinalizeSummary(bool victory)
         {
             int cleared = GetClearedEncounterCount(victory);
-            int score = cleared * 250
+            int rawScore = cleared * 250
                 + PrismsRefracted * 150
                 + MaxAvalancheCombo * 80
                 + WaveBeadsScooped * 45
                 + StormStrikesLanded * 120
                 + (victory ? 1000 : 0);
+
+            int loopIndex = runController != null ? runController.CurrentLoopIndex : 1;
+            float loopMult = EndlessLoopRules.GetLoopXpAndScoreMultiplier(loopIndex);
+            float pactMult = runController != null ? runController.ActiveStormPactModifiers.ScoreMultiplier : 1f;
+            int score = Mathf.RoundToInt(rawScore * loopMult * pactMult);
 
             _finalScore = score;
             int prevBest = SuppressDiskPersistenceForTests ? 0 : PlayerPrefs.GetInt(BestScoreKey, 0);
@@ -172,7 +180,9 @@ namespace Glassfall.Presentation
 
         private void OnGUI()
         {
-            if (_fade <= 0.01f || runController == null || PauseMenuOverlay.IsPaused || MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen)
+            if (_fade <= 0.01f || runController == null || PauseMenuOverlay.IsPaused ||
+                MetaSkillTreeOverlay.IsOpen || LiquidFormOverlay.IsOpen ||
+                StormPactOverlay.IsOpen || LinkMorphChoiceOverlay.IsOpen)
                 return;
 
             EnsureStyles();
@@ -180,7 +190,8 @@ namespace Glassfall.Presentation
 
             bool victory = runController.Phase == MicroRunPhase.Complete;
             Glassfall.Gameplay.Combat.BossFailureSnapshot bossFail = runController.LastBossFailureSnapshot;
-            bool showBossRetry = !victory && bossFail.WasWorldBossFight;
+            bool showBossFailBar = !victory && bossFail.WasWorldBossFight;
+            bool showBossRetry = !victory && runController.CanRetryBossFromCheckpoint;
             Color accent = victory
                 ? new Color(0.20f, 0.96f, 0.86f, 1f)
                 : new Color(1f, 0.42f, 0.34f, 1f);
@@ -193,9 +204,10 @@ namespace Glassfall.Presentation
 
             GUI.color = new Color(0.01f, 0.025f, 0.05f, 0.78f * _fade);
             GUI.DrawTexture(new Rect(0f, 0f, sw, sh), Texture2D.whiteTexture);
+            GUI.color = prev;
 
             float w = Mathf.Min(540f, sw - 28f);
-            float desiredH = showBossRetry ? 616f : 548f;
+            float desiredH = (showBossRetry || victory || showBossFailBar) ? 616f : 548f;
             float h = Mathf.Min(desiredH, sh - 24f);
             bool compact = h < 530f;
             float slide = (1f - _fade) * 24f;
@@ -218,7 +230,7 @@ namespace Glassfall.Presentation
                 _titleStyle);
 
             float cursorY = box.y + (compact ? 48f : 60f);
-            if (showBossRetry)
+            if (showBossFailBar)
             {
                 // Part 3 Step 7 ("Show how close: 6% LEFT! Then back to the checkpoint, not the start.")
                 int pctLeft = Mathf.Clamp(Mathf.CeilToInt(bossFail.RemainingHp01 * 100f), 1, 100);
@@ -246,9 +258,18 @@ namespace Glassfall.Presentation
                 : "STANDART";
             string worldName = MicroRunOverlay.FormatWorldName(runController.CurrentWorldId);
             GUI.color = new Color(0.72f, 0.88f, 0.96f, 0.90f * _fade);
+            string loopTag = runController.CurrentLoopIndex > 1 || victory
+                ? $"DÖNGÜ {runController.CurrentLoopIndex}"
+                : string.Empty;
+            string pressureTag = runController.ActiveStormPressure > 0
+                ? $"BASINÇ {runController.ActiveStormPressure}"
+                : string.Empty;
+            string extraTags = !string.IsNullOrEmpty(loopTag) && !string.IsNullOrEmpty(pressureTag)
+                ? $"  ·  {loopTag}  ·  {pressureTag}"
+                : (!string.IsNullOrEmpty(loopTag) ? $"  ·  {loopTag}" : (!string.IsNullOrEmpty(pressureTag) ? $"  ·  {pressureTag}" : string.Empty));
             GUI.Label(
                 new Rect(box.x + padX, cursorY, innerW, 20f),
-                $"YAPI: {buildName}  ·  {worldName}",
+                $"YAPI: {buildName}  ·  {worldName}{extraTags}",
                 _subtitleStyle);
             cursorY += compact ? 22f : 26f;
 
@@ -278,9 +299,10 @@ namespace Glassfall.Presentation
             cursorY += compact ? 10f : 14f;
 
             // Reserve space from the bottom for buttons + XP bar so rows NEVER collide on short screens
+            bool showEndlessLoopBtn = victory;
             float btnH = compact ? 34f : 38f;
             float btnGapY = compact ? 7f : 9f;
-            int btnRows = showBossRetry ? 3 : 2;
+            int btnRows = (showBossRetry || showEndlessLoopBtn) ? 3 : 2;
             float buttonsBlockH = btnRows * btnH + (btnRows - 1) * btnGapY + 14f;
             float xpBlockH = compact ? 32f : 38f;
             float statsAvailH = Mathf.Max(90f, (box.yMax - buttonsBlockH - xpBlockH - 8f) - cursorY);
@@ -290,7 +312,16 @@ namespace Glassfall.Presentation
             float rowW = innerW;
             float y = cursorY;
 
-            DrawStatRow(rowX, y, rowW, rowH, "Tamamlanan Karşılaşma", $"{GetClearedEncounterCount(victory)} / {runController.EncounterCount}", _fade);
+            DrawStatRow(
+                rowX,
+                y,
+                rowW,
+                rowH,
+                "Tamamlanan Karşılaşma",
+                runController.CurrentLoopIndex > 1
+                    ? $"{GetClearedEncounterCount(victory)} (Döngü {runController.CurrentLoopIndex})"
+                    : $"{GetClearedEncounterCount(victory)} / {runController.EncounterCount}",
+                _fade);
             y += rowH;
             DrawStatRow(rowX, y, rowW, rowH, "Kırılan Far Prizması", PrismsRefracted.ToString(), _fade);
             y += rowH;
@@ -329,7 +360,23 @@ namespace Glassfall.Presentation
             float bottomBtnY = box.yMax - 14f - btnH;
             float skillBtnY = bottomBtnY - btnH - btnGapY;
 
-            if (showBossRetry)
+            if (showEndlessLoopBtn)
+            {
+                float loopBtnY = skillBtnY - btnH - btnGapY;
+                Rect loopBtn = new Rect(rowX, loopBtnY, innerW, btnH);
+                int nextLoop = runController.CurrentLoopIndex + 1;
+                string loopLabel = $"⚡ CAMI PARÇALA  ·  DÖNGÜ {nextLoop}";
+                if (DrawActionPill(loopBtn, loopLabel, GlassUiTheme.ChampagneGold, _fade))
+                {
+                    GlassfallAudioDirector.PlayCardSelect();
+                    IsSummaryOpen = false;
+                    _summaryFinalized = false;
+                    _fade = 0f;
+                    TimeScaleArbiter.ClearLayer(TimeScaleLayer.RunSummary);
+                    runController.TryEnterNextEndlessLoop();
+                }
+            }
+            else if (showBossRetry)
             {
                 float cpBtnY = skillBtnY - btnH - btnGapY;
                 Rect cpBtn = new Rect(rowX, cpBtnY, innerW, btnH);

@@ -45,7 +45,11 @@ namespace Glassfall.Gameplay.Combat
         private bool _enteredPlayableBounds = true;
         private bool _killedByHeavyBurst;
         private float _eventSpeedMultiplier = 1f;
+        private float _morphSlowMultiplier = 1f;
+        private float _morphSlowRemaining;
         private Vector2 _eventWindVelocity;
+
+        public float MorphSlowMultiplier => _morphSlowRemaining > 0.001f ? _morphSlowMultiplier : 1f;
 
         public event Action<SplitLeech, bool> Defeated;
         public event Action<SplitLeech, Vector2> SplitRequested;
@@ -85,8 +89,22 @@ namespace Glassfall.Gameplay.Combat
 
         public void SetEventModifiers(float speedMultiplier, Vector2 windVelocity)
         {
-            _eventSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.5f, 2.0f);
+            _eventSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.5f, 2.5f);
             _eventWindVelocity = windVelocity;
+        }
+
+        public void ApplyHealthScale(float multiplier)
+        {
+            float baseHp = _isSplitChild ? childMaxHealth : parentMaxHealth;
+            _health = Mathf.Max(0.1f, baseHp * Mathf.Clamp(multiplier, 0.5f, 8f));
+        }
+
+        public void ApplyMorphSlow(float multiplier, float durationSeconds)
+        {
+            if (durationSeconds <= 0f)
+                return;
+            _morphSlowMultiplier = Mathf.Clamp(multiplier, 0.3f, 1f);
+            _morphSlowRemaining = Mathf.Max(_morphSlowRemaining, durationSeconds);
         }
 
         private void Awake()
@@ -159,7 +177,14 @@ namespace Glassfall.Gameplay.Combat
                     moveDir = (dir + perp * weave).normalized;
                 }
 
-                Vector2 step = moveDir * (baseSpeed * speedFactor * _eventSpeedMultiplier * dt);
+                if (_morphSlowRemaining > 0f)
+                {
+                    _morphSlowRemaining = Mathf.Max(0f, _morphSlowRemaining - dt);
+                    if (_morphSlowRemaining <= 0f)
+                        _morphSlowMultiplier = 1f;
+                }
+
+                Vector2 step = moveDir * (baseSpeed * speedFactor * _eventSpeedMultiplier * MorphSlowMultiplier * dt);
                 if (_enteredPlayableBounds && _eventWindVelocity.sqrMagnitude > 0.0001f)
                     step += _eventWindVelocity * dt;
                 Vector2 next = current + step;

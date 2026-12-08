@@ -64,6 +64,7 @@ namespace Glassfall.Gameplay.Combat
 
         public event Action<SnapMergeBurstEvent> BurstTriggered;
 
+        public bool SuppressKnockbackPush { get; set; }
         public bool HydroSnapEnabled => _hydroSnapRadiusMultiplier > 1.001f;
         public bool TidalRecoilEnabled => _tidalRecoilEnabled;
 
@@ -169,7 +170,9 @@ namespace Glassfall.Gameplay.Combat
                 ? 1f + Mathf.Clamp01(combat.CapacitorCharge01) * 0.60f
                 : 1f;
             float damage = Mathf.Lerp(minimumBurstDamage, maximumBurstDamage, intensity01) * capacitorBonus * _metaDamageMultiplier;
-            float push = basePushDistance * Mathf.Lerp(0.8f, 1.35f, intensity01) * _hydroSnapPushMultiplier;
+            float push = SuppressKnockbackPush
+                ? 0f
+                : basePushDistance * Mathf.Lerp(0.8f, 1.35f, intensity01) * _hydroSnapPushMultiplier;
 
             wetnessField?.DepositWorld(
                 result.MergePosition,
