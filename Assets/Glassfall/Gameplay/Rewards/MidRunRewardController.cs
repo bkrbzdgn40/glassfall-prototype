@@ -87,9 +87,33 @@ namespace Glassfall.Gameplay.Rewards
         public int SupportedRewardCount => _supportedRewards.Count;
         public int RecentHistoryLength => recentHistoryLength;
         public int SelectedOneTimeRewardCount => _selectedOneTimeRewards.Count;
+        public IReadOnlyList<MidRunReward> SelectedOneTimeRewards => _selectedOneTimeRewards;
         public int CompletedRewardStepCount => _completedRewardsByStep.Count;
         public int RemainingRerolls => Mathf.Max(0, _remainingRerolls);
         public MidRunReward StarterAlchemyReward => _starterAlchemyReward;
+        public bool HasExhaustedAllRewards
+        {
+            get
+            {
+                EnsureReferences();
+                BuildSupportedRewardPool();
+                if (_supportedRewards.Count == 0)
+                    return true;
+                for (int i = 0; i < _supportedRewards.Count; i++)
+                {
+                    if (!_selectedOneTimeRewards.Contains(_supportedRewards[i]))
+                        return false;
+                }
+                return true;
+            }
+        }
+
+        public static int GetLoopScopedStepKey(int loopIndex, int encounterIndex)
+        {
+            int safeLoop = Mathf.Max(1, loopIndex);
+            int safeEncounter = Mathf.Max(1, encounterIndex);
+            return safeLoop == 1 ? safeEncounter : (safeLoop - 1) * 100 + safeEncounter;
+        }
 
         public void SetMetaRerollCharges(int charges)
         {
@@ -191,6 +215,8 @@ namespace Glassfall.Gameplay.Rewards
                 Glassfall.Presentation.PauseMenuOverlay.IsPaused ||
                 Glassfall.Presentation.MetaSkillTreeOverlay.IsOpen ||
                 Glassfall.Presentation.LiquidFormOverlay.IsOpen ||
+                Glassfall.Presentation.LinkMorphChoiceOverlay.IsOpen ||
+                Glassfall.Presentation.StormPactOverlay.IsOpen ||
                 Glassfall.Presentation.MainMenuCanvasController.IsMenuOpen ||
                 Glassfall.Presentation.RunSummaryOverlay.IsSummaryOpen)
             {

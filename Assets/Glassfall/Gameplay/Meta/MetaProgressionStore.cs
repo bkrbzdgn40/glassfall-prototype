@@ -134,6 +134,49 @@ namespace Glassfall.Gameplay.Meta
             return true;
         }
 
+        public static int SelectedStormPactsMask => StormPactRules.SanitizeMask(Current.SelectedStormPactsMask);
+        public static int SelectedStormPressure => StormPactRules.ComputeTotalPressure(SelectedStormPactsMask);
+
+        public static void ToggleStormPact(StormPactId id)
+        {
+            MetaProgressionProfile profile = Current;
+            int bit = StormPactRules.GetMaskBit(id);
+            if (bit == 0)
+                return;
+
+            profile.SelectedStormPactsMask = StormPactRules.SanitizeMask(profile.SelectedStormPactsMask ^ bit);
+            Save();
+        }
+
+        public static void SetStormPactsMask(int mask)
+        {
+            MetaProgressionProfile profile = Current;
+            profile.SelectedStormPactsMask = StormPactRules.SanitizeMask(mask);
+            Save();
+        }
+
+        public static void RecordLoopCompleted(int loopIndex, int stormPressure)
+        {
+            MetaProgressionProfile profile = Current;
+            int safeLoop = Mathf.Max(1, loopIndex);
+            int safePressure = Mathf.Clamp(stormPressure, 0, StormPactRules.MaxPressure);
+            bool changed = false;
+
+            if (safeLoop > profile.HighestLoopReached)
+            {
+                profile.HighestLoopReached = safeLoop;
+                changed = true;
+            }
+            if (safePressure > profile.HighestPressureCleared)
+            {
+                profile.HighestPressureCleared = safePressure;
+                changed = true;
+            }
+
+            if (changed)
+                Save();
+        }
+
         private static void NotifyNewlyUnlockedForms(MetaProgressionProfile profile, int unlockedBefore)
         {
             int unlockedAfter = LiquidFormRules.ComputeUnlockedMask(profile);

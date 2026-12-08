@@ -128,6 +128,10 @@ namespace Glassfall.Gameplay.Droplet
         private float _externalSlowMultiplier = 1f;
         private float _externalSlowRemaining;
         private float _externalWindBoostMultiplier = 1f;
+        private Vector2 _lastMoveInputDirection;
+
+        public bool ExternalVelocityOverride { get; set; }
+        public Vector2 LastMoveInputDirection => _lastMoveInputDirection;
 
         public float ExternalSlowMultiplier => _externalSlowRemaining > 0f ? _externalSlowMultiplier : 1f;
         public float ExternalWindBoostMultiplier => _externalWindBoostMultiplier;
@@ -186,6 +190,7 @@ namespace Glassfall.Gameplay.Droplet
             }
 
             PlayerCommand command = _input.ConsumeCommand();
+            _lastMoveInputDirection = command.MoveDirection;
 
             if (_acceptOneShotCommands &&
                 _splitSystem != null &&
@@ -214,7 +219,7 @@ namespace Glassfall.Gameplay.Droplet
 
             // While Avalanche Rush is active, let AvalancheRushSystem drive the high-speed hydro-comet velocity
             // without DropletMovement clamping it back down to normal MaxSpeed.
-            if (Glassfall.Gameplay.Surface.AvalancheRushSystem.IsAnyRushActive)
+            if (Glassfall.Gameplay.Surface.AvalancheRushSystem.IsAnyRushActive || ExternalVelocityOverride)
                 return;
 
             // Unity'nin bir onceki fizik adiminda temaslara gore cozdugu

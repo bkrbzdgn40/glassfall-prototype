@@ -26,6 +26,10 @@ namespace Glassfall.Gameplay.Combat
         private float _nextWaveIntensityMultiplier = 1f;
         private float _eventSpeedMultiplier = 1f;
         private Vector2 _eventWindVelocity;
+        private float _loopHpMultiplier = 1f;
+        private float _loopSpeedMultiplier = 1f;
+        private int _loopExtraKills;
+        private float _pactSpawnIntervalMultiplier = 1f;
         private Vector2 _encounterCenter;
         private Func<Vector2> _playerPositionProvider;
         private SplitLinkCombat _combat;
@@ -64,6 +68,19 @@ namespace Glassfall.Gameplay.Combat
         public void SetNextWaveIntensityMultiplier(float multiplier)
         {
             _nextWaveIntensityMultiplier = Mathf.Clamp(multiplier, 1f, 1.6f);
+        }
+
+        public void SetLoopAndPactScaling(
+            float hpMultiplier,
+            float speedMultiplier,
+            int extraKills,
+            float spawnIntervalMultiplier)
+        {
+            _loopHpMultiplier = Mathf.Clamp(hpMultiplier, 1f, 8f);
+            _loopSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.5f, 2.5f);
+            _loopExtraKills = Mathf.Clamp(extraKills, 0, 20);
+            _pactSpawnIntervalMultiplier = Mathf.Clamp(spawnIntervalMultiplier, 0.5f, 1.5f);
+            ApplyEventModifiersToAllActive();
         }
 
         public void SetEventSpeedMultiplier(float multiplier)
@@ -109,33 +126,34 @@ namespace Glassfall.Gameplay.Combat
             if (obj == null)
                 return;
 
+            float combinedSpeed = _eventSpeedMultiplier * _loopSpeedMultiplier;
             SparkMite mite = obj.GetComponent<SparkMite>();
             if (mite != null)
             {
-                mite.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                mite.SetEventModifiers(combinedSpeed, _eventWindVelocity);
                 return;
             }
             HeatDryer dryer = obj.GetComponent<HeatDryer>();
             if (dryer != null)
             {
-                dryer.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                dryer.SetEventModifiers(combinedSpeed, _eventWindVelocity);
                 return;
             }
             FrostShell frost = obj.GetComponent<FrostShell>();
             if (frost != null)
             {
-                frost.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                frost.SetEventModifiers(combinedSpeed, _eventWindVelocity);
                 return;
             }
             PrismSniper sniper = obj.GetComponent<PrismSniper>();
             if (sniper != null)
             {
-                sniper.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                sniper.SetEventModifiers(combinedSpeed, _eventWindVelocity);
                 return;
             }
             SplitLeech leech = obj.GetComponent<SplitLeech>();
             if (leech != null)
-                leech.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                leech.SetEventModifiers(combinedSpeed, _eventWindVelocity);
         }
 
         private void OnDestroy()
@@ -159,15 +177,24 @@ namespace Glassfall.Gameplay.Combat
             WaveEncounterProfile baseProfile = WaveEncounterRules.GetProfileForEncounter(_encounterIndex);
             float intensity = Mathf.Clamp(_nextWaveIntensityMultiplier, 1f, 1.6f);
             _nextWaveIntensityMultiplier = 1f;
-            if (intensity > 1.01f)
+            if (intensity > 1.01f || _loopExtraKills > 0 || _pactSpawnIntervalMultiplier < 0.99f)
             {
+                int scaledKills = intensity > 1.01f
+                    ? Mathf.Max(baseProfile.KillTarget + 1, Mathf.RoundToInt(baseProfile.KillTarget * intensity))
+                    : baseProfile.KillTarget;
+                scaledKills += _loopExtraKills;
+                float scaledInterval = intensity > 1.01f
+                    ? baseProfile.SpawnIntervalSeconds / Mathf.Lerp(1f, intensity, 0.55f)
+                    : baseProfile.SpawnIntervalSeconds;
+                scaledInterval = Mathf.Max(0.45f, scaledInterval * _pactSpawnIntervalMultiplier);
+
                 _waveProfile = new WaveEncounterProfile(
-                    killTarget: Mathf.Max(baseProfile.KillTarget + 1, Mathf.RoundToInt(baseProfile.KillTarget * intensity)),
-                    maxDurationSeconds: baseProfile.MaxDurationSeconds * Mathf.Lerp(1f, intensity, 0.35f),
-                    maxConcurrentAlive: Mathf.Min(10, baseProfile.MaxConcurrentAlive + 1),
-                    initialBurstCount: Mathf.Min(6, baseProfile.InitialBurstCount + 1),
-                    spawnIntervalSeconds: Mathf.Max(0.55f, baseProfile.SpawnIntervalSeconds / Mathf.Lerp(1f, intensity, 0.55f)),
-                    dryerChance01: Mathf.Clamp01(baseProfile.DryerChance01 + 0.06f),
+                    killTarget: scaledKills,
+                    maxDurationSeconds: baseProfile.MaxDurationSeconds * (intensity > 1.01f ? Mathf.Lerp(1f, intensity, 0.35f) : 1f),
+                    maxConcurrentAlive: intensity > 1.01f ? Mathf.Min(10, baseProfile.MaxConcurrentAlive + 1) : baseProfile.MaxConcurrentAlive,
+                    initialBurstCount: intensity > 1.01f ? Mathf.Min(6, baseProfile.InitialBurstCount + 1) : baseProfile.InitialBurstCount,
+                    spawnIntervalSeconds: scaledInterval,
+                    dryerChance01: intensity > 1.01f ? Mathf.Clamp01(baseProfile.DryerChance01 + 0.06f) : baseProfile.DryerChance01,
                     dryerUnlockKillCount: baseProfile.DryerUnlockKillCount,
                     frostShellChance01: baseProfile.FrostShellChance01,
                     prismSniperChance01: baseProfile.PrismSniperChance01,
@@ -357,7 +384,9 @@ namespace Glassfall.Gameplay.Combat
 
                     HeatDryer dryer = spawnedObj.AddComponent<HeatDryer>();
                     dryer.Configure(_linkSystem, _wetnessField, _playableBounds, _contamination);
-                    dryer.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                    if (_loopHpMultiplier > 1.001f)
+                        dryer.ApplyHealthScale(_loopHpMultiplier);
+                    dryer.SetEventModifiers(_eventSpeedMultiplier * _loopSpeedMultiplier, _eventWindVelocity);
                     dryer.Defeated += HandleHeatDryerDefeated;
 
                     _combat.RegisterTarget(dryer);
@@ -375,7 +404,9 @@ namespace Glassfall.Gameplay.Combat
 
                     FrostShell frost = spawnedObj.AddComponent<FrostShell>();
                     frost.Configure(_linkSystem, _wetnessField, _contamination, _playableBounds);
-                    frost.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                    if (_loopHpMultiplier > 1.001f)
+                        frost.ApplyHealthScale(_loopHpMultiplier);
+                    frost.SetEventModifiers(_eventSpeedMultiplier * _loopSpeedMultiplier, _eventWindVelocity);
                     frost.Defeated += HandleFrostShellDefeated;
 
                     _combat.RegisterTarget(frost);
@@ -393,7 +424,9 @@ namespace Glassfall.Gameplay.Combat
 
                     PrismSniper sniper = spawnedObj.AddComponent<PrismSniper>();
                     sniper.Configure(_linkSystem, _combat, _contamination, _playableBounds, _spawnSerial * 1.13f);
-                    sniper.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                    if (_loopHpMultiplier > 1.001f)
+                        sniper.ApplyHealthScale(_loopHpMultiplier);
+                    sniper.SetEventModifiers(_eventSpeedMultiplier * _loopSpeedMultiplier, _eventWindVelocity);
                     sniper.Defeated += HandlePrismSniperDefeated;
 
                     _combat.RegisterTarget(sniper);
@@ -411,7 +444,9 @@ namespace Glassfall.Gameplay.Combat
 
                     SplitLeech leech = spawnedObj.AddComponent<SplitLeech>();
                     leech.Configure(_linkSystem, _contamination, _playableBounds, _spawnSerial * 1.49f, isSplitChild: false);
-                    leech.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                    if (_loopHpMultiplier > 1.001f)
+                        leech.ApplyHealthScale(_loopHpMultiplier);
+                    leech.SetEventModifiers(_eventSpeedMultiplier * _loopSpeedMultiplier, _eventWindVelocity);
                     leech.SplitRequested += HandleSplitLeechSplitRequested;
                     leech.Defeated += HandleSplitLeechDefeated;
 
@@ -430,7 +465,9 @@ namespace Glassfall.Gameplay.Combat
 
                     SparkMite mite = spawnedObj.AddComponent<SparkMite>();
                     mite.Configure(_linkSystem, _contamination, _playableBounds, _spawnSerial * 1.37f);
-                    mite.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+                    if (_loopHpMultiplier > 1.001f)
+                        mite.ApplyHealthScale(_loopHpMultiplier);
+                    mite.SetEventModifiers(_eventSpeedMultiplier * _loopSpeedMultiplier, _eventWindVelocity);
                     mite.Defeated += HandleSparkMiteDefeated;
 
                     _combat.RegisterTarget(mite);
@@ -489,7 +526,9 @@ namespace Glassfall.Gameplay.Combat
 
             SplitLeech child = childObj.AddComponent<SplitLeech>();
             child.Configure(_linkSystem, _contamination, _playableBounds, seed * 1.73f, isSplitChild: true);
-            child.SetEventModifiers(_eventSpeedMultiplier, _eventWindVelocity);
+            if (_loopHpMultiplier > 1.001f)
+                child.ApplyHealthScale(_loopHpMultiplier);
+            child.SetEventModifiers(_eventSpeedMultiplier * _loopSpeedMultiplier, _eventWindVelocity);
             child.Defeated += HandleSplitLeechDefeated;
 
             _combat.RegisterTarget(child);

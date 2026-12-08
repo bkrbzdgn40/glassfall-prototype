@@ -55,6 +55,12 @@ namespace Glassfall.Presentation
         public AudioClip eventPressureFracture;
         public AudioClip eventGridSurge;
         public AudioClip eventCryoGale;
+        public AudioClip morphTriCageHum;
+        public AudioClip morphVolatileIgnite;
+        public AudioClip morphSlingshotLaunch;
+        public AudioClip morphOrbitSpin;
+        public AudioClip synergyEvolutionUnlock;
+        public AudioClip endlessLoopShatter;
         public AudioClip lightningTelegraph;
         public AudioClip lightningStrike;
 

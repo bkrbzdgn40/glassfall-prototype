@@ -75,6 +75,12 @@ MonoBehaviour:
   eventPressureFracture: {fileID: 8300000, guid: 94e33bbc50829f9418c45e86060d16fd, type: 3}
   eventGridSurge: {fileID: 8300000, guid: ff629a5928c8ed14d8f3ae74c277a4e5, type: 3}
   eventCryoGale: {fileID: 8300000, guid: 454c6faab5a49444ab9bc3cbdb199643, type: 3}
+  morphTriCageHum: {fileID: 8300000, guid: a73a1bfdf0ac32142a8d7f3502bc50a7, type: 3}
+  morphVolatileIgnite: {fileID: 8300000, guid: 2f1658f4853a1844a8f4c993fa33450c, type: 3}
+  morphSlingshotLaunch: {fileID: 8300000, guid: 3a2d02cd8ea33d54da5d68c4e5f55482, type: 3}
+  morphOrbitSpin: {fileID: 8300000, guid: f697f9f5ecd3e6d419e53432dc14bd90, type: 3}
+  synergyEvolutionUnlock: {fileID: 8300000, guid: baf1f9ff9361f214bb27120a8b2e8251, type: 3}
+  endlessLoopShatter: {fileID: 8300000, guid: 8ab395f0a44ff7242b583a7d82ef61e9, type: 3}
   lightningTelegraph: {fileID: 8300000, guid: 503132f2979ec694da7bf75f2127ab2e, type: 3}
   lightningStrike: {fileID: 8300000, guid: 27fe261721cdb6844aaac1048239b68e, type: 3}
   linkConductionLoop: {fileID: 8300000, guid: 1bb813e9c08a8ab4e83ef95275aa10a1, type: 3}
